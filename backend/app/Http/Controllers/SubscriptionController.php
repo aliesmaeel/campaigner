@@ -1,0 +1,518 @@
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Models\Plan;
+use App\Models\User;
+use App\Support\PlanLimits;
+use Illuminate\Http\Request;
+use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Log;
+use Stripe\Exception\SignatureVerificationException;
+use Stripe\StripeClient;
+use Stripe\Webhook;
+
+class SubscriptionController extends Controller
+{
+    // Downgrades are restricted to once per this many days.
+    // Upgrades are not throttled — revenue-positive moves should never be blocked.
+    private const DOWNGRADE_COOLDOWN_DAYS = 30;
+
+    private function stripe(): StripeClient
+    {
+        return new StripeClient(config('services.stripe.secret'));
+    }
+
+    /**
+     * In Stripe API 2024-09+, current_period_end moved off the Subscription
+     * onto each SubscriptionItem. Resolve it defensively from a few candidate
+     * fields so we keep working across API versions.
+     */
+    private static function periodEndFrom($subscription): ?Carbon
+    {
+        if (!$subscription) return null;
+        $ts = $subscription->items->data[0]->current_period_end
+            ?? $subscription->current_period_end
+            ?? $subscription->cancel_at
+            ?? null;
+        return $ts ? Carbon::createFromTimestamp($ts) : null;
+    }
+
+    public function createCheckoutSession(Request $request)
+    {
+        $request->validate(['plan_id' => 'required|exists:plans,id']);
+        $user = $request->user();
+        $plan = Plan::findOrFail($request->plan_id);
+
+        if (!$plan->stripe_price_id) {
+            return response()->json(['message' => 'Plan is not synced to Stripe yet'], 422);
+        }
+
+        $stripe = $this->stripe();
+        $hasActiveSub = $user->stripe_subscription_id
+            && in_array($user->subscription_status, ['active', 'trialing', 'past_due'], true);
+
+        // ─────── Active subscription: upgrade now OR schedule downgrade ───────
+        if ($hasActiveSub) {
+            if ((int) $user->plan_id === (int) $plan->id) {
+                return response()->json(['message' => 'You are already on this plan'], 422);
+            }
+
+            $currentPlan = $user->plan;
+            $isUpgrade = $currentPlan && $plan->price_cents > $currentPlan->price_cents;
+
+            // ─── Downgrade path: schedule for the next renewal ───
+            if (!$isUpgrade) {
+                // Cooldown — applies to downgrades only.
+                if ($user->last_plan_change_at) {
+                    $elapsed = $user->last_plan_change_at->diffInDays(now(), false);
+                    if ($elapsed < self::DOWNGRADE_COOLDOWN_DAYS) {
+                        $available = $user->last_plan_change_at->copy()->addDays(self::DOWNGRADE_COOLDOWN_DAYS);
+                        return response()->json([
+                            'message' => "Downgrades are limited to once every " . self::DOWNGRADE_COOLDOWN_DAYS . " days. Try again on " . $available->toFormattedDateString() . ".",
+                            'cooldown' => true,
+                            'available_at' => $available->toIso8601String(),
+                        ], 429);
+                    }
+                }
+
+                $user->update([
+                    'next_plan_id' => $plan->id,
+                    'last_plan_change_at' => now(),
+                ]);
+
+                $effectiveDate = $user->current_period_end?->toFormattedDateString() ?? 'your next renewal';
+                return response()->json([
+                    'scheduled' => true,
+                    'message' => "Your plan will switch to {$plan->name} on {$effectiveDate}. You'll keep your current plan's features until then.",
+                    'next_plan' => $plan,
+                    'effective_at' => $user->current_period_end,
+                ]);
+            }
+
+            // ─── Upgrade path: change immediately with proration charge ───
+            try {
+                $sub = $stripe->subscriptions->retrieve($user->stripe_subscription_id, []);
+                $itemId = $sub->items->data[0]->id ?? null;
+                if (!$itemId) {
+                    return response()->json(['message' => 'Could not locate subscription item'], 500);
+                }
+
+                $updated = $stripe->subscriptions->update($user->stripe_subscription_id, [
+                    'items' => [['id' => $itemId, 'price' => $plan->stripe_price_id]],
+                    'proration_behavior' => 'always_invoice',
+                    'metadata' => [
+                        'user_id' => (string) $user->id,
+                        'plan_id' => (string) $plan->id,
+                    ],
+                ]);
+
+                $user->update([
+                    'plan_id' => $plan->id,
+                    'next_plan_id' => null, // upgrading clears any pending downgrade
+                    'subscription_status' => $updated->status,
+                    'current_period_end' => self::periodEndFrom($updated) ?? $user->current_period_end,
+                    'last_plan_change_at' => now(),
+                ]);
+
+                // Pull the invoice Stripe just generated.
+                $charge = null;
+                try {
+                    if (!empty($updated->latest_invoice)) {
+                        $invoice = $stripe->invoices->retrieve($updated->latest_invoice, []);
+                        $charge = [
+                            'amount_paid' => (int) ($invoice->amount_paid ?? 0),
+                            'amount_due' => (int) ($invoice->amount_due ?? 0),
+                            'currency' => $invoice->currency ?? null,
+                            'status' => $invoice->status ?? null,
+                            'hosted_invoice_url' => $invoice->hosted_invoice_url ?? null,
+                        ];
+                    }
+                } catch (\Throwable $e) { /* best-effort */ }
+
+                $message = "You're now on the {$plan->name} plan.";
+                if ($charge && $charge['amount_paid'] > 0) {
+                    $amount = number_format($charge['amount_paid'] / 100, 2);
+                    $cur = strtoupper($charge['currency'] ?: 'USD');
+                    $message = "Upgrade successful. Your card was charged {$cur} {$amount} for the prorated difference.";
+                } elseif ($charge && $charge['status'] === 'open' && $charge['amount_due'] > 0) {
+                    $message = "Plan switched to {$plan->name}, but the invoice for the prorated difference is still open. Please complete payment to keep your subscription active.";
+                }
+
+                return response()->json([
+                    'switched' => true,
+                    'message' => $message,
+                    'plan' => $user->fresh()->load('plan')->plan,
+                    'charge' => $charge,
+                ]);
+            } catch (\Throwable $e) {
+                return response()->json(['message' => 'Upgrade failed: ' . $e->getMessage()], 502);
+            }
+        }
+
+        // First-time subscription — customer can pick any plan.
+
+        // Create Stripe customer if missing.
+        if (!$user->stripe_customer_id) {
+            $customer = $stripe->customers->create([
+                'email' => $user->email,
+                'name' => $user->name,
+                'metadata' => ['user_id' => $user->id],
+            ]);
+            $user->update(['stripe_customer_id' => $customer->id]);
+        }
+
+        $frontend = rtrim(config('services.frontend.url'), '/');
+        $session = $stripe->checkout->sessions->create([
+            'mode' => 'subscription',
+            'customer' => $user->stripe_customer_id,
+            'line_items' => [['price' => $plan->stripe_price_id, 'quantity' => 1]],
+            'success_url' => "$frontend/billing/plans?checkout=success&session_id={CHECKOUT_SESSION_ID}",
+            'cancel_url' => "$frontend/billing/plans?checkout=cancel",
+            'metadata' => ['user_id' => $user->id, 'plan_id' => $plan->id],
+            'subscription_data' => [
+                'metadata' => ['user_id' => $user->id, 'plan_id' => $plan->id],
+            ],
+        ]);
+
+        return response()->json(['url' => $session->url, 'session_id' => $session->id]);
+    }
+
+    public function billingStatus(Request $request)
+    {
+        $user = $request->user()->fresh()->load(['plan', 'nextPlan']);
+
+        $balance = null;
+        $availableCredit = null; // in cents, always positive (amount of credit the customer has)
+
+        if ($user->stripe_customer_id) {
+            $stripe = $this->stripe();
+
+            try {
+                $customer = $stripe->customers->retrieve($user->stripe_customer_id, []);
+                $balance = (int) $customer->balance; // negative = pre-applied credit
+            } catch (\Throwable $e) {
+                // ignore — balance stays null
+            }
+
+            // Pending proration credit lives in the upcoming invoice's line items.
+            // ending_balance is the customer balance *after* the next invoice processes;
+            // a negative ending_balance means credit will carry forward.
+            if ($user->stripe_subscription_id) {
+                try {
+                    $preview = $stripe->invoices->createPreview([
+                        'customer' => $user->stripe_customer_id,
+                        'subscription' => $user->stripe_subscription_id,
+                    ]);
+                    if (isset($preview->ending_balance) && $preview->ending_balance < 0) {
+                        $availableCredit = abs((int) $preview->ending_balance);
+                    }
+                } catch (\Throwable $e) {
+                    // no upcoming invoice — ignore
+                }
+            }
+
+            // Fallback when there's no live subscription preview but the customer has a
+            // pre-applied negative balance (e.g. after a refund).
+            if ($availableCredit === null && $balance !== null && $balance < 0) {
+                $availableCredit = abs($balance);
+            }
+        }
+
+        return response()->json([
+            'plan' => $user->plan,
+            'next_plan' => $user->nextPlan,                // pending downgrade target (or null)
+            'next_change_at' => $user->current_period_end, // when the pending change applies
+            'canceled_at' => $user->canceled_at,           // when the user requested cancel (or null)
+            'stripe_customer_id' => $user->stripe_customer_id,
+            'stripe_subscription_id' => $user->stripe_subscription_id,
+            'subscription_status' => $user->subscription_status,
+            'current_period_end' => $user->current_period_end,
+            'customer_balance' => $balance,
+            'available_credit' => $availableCredit,
+            'usage' => PlanLimits::usage($user),
+        ]);
+    }
+
+    /**
+     * Confirm a Stripe Checkout session on return from the hosted checkout page.
+     * Fallback for when webhooks are delayed or not configured (e.g. local dev).
+     * Safe to call multiple times — it's idempotent.
+     */
+    public function confirmCheckout(Request $request)
+    {
+        $request->validate(['session_id' => 'required|string']);
+        $user = $request->user();
+
+        try {
+            $session = $this->stripe()->checkout->sessions->retrieve($request->session_id, []);
+        } catch (\Throwable $e) {
+            return response()->json(['message' => 'Could not verify session: ' . $e->getMessage()], 422);
+        }
+
+        // Make sure this session belongs to the calling user.
+        $sessionUserId = $session->metadata->user_id ?? null;
+        if ($sessionUserId && (int) $sessionUserId !== (int) $user->id) {
+            return response()->json(['message' => 'Session does not belong to this user'], 403);
+        }
+
+        if (($session->payment_status ?? null) !== 'paid' || ($session->mode ?? null) !== 'subscription') {
+            return response()->json(['message' => 'Checkout is not complete'], 422);
+        }
+
+        $update = [
+            'stripe_customer_id' => $session->customer,
+            'stripe_subscription_id' => $session->subscription,
+            'subscription_status' => 'active',
+            'last_plan_change_at' => now(),
+        ];
+
+        $planId = $session->metadata->plan_id ?? null;
+        if ($planId && Plan::whereKey($planId)->exists()) {
+            $update['plan_id'] = $planId;
+        }
+
+        // Pull current_period_end straight from the subscription if available.
+        try {
+            if ($session->subscription) {
+                $sub = $this->stripe()->subscriptions->retrieve($session->subscription, []);
+                if ($end = self::periodEndFrom($sub)) {
+                    $update['current_period_end'] = $end;
+                }
+                if (!empty($sub->status)) {
+                    $update['subscription_status'] = $sub->status;
+                }
+            }
+        } catch (\Throwable $e) {
+            // best-effort — the basic activation above is enough
+        }
+
+        $user->update($update);
+
+        return response()->json([
+            'message' => 'Subscription confirmed',
+            'plan' => $user->fresh()->load('plan')->plan,
+            'subscription_status' => $user->subscription_status,
+        ]);
+    }
+
+    /**
+     * Customer-initiated cancel: ends at current period end.
+     * They keep access until the renewal date, then the subscription terminates.
+     */
+    public function cancelAtPeriodEnd(Request $request)
+    {
+        $user = $request->user();
+        if (!$user->stripe_subscription_id || $user->subscription_status !== 'active') {
+            return response()->json(['message' => 'No active subscription to cancel.'], 422);
+        }
+        try {
+            $sub = $this->stripe()->subscriptions->update($user->stripe_subscription_id, [
+                'cancel_at_period_end' => true,
+            ]);
+        } catch (\Throwable $e) {
+            return response()->json(['message' => 'Cancel request failed: ' . $e->getMessage()], 502);
+        }
+
+        $user->update([
+            'canceled_at' => now(),
+            'current_period_end' => self::periodEndFrom($sub) ?? $user->current_period_end,
+            'next_plan_id' => null, // a scheduled downgrade no longer makes sense once canceled
+        ]);
+
+        $ends = $user->current_period_end?->toFormattedDateString() ?? 'your next renewal';
+        return response()->json([
+            'message' => "Subscription canceled. You'll keep access until {$ends}. You can reactivate anytime before then.",
+            'canceled_at' => $user->canceled_at,
+            'access_ends_at' => $user->current_period_end,
+        ]);
+    }
+
+    /**
+     * Customer-initiated reactivate: undoes a pending cancel before the period ends.
+     */
+    public function reactivate(Request $request)
+    {
+        $user = $request->user();
+        if (!$user->stripe_subscription_id || !$user->canceled_at) {
+            return response()->json(['message' => 'No pending cancellation to reverse.'], 422);
+        }
+        try {
+            $this->stripe()->subscriptions->update($user->stripe_subscription_id, [
+                'cancel_at_period_end' => false,
+            ]);
+        } catch (\Throwable $e) {
+            return response()->json(['message' => 'Reactivation failed: ' . $e->getMessage()], 502);
+        }
+
+        $user->update(['canceled_at' => null]);
+
+        return response()->json([
+            'message' => "Welcome back. Your subscription will continue to renew normally.",
+        ]);
+    }
+
+    /**
+     * Undo a scheduled downgrade — keep the current plan.
+     * Cooldown is not refunded (the original decision still counts).
+     */
+    public function cancelScheduledChange(Request $request)
+    {
+        $user = $request->user();
+        if (!$user->next_plan_id) {
+            return response()->json(['message' => 'No scheduled plan change to cancel.'], 422);
+        }
+        $user->update(['next_plan_id' => null]);
+        return response()->json([
+            'message' => "Scheduled plan change canceled. You'll stay on your current plan.",
+        ]);
+    }
+
+    /**
+     * Past invoices for the authenticated user, pulled directly from Stripe.
+     */
+    public function invoices(Request $request)
+    {
+        $user = $request->user();
+        if (!$user->stripe_customer_id) {
+            return response()->json(['data' => []]);
+        }
+
+        try {
+            $invoices = $this->stripe()->invoices->all([
+                'customer' => $user->stripe_customer_id,
+                'limit' => 50,
+            ]);
+        } catch (\Throwable $e) {
+            return response()->json(['message' => 'Could not load invoices: ' . $e->getMessage()], 502);
+        }
+
+        $data = collect($invoices->data ?? [])->map(fn ($inv) => [
+            'id' => $inv->id,
+            'number' => $inv->number,
+            'status' => $inv->status,
+            'amount_paid' => (int) ($inv->amount_paid ?? 0),
+            'amount_due' => (int) ($inv->amount_due ?? 0),
+            'total' => (int) ($inv->total ?? 0),
+            'currency' => $inv->currency,
+            'created' => $inv->created,
+            'period_start' => $inv->period_start ?? null,
+            'period_end' => $inv->period_end ?? null,
+            'hosted_invoice_url' => $inv->hosted_invoice_url,
+            'invoice_pdf' => $inv->invoice_pdf,
+        ]);
+
+        return response()->json(['data' => $data]);
+    }
+
+    /**
+     * Super-admin cancels a customer's subscription on their behalf
+     * (customers can't self-cancel — they must contact support).
+     */
+    public function adminCancelSubscription(Request $request, \App\Models\User $user)
+    {
+        if (!$user->stripe_subscription_id) {
+            return response()->json(['message' => 'This user has no active subscription'], 422);
+        }
+        try {
+            $this->stripe()->subscriptions->cancel($user->stripe_subscription_id);
+        } catch (\Throwable $e) {
+            return response()->json(['message' => 'Cancel failed: ' . $e->getMessage()], 502);
+        }
+
+        // Webhook (customer.subscription.deleted) will set subscription_status = 'canceled'.
+        // Stamp it locally too so the change is reflected immediately for admin UI.
+        $user->update(['subscription_status' => 'canceled']);
+
+        return response()->json(['message' => "Subscription canceled for {$user->email}"]);
+    }
+
+    public function webhook(Request $request)
+    {
+        $payload = $request->getContent();
+        $sigHeader = $request->header('Stripe-Signature');
+        $secret = config('services.stripe.webhook_secret');
+
+        try {
+            $event = Webhook::constructEvent($payload, $sigHeader, $secret);
+        } catch (SignatureVerificationException $e) {
+            return response()->json(['message' => 'Invalid signature'], 400);
+        } catch (\Throwable $e) {
+            return response()->json(['message' => 'Invalid payload'], 400);
+        }
+
+        try {
+            switch ($event->type) {
+                case 'checkout.session.completed':
+                    $this->handleCheckoutCompleted($event->data->object);
+                    break;
+                case 'customer.subscription.updated':
+                case 'customer.subscription.created':
+                    $this->handleSubscriptionUpdated($event->data->object);
+                    break;
+                case 'customer.subscription.deleted':
+                    $this->handleSubscriptionDeleted($event->data->object);
+                    break;
+            }
+        } catch (\Throwable $e) {
+            Log::error('Stripe webhook handler error: ' . $e->getMessage(), ['type' => $event->type]);
+            return response()->json(['message' => 'Handler error'], 500);
+        }
+
+        return response()->json(['received' => true]);
+    }
+
+    private function handleCheckoutCompleted($session): void
+    {
+        $userId = $session->metadata->user_id ?? null;
+        $planId = $session->metadata->plan_id ?? null;
+        if (!$userId) return;
+
+        $user = User::find($userId);
+        if (!$user) return;
+
+        $update = [
+            'stripe_customer_id' => $session->customer,
+            'stripe_subscription_id' => $session->subscription,
+            'subscription_status' => 'active',
+            'last_plan_change_at' => now(),
+        ];
+        if ($planId && Plan::whereKey($planId)->exists()) {
+            $update['plan_id'] = $planId;
+        }
+        $user->update($update);
+    }
+
+    private function handleSubscriptionUpdated($subscription): void
+    {
+        $user = User::where('stripe_subscription_id', $subscription->id)->first();
+        if (!$user && isset($subscription->metadata->user_id)) {
+            $user = User::find($subscription->metadata->user_id);
+        }
+        if (!$user && isset($subscription->customer)) {
+            $user = User::where('stripe_customer_id', $subscription->customer)->first();
+        }
+        if (!$user) return;
+
+        $update = [
+            'stripe_subscription_id' => $subscription->id,
+            'subscription_status' => $subscription->status,
+        ];
+        if ($end = self::periodEndFrom($subscription)) {
+            $update['current_period_end'] = $end;
+        }
+        if (isset($subscription->metadata->plan_id) && Plan::whereKey($subscription->metadata->plan_id)->exists()) {
+            $update['plan_id'] = $subscription->metadata->plan_id;
+        }
+        $user->update($update);
+    }
+
+    private function handleSubscriptionDeleted($subscription): void
+    {
+        $user = User::where('stripe_subscription_id', $subscription->id)->first();
+        if (!$user) return;
+        $user->update([
+            'subscription_status' => 'canceled',
+        ]);
+    }
+}

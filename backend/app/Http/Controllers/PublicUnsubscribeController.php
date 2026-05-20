@@ -1,0 +1,47 @@
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Models\Campaign;
+use App\Models\Contact;
+use App\Services\EmailEngagementRecorder;
+use Illuminate\Http\Request;
+
+class PublicUnsubscribeController extends Controller
+{
+    public function __construct(private EmailEngagementRecorder $engagement) {}
+
+    public function show(Request $request, Contact $contact, Campaign $campaign)
+    {
+        if ($campaign->workspace_id !== $contact->workspace_id) {
+            abort(404);
+        }
+
+        $contact->update([
+            'unsubscribed_at' => now(),
+            'is_active'       => false,
+        ]);
+
+        $send = $contact->emailSends()
+            ->where('campaign_id', $campaign->id)
+            ->latest('id')
+            ->first();
+
+        $this->engagement->record(
+            'unsubscribe',
+            $send?->ses_message_id,
+            $contact->email,
+            [
+                'occurred_at'  => now(),
+                'campaign_id'  => $campaign->id,
+                'contact_id'   => $contact->id,
+                'meta'         => ['source' => 'link'],
+            ],
+        );
+
+        return view('unsubscribe', [
+            'email'    => $contact->email,
+            'campaign' => $campaign->name,
+        ]);
+    }
+}

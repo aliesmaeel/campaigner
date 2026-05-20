@@ -1,0 +1,124 @@
+<?php
+
+namespace App\Mail;
+
+use App\Models\Campaign;
+use App\Models\Contact;
+use App\Support\EmailHtml;
+use Illuminate\Bus\Queueable;
+use Illuminate\Mail\Mailable;
+use Illuminate\Mail\Mailables\Address;
+use Illuminate\Mail\Mailables\Envelope;
+use Illuminate\Support\Facades\URL;
+use Illuminate\Support\HtmlString;
+
+class CampaignMail extends Mailable
+{
+    use Queueable;
+
+    public function __construct(
+        public Campaign $campaign,
+        public Contact $contact,
+    ) {}
+
+    /** HTML exactly as sent to a recipient (for preview / debug). */
+    public static function renderForContact(Campaign $campaign, Contact $contact): string
+    {
+        return (new self($campaign, $contact))->renderBodyHtml();
+    }
+
+    public static function personalizedSubject(Campaign $campaign, Contact $contact): string
+    {
+        return strtr($campaign->subject ?? '', [
+            '{{first_name}}' => $contact->first_name ?? '',
+            '{{last_name}}'  => $contact->last_name ?? '',
+            '{{email}}'      => $contact->email,
+        ]);
+    }
+
+    public function envelope(): Envelope
+    {
+        $envelope = new Envelope(
+            from: new Address($this->campaign->from_email, $this->campaign->from_name),
+            subject: $this->renderPersonalization($this->campaign->subject),
+        );
+
+        if (!empty($this->campaign->reply_to)) {
+            $envelope->replyTo = [new Address($this->campaign->reply_to)];
+        }
+
+        return $envelope;
+    }
+
+    /**
+     * Return pre-rendered HTML only (never a Blade view name).
+     */
+    protected function buildView(): array
+    {
+        return [
+            'html' => new HtmlString($this->renderBodyHtml()),
+        ];
+    }
+
+    public function renderBodyHtml(): string
+    {
+        return $this->renderPersonalization($this->campaign->content_html ?? '');
+    }
+
+    private function renderPersonalization(string $template): string
+    {
+        if (!str_contains($template, '<') && $template !== '') {
+            $template = '<p>' . htmlspecialchars($template, ENT_QUOTES, 'UTF-8') . '</p>';
+        }
+
+        $unsubscribeUrl = $this->unsubscribeUrl();
+        $href           = htmlspecialchars($unsubscribeUrl, ENT_QUOTES, 'UTF-8');
+
+        $footer = EmailHtml::hasUnsubscribeLink($template)
+            ? null
+            : $this->defaultUnsubscribeFooter($href);
+
+        $html = EmailHtml::prepareForSend($template, $footer);
+
+        $html = str_replace('{{unsubscribe_url}}', $unsubscribeUrl, $html);
+
+        $html = strtr($html, [
+            '{{first_name}}' => $this->contact->first_name ?? '',
+            '{{last_name}}'  => $this->contact->last_name ?? '',
+            '{{email}}'      => $this->contact->email,
+        ]);
+
+        return EmailHtml::prepareForSend($this->ensureUnsubscribeAnchors($html, $href));
+    }
+
+    private function unsubscribeUrl(): string
+    {
+        $base = config('services.campaigner.unsubscribe_url') ?: config('app.url');
+        URL::forceRootUrl(rtrim($base, '/'));
+
+        return URL::signedRoute('unsubscribe.show', [
+            'contact'  => $this->contact->id,
+            'campaign' => $this->campaign->id,
+        ], absolute: true);
+    }
+
+    private function defaultUnsubscribeFooter(string $href): string
+    {
+        return '<table width="100%" cellpadding="0" cellspacing="0" style="max-width:600px;margin:24px auto 0;font-family:Arial,sans-serif;">'
+            . '<tr><td style="padding:20px 40px;text-align:center;border-top:1px solid #e5e7eb;background:#f9fafb;">'
+            . '<p style="margin:0;font-size:12px;color:#9ca3af;">You are receiving this email because you subscribed to our list.<br>'
+            . '<a href="' . $href . '" target="_blank" style="color:#6b7280;text-decoration:underline;">Unsubscribe</a></p>'
+            . '</td></tr></table>';
+    }
+
+    private function ensureUnsubscribeAnchors(string $html, string $href): string
+    {
+        $anchor = '<a href="' . $href . '" target="_blank" style="color:#6b7280;text-decoration:underline;">Unsubscribe</a>';
+
+        return preg_replace(
+            '/<a\b[^>]*>\s*Unsubscribe\s*<\/a>/iu',
+            $anchor,
+            $html,
+        ) ?? $html;
+    }
+}

@@ -1,0 +1,212 @@
+# Campaigner
+
+Email-marketing SaaS. **Laravel 13** API (`backend/`) + **React 19 (CRA)** SPA (`frontend/`). MySQL, AWS SES for sending, S3 optional for storage.
+
+This README is a **production-deploy checklist** as much as a setup guide — it captures the things that are easy to forget and have already bitten in dev.
+
+---
+
+## Stack
+
+| Layer       | Tech                                                          |
+|-------------|---------------------------------------------------------------|
+| Backend     | PHP 8.3, Laravel 13, Sanctum (token auth), Queue (database)   |
+| Frontend    | React 19, react-scripts 5 (CRA), react-router 7, axios, xlsx  |
+| Database    | MySQL                                                         |
+| Cache/Queue | Database driver (no Redis required, but supported)            |
+| Mail        | AWS SES (`MAIL_MAILER=ses`)                                   |
+| Storage     | Local disk for uploads (`storage/app/public`)                 |
+| Imports     | phpoffice/phpspreadsheet, streamed in 500-row chunks          |
+
+---
+
+## Local development
+
+```bash
+# Backend
+cd backend
+composer install
+cp .env.example .env
+php artisan key:generate
+# edit .env — set DB_*, AWS_*, MAIL_FROM_ADDRESS
+php artisan migrate
+php artisan storage:link
+php artisan serve            # http://localhost:8000
+
+# Queue worker — REQUIRED, see "Queue worker" below
+php artisan queue:work --tries=1 --timeout=3600
+
+# Frontend
+cd ../frontend
+npm install
+npm start                    # http://localhost:3000
+```
+
+One-shot dev: `cd backend && composer dev` runs `artisan serve`, `queue:listen`, `pail`, and `npm run dev` together (the `npm run dev` script doesn't exist in `frontend/package.json` — use `npm start` instead, or add a `dev` alias).
+
+### Bootstrap a super admin
+
+```bash
+cd backend
+php artisan admin:promote your@email.com           # grant
+php artisan admin:promote your@email.com --demote  # revoke
+```
+
+The super admin can then manage workspaces, promote/demote other admins, and edit any user's profile/password from `/admin` in the UI.
+
+---
+
+## Queue worker — MUST RUN
+
+`ProcessContactImport implements ShouldQueue` and `QUEUE_CONNECTION=database`. Dispatching only inserts into the `jobs` table — **nothing happens until a worker picks it up**. Symptoms when missing: imports stay `pending` forever, no rows ever appear.
+
+In production, run under supervisor/systemd:
+
+```ini
+; /etc/supervisor/conf.d/campaigner-worker.conf
+[program:campaigner-worker]
+process_name=%(program_name)s_%(process_num)02d
+command=php /var/www/campaigner/backend/artisan queue:work --tries=1 --timeout=3600 --sleep=2
+autostart=true
+autorestart=true
+user=www-data
+numprocs=2
+stopwaitsecs=3700
+```
+
+Alternatives (dev only): set `QUEUE_CONNECTION=sync` to run jobs inline with the HTTP request — fine for tiny CSVs, blocks the request for large XLSX (75k row limit).
+
+Diagnose backlog:
+```bash
+php artisan tinker --execute="echo DB::table('jobs')->count();"
+php artisan queue:failed
+tail -f storage/logs/laravel.log
+```
+
+---
+
+## Environment variables
+
+Required in `backend/.env`:
+
+```
+APP_NAME=Campaigner
+APP_ENV=production           # change from "local"
+APP_DEBUG=false              # never true in prod
+APP_URL=https://your-domain.com
+APP_KEY=                     # php artisan key:generate
+
+DB_CONNECTION=mysql
+DB_HOST=...
+DB_DATABASE=campaigner
+DB_USERNAME=...
+DB_PASSWORD=...
+
+QUEUE_CONNECTION=database    # or redis if you wire it
+SESSION_DRIVER=database
+CACHE_STORE=database
+
+# Mail (AWS SES)
+MAIL_MAILER=ses
+MAIL_FROM_ADDRESS="noreply@your-domain.com"
+MAIL_FROM_NAME="Campaigner"
+
+AWS_ACCESS_KEY_ID=...        # PREFER IAM role on EC2/ECS — see Security
+AWS_SECRET_ACCESS_KEY=...
+AWS_DEFAULT_REGION=us-east-1
+AWS_BUCKET=                  # set if uploads go to S3
+
+# Sanctum
+SANCTUM_STATEFUL_DOMAINS=your-domain.com
+SESSION_DOMAIN=.your-domain.com
+```
+
+---
+
+## Frontend → backend URL
+
+The frontend currently has `http://localhost:8000/api` hardcoded in ~40 places (grep `localhost:8000` under `frontend/src`). **Before production, replace these with a single config:**
+
+```js
+// frontend/src/config.js
+export const API = process.env.REACT_APP_API_URL || 'http://localhost:8000/api';
+```
+
+Then set `REACT_APP_API_URL=https://api.your-domain.com/api` at build time and `npm run build`. CRA bakes env vars in at build time — you can't change them after the build.
+
+---
+
+## Production deploy checklist
+
+- [ ] `APP_DEBUG=false`, `APP_ENV=production`
+- [ ] `php artisan config:cache && php artisan route:cache && php artisan view:cache`
+- [ ] `php artisan migrate --force`
+- [ ] `php artisan storage:link`
+- [ ] Storage/logs writable by web user: `chown -R www-data:www-data storage bootstrap/cache`
+- [ ] Queue worker running under supervisor (see above)
+- [ ] Frontend `REACT_APP_API_URL` set, then `npm run build` → serve `frontend/build/` via nginx/Apache
+- [ ] HTTPS terminated at the load balancer / nginx — Sanctum requires same-site cookies over HTTPS in prod
+- [ ] SES sandbox lifted + sender domain verified (otherwise sends silently fail to non-verified recipients)
+- [ ] Rotate AWS keys if any were committed; prefer IAM instance role
+- [ ] CORS: `config/cors.php` allows your frontend domain; `SANCTUM_STATEFUL_DOMAINS` matches
+- [ ] Backups: dump MySQL nightly, retain at least 7 days
+- [ ] Log rotation on `storage/logs/laravel.log`
+- [ ] Disable user signup if this is a closed-beta — currently `POST /api/auth/signup` is public
+
+---
+
+## Security — read before pushing public
+
+1. **AWS keys in `backend/.env`**. Real `AKIA…` keys live there. The file is gitignored, but if it ever leaks, rotate immediately in IAM. In production, **use an IAM role attached to the instance/task** instead of long-lived keys.
+2. **Super admin self-demote** is blocked, but a super admin can delete other super admins — keep at least two.
+3. **Password resets**: `POST /api/auth/forgot-password` uses Laravel's default mailer — requires SES to be working and sender verified, otherwise the email is silently dropped.
+4. **Permission middleware**: every workspace-scoped endpoint is gated by `workspace.permission:*`. New endpoints must include the relevant permission key — see `App\Support\Permissions`.
+
+---
+
+## Project structure
+
+```
+backend/
+  app/
+    Http/Controllers/        # AdminController, AuthController, ContactImportController, ...
+    Jobs/ProcessContactImport.php   # the import job — needs the queue worker
+    Console/Commands/Admin/PromoteUser.php   # php artisan admin:promote
+    Support/Permissions.php  # canonical list of permission keys
+  routes/api.php             # all API routes (Sanctum-guarded except /auth/*)
+  database/migrations/
+
+frontend/
+  public/
+    favicon.svg              # brand mark (FaBullhorn, #2563eb)
+    index.html               # title "Campaigner"
+  src/
+    pages/                   # AdminPanel, Campaigns, Contacts, Workspaces, ...
+    components/Layout.js     # sidebar + topbar shell
+    App.css                  # design system: glassmorphism, Poppins + Open Sans
+```
+
+---
+
+## Common gotchas
+
+| Symptom                                    | Cause                                                  |
+|--------------------------------------------|--------------------------------------------------------|
+| Import stuck at "Processing rows…" forever | No `queue:work` running                                |
+| Login works, but `/api/auth/me` 401s       | Token not sent — check `Authorization: Bearer …`       |
+| Favicon won't update after change          | Browser cache — hard-refresh or open `/favicon.svg`    |
+| Emails silently not delivered              | SES sandbox or unverified `MAIL_FROM_ADDRESS`          |
+| 419 on POST after deploy                   | Sanctum / `SESSION_DOMAIN` / CORS mismatch with domain |
+| `storage/app/public/...` 404               | Forgot `php artisan storage:link`                      |
+| Frontend hits `localhost:8000` in prod     | `REACT_APP_API_URL` not set at build time              |
+
+---
+
+## Tests
+
+```bash
+cd backend
+php artisan test
+```
+
+Frontend tests are CRA defaults (`npm test`) and are not currently maintained.

@@ -1,0 +1,137 @@
+<?php
+
+use App\Http\Controllers\AdminController;
+use App\Http\Controllers\AuthController;
+use App\Http\Controllers\CampaignController;
+use App\Http\Controllers\ContactController;
+use App\Http\Controllers\EmailTemplateController;
+use App\Http\Controllers\ContactImportController;
+use App\Http\Controllers\ContactTagController;
+use App\Http\Controllers\WorkspaceController;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Route;
+
+Route::get('/user', function (Request $request) {
+    return $request->user();
+})->middleware('auth:sanctum');
+
+Route::post('/auth/signup', [AuthController::class, 'signup']);
+Route::post('/auth/login', [AuthController::class, 'login']);
+Route::post('/auth/forgot-password', [AuthController::class, 'forgotPassword']);
+Route::post('/auth/reset-password', [AuthController::class, 'resetPassword']);
+Route::post('/auth/email/resend', [AuthController::class, 'resendVerification']);
+Route::get('/auth/email/verify/{id}/{hash}', [AuthController::class, 'verifyEmail'])
+    ->middleware('signed')
+    ->name('verification.verify');
+Route::get('/auth/google/redirect', [AuthController::class, 'redirectToGoogle']);
+Route::get('/auth/google/callback', [AuthController::class, 'googleCallback']);
+
+// Stripe webhook (no auth, signed by Stripe)
+Route::post('/stripe/webhook', [\App\Http\Controllers\SubscriptionController::class, 'webhook']);
+
+// SES → SNS webhook (no auth, signature verified inside controller)
+Route::post('/webhooks/ses', [\App\Http\Controllers\SesWebhookController::class, 'handle']);
+
+// Public plans listing
+Route::get('/plans', [\App\Http\Controllers\PlanController::class, 'publicIndex']);
+
+Route::middleware('auth:sanctum')->group(function () {
+    Route::post('/auth/logout', [AuthController::class, 'logout']);
+    Route::get('/auth/me', [AuthController::class, 'me']);
+    Route::put('/auth/profile', [AuthController::class, 'updateProfile']);
+    Route::post('/auth/change-password', [AuthController::class, 'changePassword']);
+
+    // Permissions catalog (any authenticated user can read)
+    Route::get('/permissions/catalog', [AdminController::class, 'permissionsCatalog']);
+
+    // Super admin platform routes
+    Route::middleware('super.admin')->prefix('admin')->group(function () {
+        Route::get('/workspaces', [AdminController::class, 'workspaces']);
+        Route::get('/workspaces/{workspace}', [AdminController::class, 'showWorkspace']);
+        Route::get('/users', [AdminController::class, 'users']);
+        Route::put('/users/{user}', [AdminController::class, 'updateUser']);
+        Route::put('/users/{user}/password', [AdminController::class, 'updateUserPassword']);
+        Route::post('/users/{user}/promote', [AdminController::class, 'promote']);
+        Route::post('/users/{user}/demote', [AdminController::class, 'demote']);
+
+        // Plan management (super admin)
+        Route::get('/plans', [\App\Http\Controllers\PlanController::class, 'index']);
+        Route::post('/plans', [\App\Http\Controllers\PlanController::class, 'store']);
+        Route::put('/plans/{plan}', [\App\Http\Controllers\PlanController::class, 'update']);
+        Route::delete('/plans/{plan}', [\App\Http\Controllers\PlanController::class, 'destroy']);
+        Route::post('/plans/{plan}/sync', [\App\Http\Controllers\PlanController::class, 'syncToStripe']);
+
+        // Subscription cancellation on behalf of a customer (support flow)
+        Route::post('/users/{user}/cancel-subscription', [\App\Http\Controllers\SubscriptionController::class, 'adminCancelSubscription']);
+    });
+
+    // Subscription / checkout (user-scoped — one subscription per account)
+    Route::get('/billing/status', [\App\Http\Controllers\SubscriptionController::class, 'billingStatus']);
+    Route::post('/billing/checkout', [\App\Http\Controllers\SubscriptionController::class, 'createCheckoutSession']);
+    Route::post('/billing/confirm', [\App\Http\Controllers\SubscriptionController::class, 'confirmCheckout']);
+    Route::post('/billing/cancel-at-period-end', [\App\Http\Controllers\SubscriptionController::class, 'cancelAtPeriodEnd']);
+    Route::post('/billing/reactivate', [\App\Http\Controllers\SubscriptionController::class, 'reactivate']);
+    Route::post('/billing/cancel-scheduled-change', [\App\Http\Controllers\SubscriptionController::class, 'cancelScheduledChange']);
+    Route::get('/billing/invoices', [\App\Http\Controllers\SubscriptionController::class, 'invoices']);
+
+    Route::apiResource('workspaces', WorkspaceController::class);
+    Route::get('workspaces/{workspace}/members', [WorkspaceController::class, 'members']);
+    Route::post('workspaces/{workspace}/members/invite', [WorkspaceController::class, 'invite'])
+        ->middleware('workspace.permission:members.manage');
+    Route::put('workspaces/{workspace}/members/{workspaceUser}', [WorkspaceController::class, 'changeRole'])
+        ->middleware('workspace.permission:members.manage');
+    Route::delete('workspaces/{workspace}/members/{workspaceUser}', [WorkspaceController::class, 'removeMember'])
+        ->middleware('workspace.permission:members.manage');
+    Route::put('workspaces/{workspace}/members/{workspaceUser}/permissions', [WorkspaceController::class, 'updateMemberPermissions'])
+        ->middleware('workspace.permission:members.manage');
+    Route::post('workspaces/invitations/accept', [WorkspaceController::class, 'acceptInvite']);
+
+    // Contact Management Routes
+    Route::delete('workspaces/{workspace}/contacts/bulk-delete', [ContactController::class, 'bulkDelete'])
+        ->middleware('workspace.permission:contacts.delete');
+    Route::post('workspaces/{workspace}/contacts/bulk-tag',    [ContactController::class, 'bulkTag']);
+    Route::post('workspaces/{workspace}/contacts/bulk-status', [ContactController::class, 'bulkStatus']);
+    Route::post('workspaces/{workspace}/contacts/bulk-move',   [ContactController::class, 'bulkMove']);
+    Route::apiResource('workspaces.contacts', ContactController::class)->parameters([
+        'contacts' => 'contact'
+    ]);
+    Route::post('workspaces/{workspace}/contacts/{contact}/unsubscribe', [ContactController::class, 'unsubscribe']);
+
+    // Contact Import Routes
+    Route::get('workspaces/{workspace}/imports', [ContactImportController::class, 'index']);
+    Route::post('workspaces/{workspace}/imports', [ContactImportController::class, 'store'])
+        ->middleware('workspace.permission:imports.run');
+    Route::get('workspaces/{workspace}/imports/{import}', [ContactImportController::class, 'show']);
+    Route::delete('workspaces/{workspace}/imports/{import}', [ContactImportController::class, 'destroy']);
+
+    // Campaign Routes
+    Route::get('workspaces/{workspace}/campaigns', [CampaignController::class, 'index']);
+    Route::post('workspaces/{workspace}/campaigns', [CampaignController::class, 'store']);
+    Route::get('workspaces/{workspace}/campaigns/{campaign}', [CampaignController::class, 'show']);
+    Route::get('workspaces/{workspace}/campaigns/{campaign}/engagement', [CampaignController::class, 'engagement']);
+    Route::put('workspaces/{workspace}/campaigns/{campaign}', [CampaignController::class, 'update']);
+    Route::delete('workspaces/{workspace}/campaigns/bulk-delete', [CampaignController::class, 'bulkDestroy']);
+    Route::delete('workspaces/{workspace}/campaigns/{campaign}', [CampaignController::class, 'destroy']);
+    Route::get('workspaces/{workspace}/campaigns/{campaign}/preview-html', [CampaignController::class, 'previewHtml'])
+        ->middleware('workspace.permission:campaigns.send');
+    Route::post('workspaces/{workspace}/campaigns/{campaign}/send', [CampaignController::class, 'send'])
+        ->middleware('workspace.permission:campaigns.send');
+    Route::post('workspaces/{workspace}/campaigns/{campaign}/schedule', [CampaignController::class, 'schedule'])
+        ->middleware('workspace.permission:campaigns.send');
+    Route::post('workspaces/{workspace}/campaigns/{campaign}/duplicate', [CampaignController::class, 'duplicate']);
+    Route::post('workspaces/{workspace}/campaigns/{campaign}/relaunch', [CampaignController::class, 'relaunch'])
+        ->middleware('workspace.permission:campaigns.send');
+
+    // Email Template Routes
+    Route::get('workspaces/{workspace}/email-templates', [EmailTemplateController::class, 'index']);
+    Route::post('workspaces/{workspace}/email-templates', [EmailTemplateController::class, 'store']);
+    Route::get('workspaces/{workspace}/email-templates/{emailTemplate}', [EmailTemplateController::class, 'show']);
+    Route::put('workspaces/{workspace}/email-templates/{emailTemplate}', [EmailTemplateController::class, 'update']);
+    Route::delete('workspaces/{workspace}/email-templates/{emailTemplate}', [EmailTemplateController::class, 'destroy']);
+
+    // Contact Tag Routes
+    Route::apiResource('workspaces.tags', ContactTagController::class)->parameters([
+        'tags' => 'tag'
+    ]);
+    Route::get('workspaces/{workspace}/tags/{tag}/contacts', [ContactTagController::class, 'contacts']);
+});
