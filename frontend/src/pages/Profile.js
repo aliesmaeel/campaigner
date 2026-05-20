@@ -1,0 +1,143 @@
+import React, { useState, useEffect } from 'react';
+import axios from 'axios';
+import { Link } from 'react-router-dom';
+import { FaCreditCard } from 'react-icons/fa';
+import Layout from '../components/Layout';
+
+const API = 'http://localhost:8000/api';
+
+export default function Profile() {
+  const [user, setUser] = useState(null);
+  const [form, setForm] = useState({ name: '', email: '' });
+  const [pwForm, setPwForm] = useState({ current_password: '', password: '', password_confirmation: '' });
+  const [saving, setSaving] = useState(false);
+  const [pwSaving, setPwSaving] = useState(false);
+  const [msg, setMsg] = useState(null);
+  const [pwMsg, setPwMsg] = useState(null);
+
+  const token = () => localStorage.getItem('token');
+  const headers = () => ({ Authorization: `Bearer ${token()}` });
+
+  useEffect(() => {
+    axios.get(`${API}/auth/me`, { headers: headers() })
+      .then(r => {
+        const u = r.data.user ?? r.data;
+        setUser(u);
+        setForm({ name: u.name, email: u.email });
+      })
+      .catch(() => {});
+  }, []);
+
+  const saveProfile = async (e) => {
+    e.preventDefault();
+    setSaving(true);
+    setMsg(null);
+    try {
+      const res = await axios.put(`${API}/auth/profile`, form, { headers: headers() });
+      setUser(res.data);
+      setMsg({ type: 'success', text: 'Profile updated successfully.' });
+    } catch (err) {
+      setMsg({ type: 'error', text: err.response?.data?.message || 'Failed to update profile.' });
+    } finally { setSaving(false); }
+  };
+
+  const changePassword = async (e) => {
+    e.preventDefault();
+    setPwSaving(true);
+    setPwMsg(null);
+    try {
+      await axios.post(`${API}/auth/change-password`, pwForm, { headers: headers() });
+      setPwMsg({ type: 'success', text: 'Password changed successfully.' });
+      setPwForm({ current_password: '', password: '', password_confirmation: '' });
+    } catch (err) {
+      setPwMsg({ type: 'error', text: err.response?.data?.message || 'Failed to change password.' });
+    } finally { setPwSaving(false); }
+  };
+
+  return (
+    <Layout title="Profile">
+      <div style={{ maxWidth: 560, margin: '0 auto', display: 'flex', flexDirection: 'column', gap: 24 }}>
+
+        {/* Avatar + name hero */}
+        <div className="camp-card" style={{ display: 'flex', alignItems: 'center', gap: 20 }}>
+          <div style={{
+            width: 64, height: 64, borderRadius: '50%', flexShrink: 0,
+            background: 'linear-gradient(135deg,#ffd700,#ffed4e)',
+            color: '#0f0f23', fontSize: 26, fontWeight: 700,
+            display: 'flex', alignItems: 'center', justifyContent: 'center',
+          }}>
+            {user?.name?.[0]?.toUpperCase() || 'U'}
+          </div>
+          <div>
+            <div style={{ fontSize: 18, fontWeight: 700, color: 'var(--text-primary)' }}>{user?.name || '—'}</div>
+            <div style={{ fontSize: 13, color: 'var(--text-muted)', marginTop: 4 }}>{user?.email || '—'}</div>
+          </div>
+        </div>
+
+        {/* Edit profile */}
+        <div className="camp-card">
+          <h3 className="camp-card__title">Edit Profile</h3>
+          <form onSubmit={saveProfile}>
+            <div className="luxury-modal-field">
+              <label className="luxury-modal-label">Name</label>
+              <input className="luxury-modal-input" value={form.name} onChange={e => setForm({ ...form, name: e.target.value })} required />
+            </div>
+            <div className="luxury-modal-field">
+              <label className="luxury-modal-label">Email</label>
+              <input type="email" className="luxury-modal-input" value={form.email} onChange={e => setForm({ ...form, email: e.target.value })} required />
+            </div>
+            {msg && (
+              <div style={{ marginBottom: 12, fontSize: 13, color: msg.type === 'success' ? '#22c55e' : '#ef4444' }}>{msg.text}</div>
+            )}
+            <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
+              <button className="btn btn--primary" type="submit" disabled={saving}>
+                {saving ? 'Saving…' : 'Save Changes'}
+              </button>
+            </div>
+          </form>
+        </div>
+
+        {/* Billing pointer */}
+        <div className="camp-card" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 16, flexWrap: 'wrap' }}>
+          <div>
+            <h3 className="camp-card__title" style={{ marginBottom: 4 }}>Billing & Subscription</h3>
+            <div style={{ fontSize: 13, color: 'var(--text-muted)' }}>
+              Manage your plan, payment method, and usage on the billing page.
+            </div>
+          </div>
+          <Link to="/billing/plans" className="btn btn--primary btn--sm" style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+            <FaCreditCard /> Manage billing
+          </Link>
+        </div>
+
+        {/* Change password */}
+        <div className="camp-card">
+          <h3 className="camp-card__title">Change Password</h3>
+          <form onSubmit={changePassword}>
+            <div className="luxury-modal-field">
+              <label className="luxury-modal-label">Current Password</label>
+              <input type="password" className="luxury-modal-input" value={pwForm.current_password} onChange={e => setPwForm({ ...pwForm, current_password: e.target.value })} required />
+            </div>
+            <div className="luxury-modal-field">
+              <label className="luxury-modal-label">New Password</label>
+              <input type="password" className="luxury-modal-input" value={pwForm.password} onChange={e => setPwForm({ ...pwForm, password: e.target.value })} required />
+            </div>
+            <div className="luxury-modal-field">
+              <label className="luxury-modal-label">Confirm New Password</label>
+              <input type="password" className="luxury-modal-input" value={pwForm.password_confirmation} onChange={e => setPwForm({ ...pwForm, password_confirmation: e.target.value })} required />
+            </div>
+            {pwMsg && (
+              <div style={{ marginBottom: 12, fontSize: 13, color: pwMsg.type === 'success' ? '#22c55e' : '#ef4444' }}>{pwMsg.text}</div>
+            )}
+            <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
+              <button className="btn btn--primary" type="submit" disabled={pwSaving}>
+                {pwSaving ? 'Saving…' : 'Change Password'}
+              </button>
+            </div>
+          </form>
+        </div>
+
+      </div>
+    </Layout>
+  );
+}

@@ -1,0 +1,687 @@
+import React, { useState, useEffect } from 'react';
+import axios from 'axios';
+import { FaBuilding, FaUserShield, FaUsers, FaArrowLeft, FaPen, FaKey, FaCreditCard, FaTrash, FaSync } from 'react-icons/fa';
+import Layout from '../components/Layout';
+
+const API = 'http://localhost:8000/api';
+
+const AdminPanel = () => {
+  const [tab, setTab] = useState('workspaces');
+  const [workspaces, setWorkspaces] = useState([]);
+  const [users, setUsers] = useState([]);
+  const [selected, setSelected] = useState(null);
+  const [detail, setDetail] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+  const [editTarget, setEditTarget] = useState(null);
+  const [editForm, setEditForm] = useState({ name: '', email: '' });
+  const [editError, setEditError] = useState('');
+  const [editSaving, setEditSaving] = useState(false);
+  const [pwTarget, setPwTarget] = useState(null);
+  const [pwForm, setPwForm] = useState({ password: '', password_confirmation: '' });
+  const [pwError, setPwError] = useState('');
+  const [pwSaving, setPwSaving] = useState(false);
+  const [plans, setPlans] = useState([]);
+  const [planForm, setPlanForm] = useState(null); // null | { mode: 'create'|'edit', data: {...} }
+  const [planSaving, setPlanSaving] = useState(false);
+  const [planError, setPlanError] = useState('');
+  const [planSyncId, setPlanSyncId] = useState(null);
+
+  const auth = () => ({ headers: { Authorization: `Bearer ${localStorage.getItem('token')}` } });
+
+  useEffect(() => {
+    if (tab === 'workspaces') fetchWorkspaces();
+    if (tab === 'admins') fetchUsers();
+    if (tab === 'plans') fetchPlans();
+  }, [tab]);
+
+  const fetchPlans = async () => {
+    setLoading(true);
+    setError('');
+    try {
+      const r = await axios.get(`${API}/admin/plans`, auth());
+      setPlans(r.data);
+    } catch (err) {
+      setError(err.response?.data?.message || 'Failed to load plans');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const openCreatePlan = () => setPlanForm({
+    mode: 'create',
+    data: { name: '', slug: '', description: '', price_cents: 0, currency: 'usd', interval: 'month',
+            contacts_limit: '', emails_per_month_limit: '', workspaces_limit: '', is_active: true, is_default: false,
+            sort_order: 0, features: '' }
+  });
+  const openEditPlan = (p) => setPlanForm({
+    mode: 'edit',
+    data: {
+      ...p,
+      contacts_limit: p.contacts_limit ?? '',
+      emails_per_month_limit: p.emails_per_month_limit ?? '',
+      workspaces_limit: p.workspaces_limit ?? '',
+      features: (p.features || []).join('\n'),
+    }
+  });
+  const closePlanForm = () => { setPlanForm(null); setPlanError(''); };
+
+  const submitPlan = async (e) => {
+    e.preventDefault();
+    setPlanSaving(true);
+    setPlanError('');
+    const d = planForm.data;
+    const payload = {
+      name: d.name,
+      slug: d.slug || undefined,
+      description: d.description || null,
+      price_cents: Number(d.price_cents) || 0,
+      currency: d.currency || 'usd',
+      interval: d.interval || 'month',
+      contacts_limit: d.contacts_limit === '' ? null : Number(d.contacts_limit),
+      emails_per_month_limit: d.emails_per_month_limit === '' ? null : Number(d.emails_per_month_limit),
+      workspaces_limit: d.workspaces_limit === '' ? null : Number(d.workspaces_limit),
+      is_active: !!d.is_active,
+      is_default: !!d.is_default,
+      sort_order: Number(d.sort_order) || 0,
+      features: d.features ? d.features.split('\n').map(s => s.trim()).filter(Boolean) : [],
+    };
+    try {
+      if (planForm.mode === 'create') {
+        await axios.post(`${API}/admin/plans`, payload, auth());
+      } else {
+        await axios.put(`${API}/admin/plans/${d.id}`, payload, auth());
+      }
+      closePlanForm();
+      fetchPlans();
+    } catch (err) {
+      setPlanError(err.response?.data?.message || 'Save failed');
+    } finally {
+      setPlanSaving(false);
+    }
+  };
+
+  const deletePlan = async (p) => {
+    if (!window.confirm(`Delete plan "${p.name}"?`)) return;
+    try {
+      await axios.delete(`${API}/admin/plans/${p.id}`, auth());
+      fetchPlans();
+    } catch (err) {
+      setError(err.response?.data?.message || 'Delete failed');
+    }
+  };
+
+  const syncPlan = async (p) => {
+    setPlanSyncId(p.id);
+    try {
+      await axios.post(`${API}/admin/plans/${p.id}/sync`, {}, auth());
+      fetchPlans();
+    } catch (err) {
+      setError(err.response?.data?.message || 'Sync failed');
+    } finally {
+      setPlanSyncId(null);
+    }
+  };
+
+  const fetchWorkspaces = async () => {
+    setLoading(true);
+    setError('');
+    try {
+      const r = await axios.get(`${API}/admin/workspaces`, auth());
+      setWorkspaces(r.data);
+    } catch (err) {
+      setError(err.response?.data?.message || 'Failed to load workspaces');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const fetchUsers = async () => {
+    setLoading(true);
+    setError('');
+    try {
+      const r = await axios.get(`${API}/admin/users`, auth());
+      setUsers(r.data);
+    } catch (err) {
+      setError(err.response?.data?.message || 'Failed to load users');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const openDetail = async (workspace) => {
+    setSelected(workspace);
+    setDetail(null);
+    try {
+      const r = await axios.get(`${API}/admin/workspaces/${workspace.id}`, auth());
+      setDetail(r.data);
+    } catch (err) {
+      setError(err.response?.data?.message || 'Failed to load workspace');
+    }
+  };
+
+  const promote = async (user) => {
+    try {
+      await axios.post(`${API}/admin/users/${user.id}/promote`, {}, auth());
+      fetchUsers();
+    } catch (err) {
+      setError(err.response?.data?.message || 'Promote failed');
+    }
+  };
+
+  const demote = async (user) => {
+    try {
+      await axios.post(`${API}/admin/users/${user.id}/demote`, {}, auth());
+      fetchUsers();
+    } catch (err) {
+      setError(err.response?.data?.message || 'Demote failed');
+    }
+  };
+
+  const openEdit = (user) => {
+    setEditTarget(user);
+    setEditForm({ name: user.name || '', email: user.email || '' });
+    setEditError('');
+  };
+
+  const closeEdit = () => {
+    setEditTarget(null);
+    setEditError('');
+  };
+
+  const submitEdit = async (e) => {
+    e.preventDefault();
+    setEditSaving(true);
+    setEditError('');
+    try {
+      await axios.put(`${API}/admin/users/${editTarget.id}`, editForm, auth());
+      closeEdit();
+      fetchUsers();
+    } catch (err) {
+      setEditError(err.response?.data?.message || 'Update failed');
+    } finally {
+      setEditSaving(false);
+    }
+  };
+
+  const openPassword = (user) => {
+    setPwTarget(user);
+    setPwForm({ password: '', password_confirmation: '' });
+    setPwError('');
+  };
+
+  const closePassword = () => {
+    setPwTarget(null);
+    setPwError('');
+  };
+
+  const submitPassword = async (e) => {
+    e.preventDefault();
+    if (pwForm.password !== pwForm.password_confirmation) {
+      setPwError('Passwords do not match');
+      return;
+    }
+    setPwSaving(true);
+    setPwError('');
+    try {
+      await axios.put(`${API}/admin/users/${pwTarget.id}/password`, pwForm, auth());
+      closePassword();
+    } catch (err) {
+      setPwError(err.response?.data?.message || 'Password update failed');
+    } finally {
+      setPwSaving(false);
+    }
+  };
+
+  if (selected) {
+    return (
+      <Layout title="Workspace details">
+        <button className="btn btn--secondary btn--sm" onClick={() => { setSelected(null); setDetail(null); }}>
+          <FaArrowLeft /> Back to workspaces
+        </button>
+        {!detail ? (
+          <div className="data-surface" style={{ padding: 24, marginTop: 16 }}>Loading…</div>
+        ) : (
+          <>
+            <div className="data-surface" style={{ padding: 24, marginTop: 16 }}>
+              <h2 style={{ margin: '0 0 8px', fontFamily: "'Poppins', sans-serif" }}>{detail.workspace.name}</h2>
+              <div style={{ color: 'var(--text-muted)', fontSize: 13 }}>
+                Slug: <code>{detail.workspace.slug}</code> · Owner: {detail.workspace.owner?.email}
+              </div>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(160px, 1fr))', gap: 12, marginTop: 20 }}>
+                <Stat label="Members"  value={detail.workspace.workspace_users?.length ?? '—'} />
+                <Stat label="Contacts" value={detail.workspace.contacts_count} />
+                <Stat label="Campaigns" value={detail.workspace.campaigns_count} />
+                <Stat label="Imports" value={detail.workspace.contact_imports_count} />
+              </div>
+            </div>
+            <div className="data-surface" style={{ padding: 24, marginTop: 16 }}>
+              <h3 style={{ margin: '0 0 16px', fontFamily: "'Poppins', sans-serif" }}>Members</h3>
+              <table className="admin-table">
+                <thead>
+                  <tr><th>Name</th><th>Email</th><th>Role</th><th>Permissions</th></tr>
+                </thead>
+                <tbody>
+                  {detail.members.map(m => (
+                    <tr key={m.id}>
+                      <td>{m.user?.name}</td>
+                      <td>{m.user?.email}</td>
+                      <td><span className={`role-pill role-pill--${m.role}`}>{m.role}</span></td>
+                      <td style={{ fontSize: 12, color: 'var(--text-muted)' }}>
+                        {m.permissions.length} {m.permissions_overridden ? '(custom)' : '(role default)'}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </>
+        )}
+      </Layout>
+    );
+  }
+
+  return (
+    <Layout title="Admin panel">
+      <div className="page-toolbar">
+        <div className="page-toolbar__left">
+          <button
+            className={`btn btn--sm ${tab === 'workspaces' ? 'btn--primary' : 'btn--secondary'}`}
+            onClick={() => setTab('workspaces')}
+          >
+            <FaBuilding /> Workspaces
+          </button>
+          <button
+            className={`btn btn--sm ${tab === 'admins' ? 'btn--primary' : 'btn--secondary'}`}
+            onClick={() => setTab('admins')}
+          >
+            <FaUserShield /> Platform users
+          </button>
+          <button
+            className={`btn btn--sm ${tab === 'plans' ? 'btn--primary' : 'btn--secondary'}`}
+            onClick={() => setTab('plans')}
+          >
+            <FaCreditCard /> Plans
+          </button>
+        </div>
+        {tab === 'plans' && (
+          <button className="btn btn--primary btn--sm" onClick={openCreatePlan}>+ New plan</button>
+        )}
+      </div>
+
+      {error && <div className="data-surface" style={{ padding: 16, marginBottom: 12, color: 'var(--danger)' }}>{error}</div>}
+
+      {tab === 'workspaces' && (
+        <div className="data-surface" style={{ overflowX: 'auto' }}>
+          {loading ? (
+            <div style={{ padding: 24 }}>Loading…</div>
+          ) : workspaces.length === 0 ? (
+            <div className="empty-state">
+              <FaBuilding className="empty-state__icon" />
+              <h3 className="empty-state__title">No workspaces</h3>
+            </div>
+          ) : (
+            <table className="admin-table">
+              <thead>
+                <tr>
+                  <th>Workspace</th>
+                  <th>Owner</th>
+                  <th>Plan</th>
+                  <th style={{ textAlign: 'right' }}>Members</th>
+                  <th style={{ textAlign: 'right' }}>Contacts</th>
+                  <th style={{ textAlign: 'right' }}>Campaigns</th>
+                  <th></th>
+                </tr>
+              </thead>
+              <tbody>
+                {workspaces.map(w => (
+                  <tr key={w.id}>
+                    <td>
+                      <div style={{ fontWeight: 600 }}>{w.name}</div>
+                      <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>{w.slug}</div>
+                    </td>
+                    <td>{w.owner?.email}</td>
+                    <td>{w.subscription_plan || 'free'}</td>
+                    <td style={{ textAlign: 'right', fontVariantNumeric: 'tabular-nums' }}>{w.members_count}</td>
+                    <td style={{ textAlign: 'right', fontVariantNumeric: 'tabular-nums' }}>{w.contacts_count}</td>
+                    <td style={{ textAlign: 'right', fontVariantNumeric: 'tabular-nums' }}>{w.campaigns_count}</td>
+                    <td><button className="btn btn--secondary btn--sm" onClick={() => openDetail(w)}>View</button></td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
+        </div>
+      )}
+
+      {editTarget && (
+        <div className="luxury-modal-overlay" onClick={closeEdit}>
+          <div className="luxury-modal" onClick={e => e.stopPropagation()}>
+            <div className="luxury-modal-header">
+              <h3 className="luxury-modal-title">Edit user</h3>
+            </div>
+            <form onSubmit={submitEdit} className="luxury-modal-form">
+              <div className="luxury-modal-field">
+                <label className="luxury-modal-label">Name</label>
+                <input
+                  type="text"
+                  value={editForm.name}
+                  onChange={e => setEditForm(f => ({ ...f, name: e.target.value }))}
+                  className="luxury-modal-input"
+                  required
+                  disabled={editSaving}
+                  autoFocus
+                />
+              </div>
+              <div className="luxury-modal-field">
+                <label className="luxury-modal-label">Email</label>
+                <input
+                  type="email"
+                  value={editForm.email}
+                  onChange={e => setEditForm(f => ({ ...f, email: e.target.value }))}
+                  className="luxury-modal-input"
+                  required
+                  disabled={editSaving}
+                />
+              </div>
+              {editError && <p style={{ margin: 0, fontSize: 13, color: '#dc2626' }}>{editError}</p>}
+              <div className="luxury-modal-actions">
+                <button type="button" onClick={closeEdit} className="luxury-modal-cancel" disabled={editSaving}>Cancel</button>
+                <button type="submit" className="luxury-modal-submit" disabled={editSaving}>
+                  {editSaving ? 'Saving…' : 'Save changes'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {pwTarget && (
+        <div className="luxury-modal-overlay" onClick={closePassword}>
+          <div className="luxury-modal" onClick={e => e.stopPropagation()}>
+            <div className="luxury-modal-header">
+              <h3 className="luxury-modal-title">Reset password</h3>
+            </div>
+            <form onSubmit={submitPassword} className="luxury-modal-form">
+              <p style={{ margin: 0, fontSize: 14, color: 'var(--text-secondary)', lineHeight: 1.5 }}>
+                Set a new password for <strong>{pwTarget.email}</strong>. The user will need to use this password on their next login.
+              </p>
+              <div className="luxury-modal-field">
+                <label className="luxury-modal-label">New password</label>
+                <input
+                  type="password"
+                  value={pwForm.password}
+                  onChange={e => setPwForm(f => ({ ...f, password: e.target.value }))}
+                  className="luxury-modal-input"
+                  minLength={8}
+                  required
+                  disabled={pwSaving}
+                  autoFocus
+                />
+                <p className="luxury-modal-help">At least 8 characters.</p>
+              </div>
+              <div className="luxury-modal-field">
+                <label className="luxury-modal-label">Confirm password</label>
+                <input
+                  type="password"
+                  value={pwForm.password_confirmation}
+                  onChange={e => setPwForm(f => ({ ...f, password_confirmation: e.target.value }))}
+                  className="luxury-modal-input"
+                  minLength={8}
+                  required
+                  disabled={pwSaving}
+                />
+              </div>
+              {pwError && <p style={{ margin: 0, fontSize: 13, color: '#dc2626' }}>{pwError}</p>}
+              <div className="luxury-modal-actions">
+                <button type="button" onClick={closePassword} className="luxury-modal-cancel" disabled={pwSaving}>Cancel</button>
+                <button type="submit" className="luxury-modal-submit" disabled={pwSaving}>
+                  {pwSaving ? 'Updating…' : 'Update password'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {tab === 'plans' && (
+        <div className="data-surface" style={{ overflowX: 'auto' }}>
+          {loading ? (
+            <div style={{ padding: 24 }}>Loading…</div>
+          ) : plans.length === 0 ? (
+            <div className="empty-state">
+              <FaCreditCard className="empty-state__icon" />
+              <h3 className="empty-state__title">No plans yet</h3>
+              <p style={{ color: 'var(--text-muted)', fontSize: 14 }}>Create your first plan and sync it to Stripe.</p>
+            </div>
+          ) : (
+            <table className="admin-table">
+              <thead>
+                <tr>
+                  <th>Plan</th>
+                  <th>Price</th>
+                  <th>Limits</th>
+                  <th>Stripe</th>
+                  <th>Status</th>
+                  <th></th>
+                </tr>
+              </thead>
+              <tbody>
+                {plans.map(p => (
+                  <tr key={p.id}>
+                    <td>
+                      <div style={{ fontWeight: 600 }}>{p.name}</div>
+                      <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>{p.slug}</div>
+                    </td>
+                    <td>
+                      {currencySymbol(p.currency)}{(p.price_cents / 100).toFixed(2)} {p.currency?.toUpperCase()} / {p.interval}
+                    </td>
+                    <td style={{ fontSize: 12, color: 'var(--text-muted)' }}>
+                      {p.contacts_limit ? `${p.contacts_limit.toLocaleString()} contacts` : '∞ contacts'}<br/>
+                      {p.emails_per_month_limit ? `${p.emails_per_month_limit.toLocaleString()} emails/mo` : '∞ emails/mo'}
+                    </td>
+                    <td style={{ fontSize: 12 }}>
+                      {p.stripe_price_id ? (
+                        <span style={{ color: '#059669' }}>Synced</span>
+                      ) : (
+                        <span style={{ color: 'var(--text-muted)' }}>Not synced</span>
+                      )}
+                      {p.stripe_product_id && <div style={{ color: 'var(--text-muted)', fontSize: 11 }}>{p.stripe_product_id}</div>}
+                    </td>
+                    <td>
+                      <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                        <span className={`role-pill role-pill--${p.is_active ? 'owner' : 'member'}`}>
+                          {p.is_active ? 'active' : 'inactive'}
+                        </span>
+                        {p.is_default && (
+                          <span style={{ background: 'rgba(37,99,235,0.15)', color: '#2563EB', padding: '3px 8px', borderRadius: 999, fontSize: 10, fontWeight: 700, textTransform: 'uppercase', letterSpacing: 0.4 }}>
+                            Default
+                          </span>
+                        )}
+                      </div>
+                    </td>
+                    <td>
+                      <div style={{ display: 'flex', gap: 6, justifyContent: 'flex-end', flexWrap: 'wrap' }}>
+                        <button className="btn btn--secondary btn--sm" onClick={() => syncPlan(p)} disabled={planSyncId === p.id}>
+                          <FaSync /> {planSyncId === p.id ? 'Syncing…' : (p.stripe_price_id ? 'Re-sync' : 'Sync to Stripe')}
+                        </button>
+                        <button className="btn btn--secondary btn--sm" onClick={() => openEditPlan(p)}>
+                          <FaPen /> Edit
+                        </button>
+                        <button className="btn btn--danger btn--sm" onClick={() => deletePlan(p)}>
+                          <FaTrash />
+                        </button>
+                      </div>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
+        </div>
+      )}
+
+      {planForm && (
+        <div className="luxury-modal-overlay" onClick={closePlanForm}>
+          <div className="luxury-modal" onClick={e => e.stopPropagation()} style={{ maxWidth: 560 }}>
+            <div className="luxury-modal-header">
+              <h3 className="luxury-modal-title">{planForm.mode === 'create' ? 'Create plan' : 'Edit plan'}</h3>
+            </div>
+            <form onSubmit={submitPlan} className="luxury-modal-form">
+              <div className="luxury-modal-field">
+                <label className="luxury-modal-label">Name</label>
+                <input className="luxury-modal-input" value={planForm.data.name}
+                  onChange={e => setPlanForm(f => ({ ...f, data: { ...f.data, name: e.target.value } }))} required />
+              </div>
+              <div className="luxury-modal-field">
+                <label className="luxury-modal-label">Slug (optional)</label>
+                <input className="luxury-modal-input" value={planForm.data.slug || ''}
+                  onChange={e => setPlanForm(f => ({ ...f, data: { ...f.data, slug: e.target.value } }))} />
+              </div>
+              <div className="luxury-modal-field">
+                <label className="luxury-modal-label">Description</label>
+                <textarea className="luxury-modal-input" rows={2} value={planForm.data.description || ''}
+                  onChange={e => setPlanForm(f => ({ ...f, data: { ...f.data, description: e.target.value } }))} />
+              </div>
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 10 }}>
+                <div className="luxury-modal-field">
+                  <label className="luxury-modal-label">Price (cents)</label>
+                  <input type="number" className="luxury-modal-input" value={planForm.data.price_cents}
+                    onChange={e => setPlanForm(f => ({ ...f, data: { ...f.data, price_cents: e.target.value } }))} required />
+                </div>
+                <div className="luxury-modal-field">
+                  <label className="luxury-modal-label">Currency</label>
+                  <select className="luxury-modal-input" value={planForm.data.currency}
+                    onChange={e => setPlanForm(f => ({ ...f, data: { ...f.data, currency: e.target.value } }))}>
+                    <option value="usd">USD ($)</option>
+                    <option value="gbp">GBP (£)</option>
+                    <option value="eur">EUR (€)</option>
+                  </select>
+                </div>
+                <div className="luxury-modal-field">
+                  <label className="luxury-modal-label">Interval</label>
+                  <select className="luxury-modal-input" value={planForm.data.interval}
+                    onChange={e => setPlanForm(f => ({ ...f, data: { ...f.data, interval: e.target.value } }))}>
+                    <option value="month">Month</option>
+                    <option value="year">Year</option>
+                  </select>
+                </div>
+              </div>
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 10 }}>
+                <div className="luxury-modal-field">
+                  <label className="luxury-modal-label">Contacts limit</label>
+                  <input type="number" className="luxury-modal-input" value={planForm.data.contacts_limit}
+                    onChange={e => setPlanForm(f => ({ ...f, data: { ...f.data, contacts_limit: e.target.value } }))} placeholder="∞" />
+                </div>
+                <div className="luxury-modal-field">
+                  <label className="luxury-modal-label">Emails / month</label>
+                  <input type="number" className="luxury-modal-input" value={planForm.data.emails_per_month_limit}
+                    onChange={e => setPlanForm(f => ({ ...f, data: { ...f.data, emails_per_month_limit: e.target.value } }))} placeholder="∞" />
+                </div>
+                <div className="luxury-modal-field">
+                  <label className="luxury-modal-label">Workspaces</label>
+                  <input type="number" className="luxury-modal-input" value={planForm.data.workspaces_limit}
+                    onChange={e => setPlanForm(f => ({ ...f, data: { ...f.data, workspaces_limit: e.target.value } }))} placeholder="∞" />
+                </div>
+              </div>
+              <div className="luxury-modal-field">
+                <label className="luxury-modal-label">Features (one per line)</label>
+                <textarea className="luxury-modal-input" rows={3} value={planForm.data.features}
+                  onChange={e => setPlanForm(f => ({ ...f, data: { ...f.data, features: e.target.value } }))} />
+              </div>
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 10 }}>
+                <div className="luxury-modal-field">
+                  <label className="luxury-modal-label">Sort order</label>
+                  <input type="number" className="luxury-modal-input" value={planForm.data.sort_order}
+                    onChange={e => setPlanForm(f => ({ ...f, data: { ...f.data, sort_order: e.target.value } }))} />
+                </div>
+                <div className="luxury-modal-field" style={{ display: 'flex', alignItems: 'center', gap: 8, paddingTop: 22 }}>
+                  <input type="checkbox" id="plan-active" checked={!!planForm.data.is_active}
+                    onChange={e => setPlanForm(f => ({ ...f, data: { ...f.data, is_active: e.target.checked } }))} />
+                  <label htmlFor="plan-active" style={{ fontSize: 14 }}>Active</label>
+                </div>
+                <div className="luxury-modal-field" style={{ display: 'flex', alignItems: 'center', gap: 8, paddingTop: 22 }}>
+                  <input type="checkbox" id="plan-default" checked={!!planForm.data.is_default}
+                    onChange={e => setPlanForm(f => ({ ...f, data: { ...f.data, is_default: e.target.checked } }))} />
+                  <label htmlFor="plan-default" style={{ fontSize: 14 }}>Default (entry plan)</label>
+                </div>
+              </div>
+              {planForm.data.is_default && (
+                <p style={{ fontSize: 12, color: 'var(--text-muted)', margin: 0 }}>
+                  New customers will be required to subscribe to this plan first. Only one plan can be marked default at a time — saving this will clear the flag on any other plan.
+                </p>
+              )}
+              {planError && <p style={{ margin: 0, fontSize: 13, color: '#dc2626' }}>{planError}</p>}
+              <div className="luxury-modal-actions">
+                <button type="button" onClick={closePlanForm} className="luxury-modal-cancel" disabled={planSaving}>Cancel</button>
+                <button type="submit" className="luxury-modal-submit" disabled={planSaving}>
+                  {planSaving ? 'Saving…' : (planForm.mode === 'create' ? 'Create plan' : 'Save changes')}
+                </button>
+              </div>
+              {planForm.mode === 'edit' && planForm.data.stripe_price_id && (
+                <p className="luxury-modal-help" style={{ fontSize: 12 }}>
+                  Changing price/currency/interval will require a Stripe re-sync to create a new price.
+                </p>
+              )}
+            </form>
+          </div>
+        </div>
+      )}
+
+      {tab === 'admins' && (
+        <div className="data-surface" style={{ overflowX: 'auto' }}>
+          {loading ? (
+            <div style={{ padding: 24 }}>Loading…</div>
+          ) : (
+            <table className="admin-table">
+              <thead>
+                <tr><th>Name</th><th>Email</th><th>Status</th><th>Joined</th><th></th></tr>
+              </thead>
+              <tbody>
+                {users.map(u => (
+                  <tr key={u.id}>
+                    <td>{u.name}</td>
+                    <td>{u.email}</td>
+                    <td>{u.is_super_admin
+                      ? <span className="role-pill role-pill--owner">super admin</span>
+                      : <span className="role-pill role-pill--member">user</span>}</td>
+                    <td style={{ color: 'var(--text-muted)', fontSize: 13 }}>
+                      {u.created_at ? new Date(u.created_at).toLocaleDateString() : '—'}
+                    </td>
+                    <td>
+                      <div style={{ display: 'flex', gap: 6, justifyContent: 'flex-end', flexWrap: 'wrap' }}>
+                        <button className="btn btn--secondary btn--sm" onClick={() => openEdit(u)} title="Edit user">
+                          <FaPen /> Edit
+                        </button>
+                        <button className="btn btn--secondary btn--sm" onClick={() => openPassword(u)} title="Reset password">
+                          <FaKey /> Password
+                        </button>
+                        {u.is_super_admin
+                          ? <button className="btn btn--danger btn--sm" onClick={() => demote(u)}>Demote</button>
+                          : <button className="btn btn--primary btn--sm" onClick={() => promote(u)}>Make admin</button>}
+                      </div>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
+        </div>
+      )}
+    </Layout>
+  );
+};
+
+const currencySymbol = (c) => ({ usd: '$', gbp: '£', eur: '€' }[(c || 'usd').toLowerCase()] || '$');
+
+const Stat = ({ label, value }) => (
+  <div style={{
+    background: 'var(--bg-surface)', border: '1px solid var(--glass-border)',
+    borderRadius: 12, padding: 14,
+  }}>
+    <div style={{ fontSize: 11, color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.06em', fontWeight: 600 }}>{label}</div>
+    <div style={{ fontSize: 22, fontWeight: 700, marginTop: 4, fontVariantNumeric: 'tabular-nums', fontFamily: "'Poppins', sans-serif" }}>{value ?? '—'}</div>
+  </div>
+);
+
+export default AdminPanel;

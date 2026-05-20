@@ -1,0 +1,447 @@
+import React, { useState, useEffect } from 'react';
+import axios from 'axios';
+import { useParams, useNavigate } from 'react-router-dom';
+import { FaPlus, FaEdit, FaTrash, FaCopy, FaRedo, FaEnvelope } from 'react-icons/fa';
+import { FiX } from 'react-icons/fi';
+import Layout from '../components/Layout';
+
+const STATUS_META = {
+  draft:     { label: 'Draft',     color: '#6b7280' },
+  scheduled: { label: 'Scheduled', color: '#f59e0b' },
+  sending:   { label: 'Sending',   color: '#3b82f6' },
+  sent:      { label: 'Sent',      color: '#22c55e' },
+  cancelled: { label: 'Cancelled', color: '#ef4444' },
+};
+
+const SkeletonRows = () => (
+  <div className="skeleton-table">
+    {[...Array(5)].map((_, i) => (
+      <div key={i} className="skeleton-row">
+        <div className="skeleton-cell skeleton-cell--xl" />
+        <div className="skeleton-cell skeleton-cell--md" />
+        <div className="skeleton-cell skeleton-cell--sm" />
+        <div className="skeleton-cell skeleton-cell--sm" />
+        <div className="skeleton-cell skeleton-cell--sm" />
+      </div>
+    ))}
+  </div>
+);
+
+export default function Campaigns() {
+  const { workspaceId } = useParams();
+  const navigate = useNavigate();
+  const [campaigns, setCampaigns] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [totalRows, setTotalRows] = useState(0);
+  const [showCreate, setShowCreate] = useState(false);
+  const [selectedIds, setSelectedIds] = useState([]);
+  const [deleteTarget, setDeleteTarget] = useState(null);
+  const [showBulkDelete, setShowBulkDelete] = useState(false);
+  const [bulkDeleting, setBulkDeleting] = useState(false);
+  const [bulkDeleteError, setBulkDeleteError] = useState(null);
+  const [relaunchTarget, setRelaunchTarget] = useState(null);
+  const [relaunching, setRelaunching] = useState(false);
+  const [relaunchError, setRelaunchError] = useState(null);
+  const [form, setForm] = useState({ name: '', subject: '', from_name: '', from_email: '', reply_to: '' });
+  const [formError, setFormError] = useState(null);
+  const [creating, setCreating] = useState(false);
+
+  useEffect(() => { loadCampaigns(); }, [workspaceId]);
+
+  const token = () => localStorage.getItem('token');
+  const headers = () => ({ Authorization: `Bearer ${token()}` });
+
+  const loadCampaigns = async () => {
+    setLoading(true);
+    try {
+      const res = await axios.get(
+        `http://localhost:8000/api/workspaces/${workspaceId}/campaigns?per_page=50`,
+        { headers: headers() }
+      );
+      setCampaigns(res.data.data || []);
+      setTotalRows(res.data.total || 0);
+    } catch {}
+    finally { setLoading(false); }
+  };
+
+  const handleCreate = async (e) => {
+    e.preventDefault();
+    setFormError(null);
+    setCreating(true);
+    try {
+      const res = await axios.post(
+        `http://localhost:8000/api/workspaces/${workspaceId}/campaigns`,
+        form,
+        { headers: headers() }
+      );
+      setShowCreate(false);
+      setForm({ name: '', subject: '', from_name: '', from_email: '', reply_to: '' });
+      navigate(`/workspaces/${workspaceId}/campaigns/${res.data.id}/edit`);
+    } catch (err) {
+      setFormError(err.response?.data?.message || 'Failed to create campaign');
+    } finally { setCreating(false); }
+  };
+
+  const handleDuplicate = async (campaign) => {
+    try {
+      await axios.post(
+        `http://localhost:8000/api/workspaces/${workspaceId}/campaigns/${campaign.id}/duplicate`,
+        {},
+        { headers: headers() }
+      );
+      loadCampaigns();
+    } catch {}
+  };
+
+  const confirmRelaunch = async () => {
+    if (!relaunchTarget) return;
+    setRelaunching(true);
+    setRelaunchError(null);
+    try {
+      await axios.post(
+        `http://localhost:8000/api/workspaces/${workspaceId}/campaigns/${relaunchTarget.id}/relaunch`,
+        {},
+        { headers: headers() }
+      );
+      setRelaunchTarget(null);
+      loadCampaigns();
+    } catch (err) {
+      setRelaunchError(err.response?.data?.message || 'Failed to relaunch campaign');
+    } finally {
+      setRelaunching(false);
+    }
+  };
+
+  const confirmDelete = async () => {
+    if (!deleteTarget) return;
+    try {
+      await axios.delete(
+        `http://localhost:8000/api/workspaces/${workspaceId}/campaigns/${deleteTarget.id}`,
+        { headers: headers() }
+      );
+      setDeleteTarget(null);
+      setSelectedIds([]);
+      loadCampaigns();
+    } catch {}
+  };
+
+  const canDelete = (c) => c.status !== 'sending';
+
+  const deletableOnPage = campaigns.filter(canDelete);
+
+  const toggleSelect = (id) => {
+    setSelectedIds(prev =>
+      prev.includes(id) ? prev.filter(x => x !== id) : [...prev, id]
+    );
+  };
+
+  const toggleSelectAll = () => {
+    const pageIds = deletableOnPage.map(c => c.id);
+    const allSelected = pageIds.length > 0 && pageIds.every(id => selectedIds.includes(id));
+    if (allSelected) {
+      setSelectedIds(prev => prev.filter(id => !pageIds.includes(id)));
+    } else {
+      setSelectedIds(prev => [...new Set([...prev, ...pageIds])]);
+    }
+  };
+
+  const confirmBulkDelete = async () => {
+    if (selectedIds.length === 0) return;
+    setBulkDeleting(true);
+    setBulkDeleteError(null);
+    try {
+      await axios.delete(
+        `http://localhost:8000/api/workspaces/${workspaceId}/campaigns/bulk-delete`,
+        { headers: headers(), data: { campaign_ids: selectedIds } }
+      );
+      setShowBulkDelete(false);
+      setSelectedIds([]);
+      loadCampaigns();
+    } catch (err) {
+      setBulkDeleteError(err.response?.data?.message || 'Failed to delete campaigns');
+    } finally {
+      setBulkDeleting(false);
+    }
+  };
+
+  const selectedCampaigns = campaigns.filter(c => selectedIds.includes(c.id));
+  const allPageSelected = deletableOnPage.length > 0
+    && deletableOnPage.every(c => selectedIds.includes(c.id));
+
+  const stats = {
+    total: totalRows,
+    sent: campaigns.filter(c => c.status === 'sent').length,
+    draft: campaigns.filter(c => c.status === 'draft').length,
+    scheduled: campaigns.filter(c => c.status === 'scheduled').length,
+  };
+
+  return (
+    <Layout title="Campaigns">
+      {/* Toolbar */}
+      <div className="page-toolbar">
+        <div className="page-toolbar__left">
+          <span style={{ fontSize: 14, color: 'var(--text-muted)', fontWeight: 500 }}>
+            {totalRows.toLocaleString()} campaign{totalRows !== 1 ? 's' : ''}
+          </span>
+        </div>
+        <div className="page-toolbar__actions">
+          {selectedIds.length > 0 && (
+            <button
+              type="button"
+              className="btn btn--danger btn--sm"
+              onClick={() => { setBulkDeleteError(null); setShowBulkDelete(true); }}
+            >
+              <FaTrash /> Delete ({selectedIds.length})
+            </button>
+          )}
+          <button className="btn btn--primary btn--sm" onClick={() => setShowCreate(true)}>
+            <FaPlus /> New Campaign
+          </button>
+        </div>
+      </div>
+
+      {/* Stats row */}
+      <div className="campaign-stats-row">
+        {[
+          { label: 'Total', value: stats.total, color: 'var(--text-primary)' },
+          { label: 'Sent', value: stats.sent, color: '#22c55e' },
+          { label: 'Scheduled', value: stats.scheduled, color: '#f59e0b' },
+          { label: 'Draft', value: stats.draft, color: 'var(--text-muted)' },
+        ].map(s => (
+          <div key={s.label} className="campaign-stat-card">
+            <div className="campaign-stat-card__value" style={{ color: s.color }}>{s.value}</div>
+            <div className="campaign-stat-card__label">{s.label}</div>
+          </div>
+        ))}
+      </div>
+
+      {/* Table */}
+      <div className="data-surface">
+        {loading ? <SkeletonRows /> : campaigns.length === 0 ? (
+          <div className="empty-state">
+            <FaEnvelope className="empty-state__icon" />
+            <h3 className="empty-state__title">No campaigns yet</h3>
+            <p className="empty-state__text">Create your first email campaign to start reaching your audience.</p>
+            <button className="btn btn--primary" onClick={() => setShowCreate(true)}>
+              <FaPlus /> New Campaign
+            </button>
+          </div>
+        ) : (
+          <table className="camp-table">
+            <thead>
+              <tr>
+                <th className="camp-cell--check">
+                  <input
+                    type="checkbox"
+                    className="camp-checkbox"
+                    checked={allPageSelected}
+                    disabled={deletableOnPage.length === 0}
+                    onChange={toggleSelectAll}
+                    aria-label="Select all campaigns on this page"
+                  />
+                </th>
+                <th>Campaign</th>
+                <th>Status</th>
+                <th>Audience</th>
+                <th>Sent</th>
+                <th>Date</th>
+                <th></th>
+              </tr>
+            </thead>
+            <tbody>
+              {campaigns.map(c => {
+                const meta = STATUS_META[c.status] || STATUS_META.draft;
+                const deletable = canDelete(c);
+                return (
+                  <tr
+                    key={c.id}
+                    className={`camp-row${selectedIds.includes(c.id) ? ' camp-row--selected' : ''}`}
+                    onClick={() => navigate(`/workspaces/${workspaceId}/campaigns/${c.id}/edit`)}
+                  >
+                    <td className="camp-cell camp-cell--check" onClick={e => e.stopPropagation()}>
+                      <input
+                        type="checkbox"
+                        className="camp-checkbox"
+                        checked={selectedIds.includes(c.id)}
+                        disabled={!deletable}
+                        onChange={() => toggleSelect(c.id)}
+                        aria-label={`Select ${c.name}`}
+                      />
+                    </td>
+                    <td className="camp-cell camp-cell--name">
+                      <div className="camp-name">{c.name}</div>
+                      <div className="camp-subject">{c.subject}</div>
+                    </td>
+                    <td className="camp-cell">
+                      <span className="camp-badge" style={{ background: meta.color + '22', color: meta.color, border: `1px solid ${meta.color}44` }}>
+                        {meta.label}
+                      </span>
+                    </td>
+                    <td className="camp-cell camp-cell--muted">
+                      {c.audience_type === 'all' ? 'All contacts' : `${(c.audience_tag_ids || []).length} tag(s)`}
+                    </td>
+                    <td className="camp-cell camp-cell--muted">
+                      {c.status === 'sent' ? `${c.sent_count.toLocaleString()} / ${c.total_recipients.toLocaleString()}` : '—'}
+                    </td>
+                    <td className="camp-cell camp-cell--muted">
+                      {c.status === 'sent' && c.sent_at
+                        ? new Date(c.sent_at).toLocaleDateString()
+                        : c.status === 'scheduled' && c.scheduled_at
+                        ? new Date(c.scheduled_at).toLocaleDateString()
+                        : new Date(c.created_at).toLocaleDateString()}
+                    </td>
+                    <td className="camp-cell" onClick={e => e.stopPropagation()}>
+                      <div style={{ display: 'flex', gap: 4, justifyContent: 'flex-end' }}>
+                        <button className="row-action row-action--edit" title="Edit" onClick={() => navigate(`/workspaces/${workspaceId}/campaigns/${c.id}/edit`)}>
+                          <FaEdit />
+                        </button>
+                        <button className="row-action" style={{ color: '#a78bfa' }} title="Duplicate" onClick={() => handleDuplicate(c)}>
+                          <FaCopy />
+                        </button>
+                        {c.status === 'sent' && (
+                          <button
+                            className="row-action"
+                            style={{ color: '#38bdf8' }}
+                            title="Relaunch"
+                            onClick={() => { setRelaunchError(null); setRelaunchTarget(c); }}
+                          >
+                            <FaRedo />
+                          </button>
+                        )}
+                        {deletable && (
+                          <button className="row-action row-action--delete" title="Delete" onClick={() => setDeleteTarget(c)}>
+                            <FaTrash />
+                          </button>
+                        )}
+                      </div>
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        )}
+      </div>
+
+      {/* Create Campaign Modal */}
+      {showCreate && (
+        <div className="luxury-modal-overlay" onClick={() => { setShowCreate(false); setFormError(null); }}>
+          <div className="luxury-modal" style={{ maxWidth: 480 }} onClick={e => e.stopPropagation()}>
+            <div className="luxury-modal-header">
+              <h3 className="luxury-modal-title">New Campaign</h3>
+              <button className="luxury-modal-close" onClick={() => { setShowCreate(false); setFormError(null); }}><FiX /></button>
+            </div>
+            <form onSubmit={handleCreate} className="luxury-modal-form">
+              {formError && <div className="import-error-msg">{formError}</div>}
+              <div className="luxury-modal-field">
+                <label className="luxury-modal-label">Campaign Name *</label>
+                <input className="luxury-modal-input" value={form.name} onChange={e => setForm({ ...form, name: e.target.value })} placeholder="e.g. April Newsletter" required />
+              </div>
+              <div className="luxury-modal-field">
+                <label className="luxury-modal-label">Email Subject *</label>
+                <input className="luxury-modal-input" value={form.subject} onChange={e => setForm({ ...form, subject: e.target.value })} placeholder="e.g. Our latest updates 🎉" required />
+              </div>
+              <div className="luxury-modal-row">
+                <div className="luxury-modal-field">
+                  <label className="luxury-modal-label">From Name *</label>
+                  <input className="luxury-modal-input" value={form.from_name} onChange={e => setForm({ ...form, from_name: e.target.value })} placeholder="Your Name" required />
+                </div>
+                <div className="luxury-modal-field">
+                  <label className="luxury-modal-label">From Email *</label>
+                  <input type="email" className="luxury-modal-input" value={form.from_email} onChange={e => setForm({ ...form, from_email: e.target.value })} placeholder="you@example.com" required />
+                </div>
+              </div>
+              <div className="luxury-modal-field">
+                <label className="luxury-modal-label">Reply-To <span style={{ color: 'var(--text-muted)', fontWeight: 400 }}>(optional)</span></label>
+                <input type="email" className="luxury-modal-input" value={form.reply_to} onChange={e => setForm({ ...form, reply_to: e.target.value })} placeholder="replies@example.com" />
+              </div>
+              <div className="luxury-modal-actions">
+                <button type="button" className="luxury-modal-cancel" onClick={() => { setShowCreate(false); setFormError(null); }}>Cancel</button>
+                <button type="submit" className="luxury-modal-submit" disabled={creating}>
+                  {creating ? 'Creating…' : 'Create & Design →'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Relaunch Confirm */}
+      {relaunchTarget && (
+        <div className="luxury-modal-overlay">
+          <div className="luxury-modal">
+            <div className="luxury-modal-header">
+              <h3 className="luxury-modal-title">Relaunch Campaign</h3>
+              <button className="luxury-modal-close" onClick={() => { setRelaunchTarget(null); setRelaunchError(null); }}><FiX /></button>
+            </div>
+            <div className="luxury-modal-body">
+              {relaunchError && <div className="import-error-msg" style={{ marginBottom: 12 }}>{relaunchError}</div>}
+              <p className="luxury-modal-text">
+                Resend "<strong>{relaunchTarget.name}</strong>" to the same audience with the same email design?
+                A new campaign will be created and queued for sending.
+              </p>
+            </div>
+            <div className="luxury-modal-actions">
+              <button className="luxury-modal-cancel" onClick={() => { setRelaunchTarget(null); setRelaunchError(null); }}>Cancel</button>
+              <button className="luxury-modal-submit" onClick={confirmRelaunch} disabled={relaunching}>
+                {relaunching ? 'Relaunching…' : 'Relaunch & Send'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Bulk Delete Confirm */}
+      {showBulkDelete && (
+        <div className="luxury-modal-overlay">
+          <div className="luxury-modal">
+            <div className="luxury-modal-header">
+              <h3 className="luxury-modal-title">Delete campaigns</h3>
+              <button className="luxury-modal-close" onClick={() => { setShowBulkDelete(false); setBulkDeleteError(null); }}><FiX /></button>
+            </div>
+            <div className="luxury-modal-body">
+              {bulkDeleteError && <div className="import-error-msg" style={{ marginBottom: 12 }}>{bulkDeleteError}</div>}
+              <p className="luxury-modal-text">
+                Delete <strong>{selectedIds.length}</strong> campaign{selectedIds.length !== 1 ? 's' : ''}?
+                {selectedCampaigns.length > 0 && (
+                  <>
+                    <br /><br />
+                    {selectedCampaigns.slice(0, 5).map(c => c.name).join(', ')}
+                    {selectedCampaigns.length > 5 && ` and ${selectedCampaigns.length - 5} more`}
+                  </>
+                )}
+                <br /><br />
+                This cannot be undone. Campaigns that are currently sending will be skipped.
+              </p>
+            </div>
+            <div className="luxury-modal-actions">
+              <button className="luxury-modal-cancel" onClick={() => { setShowBulkDelete(false); setBulkDeleteError(null); }}>Cancel</button>
+              <button className="luxury-modal-delete" onClick={confirmBulkDelete} disabled={bulkDeleting}>
+                {bulkDeleting ? 'Deleting…' : `Delete ${selectedIds.length}`}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Delete Confirm */}
+      {deleteTarget && (
+        <div className="luxury-modal-overlay">
+          <div className="luxury-modal">
+            <div className="luxury-modal-header">
+              <h3 className="luxury-modal-title">Delete Campaign</h3>
+              <button className="luxury-modal-close" onClick={() => setDeleteTarget(null)}><FiX /></button>
+            </div>
+            <div className="luxury-modal-body">
+              <p className="luxury-modal-text">Delete "<strong>{deleteTarget.name}</strong>"? This cannot be undone.</p>
+            </div>
+            <div className="luxury-modal-actions">
+              <button className="luxury-modal-cancel" onClick={() => setDeleteTarget(null)}>Cancel</button>
+              <button className="luxury-modal-delete" onClick={confirmDelete}>Delete</button>
+            </div>
+          </div>
+        </div>
+      )}
+    </Layout>
+  );
+}

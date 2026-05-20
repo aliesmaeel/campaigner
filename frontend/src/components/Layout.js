@@ -1,0 +1,337 @@
+import React, { useState, useEffect, useRef } from 'react';
+import { useNavigate, useLocation, useParams } from 'react-router-dom';
+import axios from 'axios';
+import { FaBullhorn, FaAddressBook, FaBuilding, FaBars, FaChevronRight, FaChevronDown, FaSun, FaMoon, FaEnvelope, FaSignOutAlt, FaUserCircle, FaUserShield, FaUsers, FaCreditCard, FaWallet, FaChartBar, FaFileInvoiceDollar, FaShieldAlt, FaPaintBrush } from 'react-icons/fa';
+
+const Layout = ({ children, title }) => {
+  const navigate = useNavigate();
+  const location = useLocation();
+  const { workspaceId } = useParams();
+  const [collapsed, setCollapsed] = useState(false);
+  const [user, setUser] = useState(null);
+  const [billing, setBilling] = useState(null);
+  const [theme, setTheme] = useState(() => localStorage.getItem('theme') || 'light');
+  const [dropdownOpen, setDropdownOpen] = useState(false);
+  const dropdownRef = useRef(null);
+  const workspace = JSON.parse(localStorage.getItem('currentWorkspace') || 'null');
+  const wsId = workspaceId || workspace?.id;
+
+  useEffect(() => {
+    const token = localStorage.getItem('token');
+    if (!token) return;
+    const headers = { Authorization: `Bearer ${token}` };
+    axios.get('http://localhost:8000/api/auth/me', { headers })
+      .then(r => setUser(r.data.user ?? r.data)).catch(() => {});
+    axios.get('http://localhost:8000/api/billing/status', { headers })
+      .then(r => setBilling(r.data)).catch(() => setBilling(null));
+  }, [location.pathname]); // refresh after navigation (e.g. returning from checkout)
+
+  useEffect(() => {
+    const handleClickOutside = (e) => {
+      if (dropdownRef.current && !dropdownRef.current.contains(e.target)) {
+        setDropdownOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', handleClickOutside);
+    return () => document.removeEventListener('mousedown', handleClickOutside);
+  }, []);
+
+  const toggleTheme = () => {
+    const next = theme === 'dark' ? 'light' : 'dark';
+    setTheme(next);
+    localStorage.setItem('theme', next);
+  };
+
+  const handleLogout = () => {
+    localStorage.removeItem('token');
+    localStorage.removeItem('currentWorkspace');
+    navigate('/login');
+  };
+
+  const navItems = [
+    { icon: FaBuilding, label: 'Workspaces', path: '/workspaces' },
+    ...(wsId ? [
+      { icon: FaAddressBook, label: 'Contacts',  path: `/workspaces/${wsId}/contacts`  },
+      { icon: FaEnvelope,    label: 'Campaigns', path: `/workspaces/${wsId}/campaigns` },
+      { icon: FaPaintBrush,  label: 'Templates', path: `/workspaces/${wsId}/templates` },
+      { icon: FaUsers,       label: 'Members',   path: `/workspaces/${wsId}/members`   },
+    ] : []),
+    { icon: FaChartBar, label: 'Usage', path: '/usage' },
+    {
+      icon: FaCreditCard, label: 'Billing', path: '/billing/plans',
+      children: [
+        { icon: FaCreditCard,        label: 'Billing',         path: '/billing/plans' },
+        { icon: FaFileInvoiceDollar, label: 'Billing history', path: '/billing/history' },
+        { icon: FaWallet,            label: 'Subscription',    path: '/billing/subscription' },
+      ],
+    },
+    ...(user?.is_super_admin ? [
+      { icon: FaUserShield, label: 'Admin', path: '/admin' },
+    ] : []),
+  ];
+
+  // Auto-expand the Billing group when we're on any /billing path
+  const [billingOpen, setBillingOpen] = useState(() => location.pathname.startsWith('/billing'));
+  useEffect(() => {
+    if (location.pathname.startsWith('/billing')) setBillingOpen(true);
+  }, [location.pathname]);
+
+  return (
+    <div className={`app-shell${theme === 'dark' ? ' theme-dark' : ''}`}>
+      <aside className={`sidebar${collapsed ? ' sidebar--collapsed' : ''}`}>
+        <div className="sidebar__brand" onClick={() => navigate('/workspaces')}>
+          <div className="sidebar__logo"><FaBullhorn /></div>
+          {!collapsed && <span className="sidebar__brand-name">Campaigner</span>}
+        </div>
+
+        {workspace && (
+          <div className="sidebar__workspace">
+            <div className="sidebar__ws-dot" />
+            {!collapsed && <span className="sidebar__ws-name" title={workspace.name}>{workspace.name}</span>}
+          </div>
+        )}
+
+        <nav className="sidebar__nav">
+          {navItems.map(item => {
+            // Group with children — collapsible (currently only Billing)
+            if (item.children) {
+              const isBilling = item.label === 'Billing';
+              const open = isBilling ? billingOpen : true;
+              return (
+                <React.Fragment key={item.label}>
+                  <button
+                    className="sidebar__item"
+                    onClick={() => {
+                      if (collapsed) { navigate(item.path); return; }
+                      if (isBilling) setBillingOpen(o => !o);
+                    }}
+                    title={collapsed ? item.label : undefined}
+                  >
+                    <item.icon className="sidebar__item-icon" />
+                    {!collapsed && <span>{item.label}</span>}
+                    {!collapsed && (
+                      open
+                        ? <FaChevronDown className="sidebar__item-arrow" />
+                        : <FaChevronRight className="sidebar__item-arrow" />
+                    )}
+                  </button>
+                  {!collapsed && open && item.children.map(child => {
+                    const childActive = location.pathname === child.path
+                      || location.pathname.startsWith(child.path + '/');
+                    return (
+                      <button
+                        key={child.path}
+                        className={`sidebar__item${childActive ? ' sidebar__item--active' : ''}`}
+                        onClick={() => navigate(child.path)}
+                        style={{ paddingLeft: 38 }}
+                      >
+                        <child.icon className="sidebar__item-icon" style={{ fontSize: 12, opacity: 0.85 }} />
+                        <span style={{ fontSize: 13 }}>{child.label}</span>
+                      </button>
+                    );
+                  })}
+                </React.Fragment>
+              );
+            }
+
+            // Leaf item
+            const active = location.pathname === item.path ||
+              (item.path !== '/workspaces' && location.pathname.startsWith(item.path));
+            return (
+              <button
+                key={item.path}
+                className={`sidebar__item${active ? ' sidebar__item--active' : ''}`}
+                onClick={() => navigate(item.path)}
+                title={collapsed ? item.label : undefined}
+              >
+                <item.icon className="sidebar__item-icon" />
+                {!collapsed && <span>{item.label}</span>}
+              </button>
+            );
+          })}
+        </nav>
+
+        {/* Sidebar footer — refund policy lives here */}
+        <div className="sidebar__footer">
+          <button
+            className={`sidebar__item${location.pathname === '/refund-policy' ? ' sidebar__item--active' : ''}`}
+            onClick={() => navigate('/refund-policy')}
+            title={collapsed ? 'Refund policy' : undefined}
+            style={{ opacity: 0.85 }}
+          >
+            <FaShieldAlt className="sidebar__item-icon" />
+            {!collapsed && <span style={{ fontSize: 13 }}>Refund policy</span>}
+          </button>
+        </div>
+      </aside>
+
+      <div className="main-wrap">
+        <header className="topbar">
+          <div className="topbar__left">
+            <button className="topbar__toggle" onClick={() => setCollapsed(c => !c)}>
+              {collapsed ? <FaChevronRight /> : <FaBars />}
+            </button>
+            <h1 className="topbar__title">{title}</h1>
+          </div>
+          <div className="topbar__right">
+            <button className="theme-toggle" onClick={toggleTheme} title="Toggle theme">
+              {theme === 'dark' ? <FaSun /> : <FaMoon />}
+              {theme === 'dark' ? 'Light' : 'Dark'}
+            </button>
+            <div className="topbar__user-menu" ref={dropdownRef}>
+              <button className="topbar__user" onClick={() => setDropdownOpen(o => !o)}>
+                <div className="topbar__avatar">{user?.name?.[0]?.toUpperCase() || 'U'}</div>
+                <span className="topbar__username">{user?.name || 'User'}</span>
+                <FaChevronRight className={`topbar__user-chevron${dropdownOpen ? ' topbar__user-chevron--open' : ''}`} />
+              </button>
+              {dropdownOpen && (
+                <div className="topbar__dropdown">
+                  <div className="topbar__dropdown-header">
+                    <div className="topbar__dropdown-avatar">{user?.name?.[0]?.toUpperCase() || 'U'}</div>
+                    <div>
+                      <div className="topbar__dropdown-name">{user?.name || 'User'}</div>
+                      <div className="topbar__dropdown-email">{user?.email || ''}</div>
+                    </div>
+                  </div>
+                  <div className="topbar__dropdown-divider" />
+                  <button className="topbar__dropdown-item" onClick={() => { setDropdownOpen(false); navigate('/profile'); }}>
+                    <FaUserCircle /> Profile
+                  </button>
+                  <button className="topbar__dropdown-item topbar__dropdown-item--danger" onClick={handleLogout}>
+                    <FaSignOutAlt /> Logout
+                  </button>
+                </div>
+              )}
+            </div>
+          </div>
+        </header>
+
+        {billing?.usage && (
+          <PlanStrip billing={billing} onManage={() => navigate('/billing/plans')} />
+        )}
+
+        <main className="page-body">
+          {children}
+        </main>
+      </div>
+    </div>
+  );
+};
+
+/* ---------- plan-usage subheader ---------- */
+
+const PlanStrip = ({ billing, onManage }) => {
+  const u = billing.usage;
+  const planName = billing.plan?.name || u.plan_name || 'Free';
+  const isActive = billing.subscription_status === 'active';
+  const credit = ((billing.available_credit ?? 0) > 0)
+    ? billing.available_credit / 100
+    : ((billing.customer_balance ?? 0) < 0 ? Math.abs(billing.customer_balance) / 100 : 0);
+  const currency = billing.plan?.currency || 'usd';
+
+  return (
+    <div style={ps.bar}>
+      <div style={ps.left}>
+        <div style={{ ...ps.pill, ...(isActive ? ps.pillPaid : ps.pillFree) }}>
+          <FaCreditCard style={{ fontSize: 11 }} />
+          {planName}
+          {isActive ? '' : ' · trial'}
+        </div>
+
+        {credit > 0 && (
+          <button type="button" onClick={onManage} style={ps.creditPill}
+            title="Account credit applies automatically to your next invoice">
+            <FaWallet style={{ fontSize: 11 }} />
+            {symbolFor(currency)}{credit.toFixed(2)} credit
+          </button>
+        )}
+      </div>
+
+      <div style={ps.metrics}>
+        <Metric label="Workspaces" used={u.workspaces.used} limit={u.workspaces.limit} />
+        <Metric label="Contacts"   used={u.contacts.used}   limit={u.contacts.limit} />
+        <Metric label="Emails / mo" used={u.emails_this_month.used} limit={u.emails_this_month.limit} />
+      </div>
+
+      <button type="button" onClick={onManage} style={ps.manage}>
+        Manage <FaChevronRight style={{ fontSize: 10 }} />
+      </button>
+    </div>
+  );
+};
+
+const symbolFor = (c) => ({ usd: '$', gbp: '£', eur: '€' }[(c || 'usd').toLowerCase()] || '$');
+
+const Metric = ({ label, used, limit }) => {
+  const cap = limit ?? null;
+  const unlimited = cap === null;
+  const pct = unlimited ? 0 : Math.min(100, Math.round((used / cap) * 100));
+  const danger = !unlimited && used >= cap;
+  const warn   = !unlimited && pct >= 80 && !danger;
+  const color  = danger ? '#dc2626' : warn ? '#d97706' : 'var(--accent, #2563EB)';
+  return (
+    <div style={ps.metric}>
+      <div style={ps.metricRow}>
+        <span style={ps.metricLabel}>{label}</span>
+        <span style={{ ...ps.metricValue, color: danger ? '#dc2626' : 'inherit' }}>
+          {used.toLocaleString()}/{unlimited ? '∞' : cap.toLocaleString()}
+        </span>
+      </div>
+      <div style={ps.track}>
+        <div style={{
+          height: '100%',
+          width: unlimited ? '12%' : `${pct}%`,
+          background: unlimited ? 'rgba(16,185,129,0.45)' : color,
+          borderRadius: 999, transition: 'width 200ms',
+        }} />
+      </div>
+    </div>
+  );
+};
+
+const ps = {
+  bar: {
+    display: 'flex', alignItems: 'center', gap: 16,
+    padding: '10px 20px',
+    borderBottom: '1px solid var(--glass-border)',
+    background: 'var(--bg-surface)',
+    backdropFilter: 'blur(8px)',
+    flexWrap: 'wrap',
+  },
+  left: { display: 'flex', alignItems: 'center', gap: 8 },
+  pill: {
+    display: 'inline-flex', alignItems: 'center', gap: 6,
+    padding: '4px 10px', borderRadius: 999, fontSize: 12, fontWeight: 700,
+    textTransform: 'capitalize',
+  },
+  pillPaid: { background: 'rgba(16,185,129,0.15)', color: '#059669', border: '1px solid rgba(16,185,129,0.3)' },
+  pillFree: { background: 'rgba(245,158,11,0.15)', color: '#b45309', border: '1px solid rgba(245,158,11,0.3)' },
+
+  creditPill: {
+    display: 'inline-flex', alignItems: 'center', gap: 6,
+    padding: '4px 10px', borderRadius: 999, fontSize: 12, fontWeight: 700,
+    background: 'rgba(37,99,235,0.1)', color: 'var(--accent, #2563EB)',
+    border: '1px solid rgba(37,99,235,0.25)',
+    cursor: 'pointer',
+    fontVariantNumeric: 'tabular-nums',
+  },
+
+  metrics: {
+    flex: 1, display: 'grid', gridTemplateColumns: 'repeat(3, minmax(120px, 1fr))', gap: 16,
+    minWidth: 0,
+  },
+  metric: { minWidth: 0 },
+  metricRow: { display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', gap: 8, marginBottom: 4 },
+  metricLabel: { fontSize: 11, color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: 0.4, fontWeight: 600 },
+  metricValue: { fontSize: 12, fontWeight: 600, color: 'var(--text-primary)', fontVariantNumeric: 'tabular-nums' },
+  track: { height: 4, borderRadius: 999, background: 'var(--border)', overflow: 'hidden' },
+
+  manage: {
+    display: 'inline-flex', alignItems: 'center', gap: 4,
+    background: 'transparent', border: '1px solid var(--border)',
+    color: 'var(--text-primary)', cursor: 'pointer',
+    padding: '6px 12px', borderRadius: 8, fontSize: 12, fontWeight: 600,
+  },
+};
+
+export default Layout;
