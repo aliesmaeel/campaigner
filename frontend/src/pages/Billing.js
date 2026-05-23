@@ -1,10 +1,11 @@
 import React, { useEffect, useState } from 'react';
+import { API_BASE as API } from '../config';
 import axios from 'axios';
 import { useSearchParams } from 'react-router-dom';
 import { FaCheckCircle, FaCheck, FaCreditCard } from 'react-icons/fa';
 import Layout from '../components/Layout';
 
-const API = 'http://localhost:8000/api';
+
 
 export default function Billing() {
   const [params] = useSearchParams();

@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { API_BASE } from '../config';
 import axios from 'axios';
 import { useParams, useNavigate } from 'react-router-dom';
 import { FaPlus, FaEdit, FaTrash, FaCopy, FaRedo, FaEnvelope } from 'react-icons/fa';
@@ -55,7 +56,7 @@ export default function Campaigns() {
     setLoading(true);
     try {
       const res = await axios.get(
-        `http://localhost:8000/api/workspaces/${workspaceId}/campaigns?per_page=50`,
+        `${API_BASE}/workspaces/${workspaceId}/campaigns?per_page=50`,
         { headers: headers() }
       );
       setCampaigns(res.data.data || []);
@@ -70,7 +71,7 @@ export default function Campaigns() {
     setCreating(true);
     try {
       const res = await axios.post(
-        `http://localhost:8000/api/workspaces/${workspaceId}/campaigns`,
+        `${API_BASE}/workspaces/${workspaceId}/campaigns`,
         form,
         { headers: headers() }
       );
@@ -85,7 +86,7 @@ export default function Campaigns() {
   const handleDuplicate = async (campaign) => {
     try {
       await axios.post(
-        `http://localhost:8000/api/workspaces/${workspaceId}/campaigns/${campaign.id}/duplicate`,
+        `${API_BASE}/workspaces/${workspaceId}/campaigns/${campaign.id}/duplicate`,
         {},
         { headers: headers() }
       );
@@ -99,7 +100,7 @@ export default function Campaigns() {
     setRelaunchError(null);
     try {
       await axios.post(
-        `http://localhost:8000/api/workspaces/${workspaceId}/campaigns/${relaunchTarget.id}/relaunch`,
+        `${API_BASE}/workspaces/${workspaceId}/campaigns/${relaunchTarget.id}/relaunch`,
         {},
         { headers: headers() }
       );
@@ -116,7 +117,7 @@ export default function Campaigns() {
     if (!deleteTarget) return;
     try {
       await axios.delete(
-        `http://localhost:8000/api/workspaces/${workspaceId}/campaigns/${deleteTarget.id}`,
+        `${API_BASE}/workspaces/${workspaceId}/campaigns/${deleteTarget.id}`,
         { headers: headers() }
       );
       setDeleteTarget(null);
@@ -151,7 +152,7 @@ export default function Campaigns() {
     setBulkDeleteError(null);
     try {
       await axios.delete(
-        `http://localhost:8000/api/workspaces/${workspaceId}/campaigns/bulk-delete`,
+        `${API_BASE}/workspaces/${workspaceId}/campaigns/bulk-delete`,
         { headers: headers(), data: { campaign_ids: selectedIds } }
       );
       setShowBulkDelete(false);

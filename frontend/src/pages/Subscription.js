@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { API_BASE as API } from '../config';
 import axios from 'axios';
 import { Link } from 'react-router-dom';
 import {
@@ -6,7 +7,7 @@ import {
 } from 'react-icons/fa';
 import Layout from '../components/Layout';
 
-const API = 'http://localhost:8000/api';
+
 
 export default function Subscription() {
   const [billing, setBilling] = useState(null);

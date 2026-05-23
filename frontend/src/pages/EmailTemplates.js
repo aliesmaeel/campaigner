@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { API_BASE } from '../config';
 import axios from 'axios';
 import { useParams } from 'react-router-dom';
 import { FaPlus, FaEdit, FaTrash, FaPaintBrush } from 'react-icons/fa';
@@ -34,7 +35,7 @@ export default function EmailTemplates() {
     setLoading(true);
     try {
       const res = await axios.get(
-        `http://localhost:8000/api/workspaces/${workspaceId}/email-templates`,
+        `${API_BASE}/workspaces/${workspaceId}/email-templates`,
         { headers: headers() }
       );
       setTemplates(res.data);
@@ -67,7 +68,7 @@ export default function EmailTemplates() {
   const openEditorExisting = async (t) => {
     try {
       const res = await axios.get(
-        `http://localhost:8000/api/workspaces/${workspaceId}/email-templates/${t.id}`,
+        `${API_BASE}/workspaces/${workspaceId}/email-templates/${t.id}`,
         { headers: headers() }
       );
       const full = res.data;
@@ -102,13 +103,13 @@ export default function EmailTemplates() {
       };
       if (editing?.id) {
         await axios.put(
-          `http://localhost:8000/api/workspaces/${workspaceId}/email-templates/${editing.id}`,
+          `${API_BASE}/workspaces/${workspaceId}/email-templates/${editing.id}`,
           payload,
           { headers: headers() }
         );
       } else {
         await axios.post(
-          `http://localhost:8000/api/workspaces/${workspaceId}/email-templates`,
+          `${API_BASE}/workspaces/${workspaceId}/email-templates`,
           payload,
           { headers: headers() }
         );
@@ -134,7 +135,7 @@ export default function EmailTemplates() {
     if (!window.confirm('Delete this template?')) return;
     try {
       await axios.delete(
-        `http://localhost:8000/api/workspaces/${workspaceId}/email-templates/${id}`,
+        `${API_BASE}/workspaces/${workspaceId}/email-templates/${id}`,
         { headers: headers() }
       );
       loadTemplates();

@@ -1,8 +1,8 @@
 import React, { useState } from 'react';
+import { API_BASE as API } from '../config';
 import axios from 'axios';
 import { Link } from 'react-router-dom';
 
-const API = process.env.REACT_APP_API_URL || 'http://localhost:8000/api';
 
 const ForgotPassword = () => {
   const [email, setEmail] = useState('');

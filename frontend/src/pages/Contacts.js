@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
+import { API_BASE } from '../config';
 import axios from 'axios';
 import { FaPlus, FaSearch, FaEdit, FaTrash, FaTag, FaUpload, FaFileCsv, FaFileExcel, FaAddressBook, FaTimes } from 'react-icons/fa';
 import { FiDownload, FiX } from 'react-icons/fi';
@@ -119,7 +120,7 @@ const Contacts = () => {
         tags: selectedTags.join(','), per_page: size
       });
       const response = await axios.get(
-        `http://localhost:8000/api/workspaces/${workspaceId}/contacts?${params}`,
+        `${API_BASE}/workspaces/${workspaceId}/contacts?${params}`,
         { headers: { Authorization: `Bearer ${token}` } }
       );
       setContacts(response.data.data);
@@ -137,7 +138,7 @@ const Contacts = () => {
     const token = localStorage.getItem('token');
     try {
       const response = await axios.get(
-        `http://localhost:8000/api/workspaces/${workspaceId}/tags`,
+        `${API_BASE}/workspaces/${workspaceId}/tags`,
         { headers: { Authorization: `Bearer ${token}` } }
       );
       setTags(response.data);
@@ -194,7 +195,7 @@ const Contacts = () => {
     const token = localStorage.getItem('token');
     try {
       const response = await axios.post(
-        `http://localhost:8000/api/workspaces/${workspaceId}/tags`,
+        `${API_BASE}/workspaces/${workspaceId}/tags`,
         { name, color: newTagColor },
         { headers: { Authorization: `Bearer ${token}` } }
       );
@@ -224,7 +225,7 @@ const Contacts = () => {
     try {
       const { is_active, ...createPayload } = formData;
       await axios.post(
-        `http://localhost:8000/api/workspaces/${workspaceId}/contacts`,
+        `${API_BASE}/workspaces/${workspaceId}/contacts`,
         createPayload,
         { headers: { Authorization: `Bearer ${token}` } }
       );
@@ -246,7 +247,7 @@ const Contacts = () => {
     setContactFormError(null);
     try {
       await axios.put(
-        `http://localhost:8000/api/workspaces/${workspaceId}/contacts/${editingContactId}`,
+        `${API_BASE}/workspaces/${workspaceId}/contacts/${editingContactId}`,
         formData,
         { headers: { Authorization: `Bearer ${token}` } }
       );
@@ -349,7 +350,7 @@ const Contacts = () => {
     setUploadProgress(0);
     try {
       const response = await axios.post(
-        `http://localhost:8000/api/workspaces/${workspaceId}/imports`,
+        `${API_BASE}/workspaces/${workspaceId}/imports`,
         fd,
         {
           headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'multipart/form-data' },
@@ -373,7 +374,7 @@ const Contacts = () => {
         if (importSessionRef.current !== session) { clearInterval(intervalId); return; }
         try {
           const res = await axios.get(
-            `http://localhost:8000/api/workspaces/${workspaceId}/imports/${imp.id}`,
+            `${API_BASE}/workspaces/${workspaceId}/imports/${imp.id}`,
             { headers: { Authorization: `Bearer ${token}` } }
           );
           if (importSessionRef.current !== session) { clearInterval(intervalId); return; }
@@ -452,7 +453,7 @@ const Contacts = () => {
     const token = localStorage.getItem('token');
     try {
       await axios.delete(
-        `http://localhost:8000/api/workspaces/${workspaceId}/contacts/${contactToDelete}`,
+        `${API_BASE}/workspaces/${workspaceId}/contacts/${contactToDelete}`,
         { headers: { Authorization: `Bearer ${token}` } }
       );
       loadContacts();
@@ -469,7 +470,7 @@ const Contacts = () => {
     const token = localStorage.getItem('token');
     try {
       await axios.delete(
-        `http://localhost:8000/api/workspaces/${workspaceId}/contacts/bulk-delete`,
+        `${API_BASE}/workspaces/${workspaceId}/contacts/bulk-delete`,
         { headers: { Authorization: `Bearer ${token}` }, data: { contact_ids: selectedRows.map(c => c.id) } }
       );
       loadContacts();
@@ -486,7 +487,7 @@ const Contacts = () => {
     const token = localStorage.getItem('token');
     try {
       await axios.post(
-        `http://localhost:8000/api/workspaces/${workspaceId}/contacts/bulk-tag`,
+        `${API_BASE}/workspaces/${workspaceId}/contacts/bulk-tag`,
         { contact_ids: selectedRows.map(c => c.id), tag_ids: bulkTagIds, action: bulkTagAction },
         { headers: { Authorization: `Bearer ${token}` } }
       );
@@ -502,7 +503,7 @@ const Contacts = () => {
     const token = localStorage.getItem('token');
     try {
       await axios.post(
-        `http://localhost:8000/api/workspaces/${workspaceId}/contacts/bulk-status`,
+        `${API_BASE}/workspaces/${workspaceId}/contacts/bulk-status`,
         { contact_ids: selectedRows.map(c => c.id), is_active: isActive },
         { headers: { Authorization: `Bearer ${token}` } }
       );
@@ -516,7 +517,7 @@ const Contacts = () => {
   const openBulkMove = async () => {
     const token = localStorage.getItem('token');
     try {
-      const res = await axios.get('http://localhost:8000/api/workspaces', {
+      const res = await axios.get(`${API_BASE}/workspaces`, {
         headers: { Authorization: `Bearer ${token}` }
       });
       setAllWorkspaces((res.data.data || res.data).filter(w => String(w.id) !== String(workspaceId)));
@@ -530,7 +531,7 @@ const Contacts = () => {
     const token = localStorage.getItem('token');
     try {
       await axios.post(
-        `http://localhost:8000/api/workspaces/${workspaceId}/contacts/bulk-move`,
+        `${API_BASE}/workspaces/${workspaceId}/contacts/bulk-move`,
         { contact_ids: selectedRows.map(c => c.id), target_workspace_id: bulkMoveWorkspaceId },
         { headers: { Authorization: `Bearer ${token}` } }
       );
@@ -600,7 +601,7 @@ const Contacts = () => {
           tags: selectedTags.join(','), per_page: 10000
         });
         const res = await axios.get(
-          `http://localhost:8000/api/workspaces/${workspaceId}/contacts?${params}`,
+          `${API_BASE}/workspaces/${workspaceId}/contacts?${params}`,
           { headers: { Authorization: `Bearer ${token}` } }
         );
         rows = res.data.data || [];

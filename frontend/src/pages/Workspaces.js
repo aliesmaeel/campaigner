@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { API_BASE } from '../config';
 import axios from 'axios';
 import { FaPlus, FaBuilding, FaArrowRight, FaTrash, FaCreditCard } from 'react-icons/fa';
 import { Link, useNavigate } from 'react-router-dom';
@@ -27,7 +28,7 @@ const Workspaces = () => {
   const fetchCurrentUser = async () => {
     const token = localStorage.getItem('token');
     try {
-      const response = await axios.get('http://localhost:8000/api/auth/me', {
+      const response = await axios.get(`${API_BASE}/auth/me`, {
         headers: { Authorization: `Bearer ${token}` },
       });
       setCurrentUser(response.data.user ?? response.data);
@@ -39,7 +40,7 @@ const Workspaces = () => {
   const fetchWorkspaces = async () => {
     const token = localStorage.getItem('token');
     try {
-      const response = await axios.get('http://localhost:8000/api/workspaces', {
+      const response = await axios.get(`${API_BASE}/workspaces`, {
         headers: { Authorization: `Bearer ${token}` },
       });
       setWorkspaces(response.data);
@@ -55,7 +56,7 @@ const Workspaces = () => {
     setCreateError('');
     const token = localStorage.getItem('token');
     try {
-      await axios.post('http://localhost:8000/api/workspaces', { name, slug }, {
+      await axios.post(`${API_BASE}/workspaces`, { name, slug }, {
         headers: { Authorization: `Bearer ${token}` },
       });
       setShowCreate(false);
@@ -97,7 +98,7 @@ const Workspaces = () => {
     setDeleting(true);
     setDeleteError('');
     try {
-      await axios.delete(`http://localhost:8000/api/workspaces/${deleteTarget.id}`, {
+      await axios.delete(`${API_BASE}/workspaces/${deleteTarget.id}`, {
         headers: { Authorization: `Bearer ${token}` },
       });
       const stored = JSON.parse(localStorage.getItem('currentWorkspace') || 'null');

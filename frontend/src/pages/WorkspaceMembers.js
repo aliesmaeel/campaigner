@@ -1,10 +1,11 @@
 import React, { useState, useEffect } from 'react';
+import { API_BASE as API } from '../config';
 import { useParams } from 'react-router-dom';
 import axios from 'axios';
 import { FaUserPlus, FaTrash, FaCheck } from 'react-icons/fa';
 import Layout from '../components/Layout';
 
-const API = 'http://localhost:8000/api';
+
 
 const PERMISSION_LABELS = {
   'contacts.read':    'View contacts',

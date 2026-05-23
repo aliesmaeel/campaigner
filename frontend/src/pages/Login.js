@@ -1,9 +1,9 @@
 import React, { useState, useEffect } from 'react';
+import { API_BASE as API } from '../config';
 import axios from 'axios';
 import { Link, useSearchParams } from 'react-router-dom';
 import { FaEye, FaEyeSlash, FaGoogle } from 'react-icons/fa';
 
-const API = process.env.REACT_APP_API_URL || 'http://localhost:8000/api';
 
 const Login = () => {
   const [params] = useSearchParams();

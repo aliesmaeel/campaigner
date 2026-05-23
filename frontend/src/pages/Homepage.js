@@ -1,8 +1,8 @@
 import React, { useEffect, useState } from 'react';
+import { API_BASE as API } from '../config';
 import axios from 'axios';
 import { Link, useNavigate } from 'react-router-dom';
 
-const API = process.env.REACT_APP_API_URL || 'http://localhost:8000/api';
 
 const Homepage = () => {
   const navigate = useNavigate();

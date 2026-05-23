@@ -1,10 +1,11 @@
 import React, { useState, useEffect } from 'react';
+import { API_BASE as API } from '../config';
 import axios from 'axios';
 import { Link } from 'react-router-dom';
 import { FaCreditCard } from 'react-icons/fa';
 import Layout from '../components/Layout';
 
-const API = 'http://localhost:8000/api';
+
 
 export default function Profile() {
   const [user, setUser] = useState(null);

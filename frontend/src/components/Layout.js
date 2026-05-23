@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
+import { API_BASE } from '../config';
 import { useNavigate, useLocation, useParams } from 'react-router-dom';
 import axios from 'axios';
 import { FaBullhorn, FaAddressBook, FaBuilding, FaBars, FaChevronRight, FaChevronDown, FaSun, FaMoon, FaEnvelope, FaSignOutAlt, FaUserCircle, FaUserShield, FaUsers, FaCreditCard, FaWallet, FaChartBar, FaFileInvoiceDollar, FaShieldAlt, FaPaintBrush } from 'react-icons/fa';
@@ -20,9 +21,9 @@ const Layout = ({ children, title }) => {
     const token = localStorage.getItem('token');
     if (!token) return;
     const headers = { Authorization: `Bearer ${token}` };
-    axios.get('http://localhost:8000/api/auth/me', { headers })
+    axios.get(`${API_BASE}/auth/me`, { headers })
       .then(r => setUser(r.data.user ?? r.data)).catch(() => {});
-    axios.get('http://localhost:8000/api/billing/status', { headers })
+    axios.get(`${API_BASE}/billing/status`, { headers })
       .then(r => setBilling(r.data)).catch(() => setBilling(null));
   }, [location.pathname]); // refresh after navigation (e.g. returning from checkout)
 

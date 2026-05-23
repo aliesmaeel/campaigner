@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
+import { API_BASE } from '../config';
 import axios from 'axios';
 import { useParams, useNavigate } from 'react-router-dom';
 import { FiX } from 'react-icons/fi';
@@ -464,7 +465,7 @@ export default function CampaignEditor() {
     setEngagementLoading(true);
     try {
       const res = await axios.get(
-        `http://localhost:8000/api/workspaces/${workspaceId}/campaigns/${campaignId}/engagement`,
+        `${API_BASE}/workspaces/${workspaceId}/campaigns/${campaignId}/engagement`,
         { headers: headers(), params: { per_page: 100 } }
       );
       setEngagement(res.data);
@@ -478,7 +479,7 @@ export default function CampaignEditor() {
   const loadCampaign = async () => {
     try {
       const res = await axios.get(
-        `http://localhost:8000/api/workspaces/${workspaceId}/campaigns/${campaignId}`,
+        `${API_BASE}/workspaces/${workspaceId}/campaigns/${campaignId}`,
         { headers: headers() }
       );
       const c = res.data;
@@ -496,7 +497,7 @@ export default function CampaignEditor() {
   const loadTags = async () => {
     try {
       const res = await axios.get(
-        `http://localhost:8000/api/workspaces/${workspaceId}/tags`,
+        `${API_BASE}/workspaces/${workspaceId}/tags`,
         { headers: headers() }
       );
       setTags(res.data);
@@ -506,7 +507,7 @@ export default function CampaignEditor() {
   const loadSavedTemplates = async () => {
     try {
       const res = await axios.get(
-        `http://localhost:8000/api/workspaces/${workspaceId}/email-templates`,
+        `${API_BASE}/workspaces/${workspaceId}/email-templates`,
         { headers: headers() }
       );
       setSavedTemplates(res.data);
@@ -526,7 +527,7 @@ export default function CampaignEditor() {
     setTemplateSaving(true);
     try {
       await axios.post(
-        `http://localhost:8000/api/workspaces/${workspaceId}/email-templates`,
+        `${API_BASE}/workspaces/${workspaceId}/email-templates`,
         {
           name: templateName.trim(),
           description: templateDesc.trim() || null,
@@ -545,7 +546,7 @@ export default function CampaignEditor() {
   const deleteSavedTemplate = async (id) => {
     try {
       await axios.delete(
-        `http://localhost:8000/api/workspaces/${workspaceId}/email-templates/${id}`,
+        `${API_BASE}/workspaces/${workspaceId}/email-templates/${id}`,
         { headers: headers() }
       );
       setSavedTemplates(prev => prev.filter(t => t.id !== id));
@@ -558,7 +559,7 @@ export default function CampaignEditor() {
     setError(null);
     try {
       await axios.put(
-        `http://localhost:8000/api/workspaces/${workspaceId}/campaigns/${campaignId}`,
+        `${API_BASE}/workspaces/${workspaceId}/campaigns/${campaignId}`,
         details,
         { headers: headers() }
       );
@@ -571,7 +572,7 @@ export default function CampaignEditor() {
     setSaving(true);
     try {
       await axios.put(
-        `http://localhost:8000/api/workspaces/${workspaceId}/campaigns/${campaignId}`,
+        `${API_BASE}/workspaces/${workspaceId}/campaigns/${campaignId}`,
         { content_html: html, content_json: JSON.parse(json) },
         { headers: headers() }
       );
@@ -587,7 +588,7 @@ export default function CampaignEditor() {
     setSaving(true);
     try {
       await axios.put(
-        `http://localhost:8000/api/workspaces/${workspaceId}/campaigns/${campaignId}`,
+        `${API_BASE}/workspaces/${workspaceId}/campaigns/${campaignId}`,
         { audience_type: audienceType, audience_tag_ids: audienceType === 'tags' ? audienceTagIds : [] },
         { headers: headers() }
       );
@@ -604,7 +605,7 @@ export default function CampaignEditor() {
     setError(null);
     try {
       const res = await axios.post(
-        `http://localhost:8000/api/workspaces/${workspaceId}/campaigns/${campaignId}/relaunch`,
+        `${API_BASE}/workspaces/${workspaceId}/campaigns/${campaignId}/relaunch`,
         {},
         { headers: headers() }
       );
@@ -641,7 +642,7 @@ export default function CampaignEditor() {
     setError(null);
     try {
       const res = await axios.get(
-        `http://localhost:8000/api/workspaces/${workspaceId}/campaigns/${campaignId}/preview-html`,
+        `${API_BASE}/workspaces/${workspaceId}/campaigns/${campaignId}/preview-html`,
         { headers: headers() }
       );
       const slug = (details.name || `campaign-${campaignId}`).replace(/[^\w.-]+/g, '-').toLowerCase();
@@ -659,13 +660,13 @@ export default function CampaignEditor() {
     try {
       if (sendType === 'schedule' && scheduledAt) {
         await axios.post(
-          `http://localhost:8000/api/workspaces/${workspaceId}/campaigns/${campaignId}/schedule`,
+          `${API_BASE}/workspaces/${workspaceId}/campaigns/${campaignId}/schedule`,
           { scheduled_at: scheduledAt },
           { headers: headers() }
         );
       } else {
         await axios.post(
-          `http://localhost:8000/api/workspaces/${workspaceId}/campaigns/${campaignId}/send`,
+          `${API_BASE}/workspaces/${workspaceId}/campaigns/${campaignId}/send`,
           {},
           { headers: headers() }
         );
@@ -855,7 +856,7 @@ export default function CampaignEditor() {
                           setSelectedTemplateJson('');
                           try {
                             const res = await axios.get(
-                              `http://localhost:8000/api/workspaces/${workspaceId}/email-templates/${t.id}`,
+                              `${API_BASE}/workspaces/${workspaceId}/email-templates/${t.id}`,
                               { headers: headers() }
                             );
                             setSelectedTemplateHtml(res.data.content_html || '');
