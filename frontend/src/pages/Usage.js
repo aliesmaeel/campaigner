@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { API_BASE as API } from '../config';
 import axios from 'axios';
 import { Link } from 'react-router-dom';
-import { FaBuilding, FaAddressBook, FaEnvelope, FaCreditCard, FaArrowRight, FaCheckCircle } from 'react-icons/fa';
+import { FaBuilding, FaAddressBook, FaEnvelope, FaArrowRight, FaCheckCircle } from 'react-icons/fa';
 import Layout from '../components/Layout';
 
 

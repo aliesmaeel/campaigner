@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { API_BASE as API } from '../config';
 import axios from 'axios';
-import { FaBuilding, FaUserShield, FaUsers, FaArrowLeft, FaPen, FaKey, FaCreditCard, FaTrash, FaSync } from 'react-icons/fa';
+import { FaBuilding, FaUserShield, FaArrowLeft, FaPen, FaKey, FaCreditCard, FaTrash, FaSync } from 'react-icons/fa';
 import Layout from '../components/Layout';
 
 

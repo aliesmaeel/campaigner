@@ -41,7 +41,6 @@ const Contacts = () => {
   const [selectedTags, setSelectedTags] = useState([]);
   const [statusFilter, setStatusFilter] = useState('all');
   const [currentPage, setCurrentPage] = useState(1);
-  const [totalPages, setTotalPages] = useState(1);
   const [perPage, setPerPage] = useState(25);
   const [totalRows, setTotalRows] = useState(0);
 
@@ -125,7 +124,6 @@ const Contacts = () => {
       );
       setContacts(response.data.data);
       setTotalRows(response.data.total || 0);
-      setTotalPages(response.data.last_page || 1);
       setCurrentPage(response.data.current_page || 1);
     } catch (err) {
       console.error('Failed to load contacts');
