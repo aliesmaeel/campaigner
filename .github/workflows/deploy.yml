@@ -22,8 +22,12 @@ jobs:
           script: |
             set -euo pipefail
             cd ${{ secrets.DEPLOY_PATH }}
+            echo "Before pull: $(git rev-parse --short HEAD 2>/dev/null || echo 'not a git repo')"
             git fetch origin main
             git reset --hard origin/main
+            echo "After pull:  $(git rev-parse --short HEAD) $(git log -1 --oneline)"
             export REACT_APP_API_URL="${{ secrets.REACT_APP_API_URL }}"
             bash scripts/deploy.sh
             sudo supervisorctl restart campaigner-worker:* || true
+            # Reload PHP so opcached backend code updates (CloudPanel paths may vary)
+            sudo systemctl reload php*-fpm 2>/dev/null || true
