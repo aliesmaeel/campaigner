@@ -2313,7 +2313,7 @@ select.luxury-modal-input { appearance: none; cursor: pointer; }
 .luxury-modal-help { color: var(--text-muted); font-size: 0.78rem; margin: 0; }
 
 .luxury-modal-actions {
-  padding: 2px;
+  padding: 0px;
   display: flex;
   gap: 12px;
 }
