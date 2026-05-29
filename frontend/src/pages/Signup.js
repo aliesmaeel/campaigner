@@ -3,7 +3,7 @@ import { API_BASE as API } from '../config';
 import axios from 'axios';
 import { Link, useSearchParams } from 'react-router-dom';
 import { FaEye, FaEyeSlash, FaGoogle } from 'react-icons/fa';
-
+import AuthPageLayout from '../components/AuthPageLayout';
 
 const Signup = () => {
   const [params] = useSearchParams();
@@ -21,14 +21,6 @@ const Signup = () => {
   const [success, setSuccess] = useState('');
   const [isLoading, setIsLoading] = useState(false);
 
-  useEffect(() => {
-    const link = document.createElement('link');
-    link.href = 'https://fonts.googleapis.com/css2?family=Crimson+Text:ital,wght@0,400;0,600;1,400&family=Playfair+Display:wght@400;700&display=swap';
-    link.rel = 'stylesheet';
-    document.head.appendChild(link);
-    return () => { document.head.removeChild(link); };
-  }, []);
-
   const handleSubmit = async (e) => {
     e.preventDefault();
     setIsLoading(true);
@@ -41,7 +33,7 @@ const Signup = () => {
         password,
         password_confirmation: passwordConfirmation,
       });
-      setSuccess(`Account created. We've sent a verification link to ${email}. Please confirm before signing in.`);
+      setSuccess(`Account created. We've sent a verification link to ${email}.`);
     } catch (err) {
       const msg = err?.response?.data?.message || 'Signup failed';
       setError(msg);
@@ -60,94 +52,74 @@ const Signup = () => {
   };
 
   return (
-    <div className="luxury-login">
-      <div className="luxury-container">
-        <div className="luxury-card">
-          <div className="luxury-header">
-            <h1 className="luxury-title">Join Us</h1>
-            <p className="luxury-subtitle">Create your account to get started</p>
-          </div>
+    <AuthPageLayout>
+      <div className="luxury-card">
+        <div className="luxury-header">
+          <h1 className="luxury-title">Create account</h1>
+          <p className="luxury-subtitle">Start sending campaigns in minutes</p>
+        </div>
 
-          <form onSubmit={handleSubmit} className="luxury-form">
-            {error && <div className="luxury-error"><span>{error}</span></div>}
-            {success && (
-              <div style={{ padding: 12, borderRadius: 10, background: 'rgba(16,185,129,0.1)', color: '#059669', fontSize: 14, marginBottom: 12 }}>
-                {success}{' '}
-                <Link to="/login" className="luxury-link">Go to sign in</Link>
-              </div>
-            )}
-
-            <button type="button" onClick={handleGoogle} style={googleBtn}>
-              <FaGoogle /> Continue with Google
-            </button>
-
-            <div style={dividerStyle}><span>or use your email</span></div>
-
-            <div className="luxury-field">
-              <label className="luxury-label">Full Name</label>
-              <input type="text" value={name} onChange={(e) => setName(e.target.value)} className="luxury-input" placeholder="John Doe" required />
-            </div>
-
-            <div className="luxury-field">
-              <label className="luxury-label">Email Address</label>
-              <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} className="luxury-input" placeholder="your@email.com" required />
-            </div>
-
-            <div className="luxury-field">
-              <label className="luxury-label">Password</label>
-              <div className="luxury-input-wrapper">
-                <input type={showPassword ? 'text' : 'password'} value={password} onChange={(e) => setPassword(e.target.value)} className="luxury-input" placeholder="••••••••" required />
-                <button type="button" onClick={() => setShowPassword(!showPassword)} className="luxury-password-toggle">
-                  {showPassword ? <FaEyeSlash /> : <FaEye />}
-                </button>
-              </div>
-            </div>
-
-            <div className="luxury-field">
-              <label className="luxury-label">Confirm Password</label>
-              <div className="luxury-input-wrapper">
-                <input type={showConfirmPassword ? 'text' : 'password'} value={passwordConfirmation} onChange={(e) => setPasswordConfirmation(e.target.value)} className="luxury-input" placeholder="••••••••" required />
-                <button type="button" onClick={() => setShowConfirmPassword(!showConfirmPassword)} className="luxury-password-toggle">
-                  {showConfirmPassword ? <FaEyeSlash /> : <FaEye />}
-                </button>
-              </div>
-            </div>
-
-            <button type="submit" className="luxury-button" disabled={isLoading}>
-              {isLoading ? <div className="luxury-spinner" /> : 'Create Account'}
-            </button>
-
-            <p style={{ fontSize: 12, color: '#94a3b8', textAlign: 'center', marginTop: 12 }}>
-              You'll get a verification email after signing up.
-            </p>
-          </form>
-
-          <div className="luxury-footer">
-            <p>
-              Already have an account?{' '}
+        <form onSubmit={handleSubmit} className="luxury-form">
+          {error && <div className="luxury-error"><span>{error}</span></div>}
+          {success && (
+            <p className="luxury-alert">
+              {success}{' '}
               <Link to="/login" className="luxury-link">Sign in</Link>
             </p>
-            <p style={{ marginTop: 8 }}>
-              <Link to="/" className="luxury-link" style={{ fontSize: 13 }}>← Back to home</Link>
-            </p>
-          </div>
-        </div>
+          )}
 
-        <div className="luxury-decoration">
-          <div className="luxury-shape luxury-shape-1"></div>
-          <div className="luxury-shape luxury-shape-2"></div>
-          <div className="luxury-shape luxury-shape-3"></div>
+          <button type="button" onClick={handleGoogle} className="luxury-google-btn">
+            <FaGoogle /> Continue with Google
+          </button>
+
+          <div className="luxury-divider">or use email</div>
+
+          <div className="luxury-field">
+            <label className="luxury-label" htmlFor="signup-name">Full name</label>
+            <input id="signup-name" type="text" value={name} onChange={(e) => setName(e.target.value)} className="luxury-input" placeholder="John Doe" required autoComplete="name" />
+          </div>
+
+          <div className="luxury-field">
+            <label className="luxury-label" htmlFor="signup-email">Email</label>
+            <input id="signup-email" type="email" value={email} onChange={(e) => setEmail(e.target.value)} className="luxury-input" placeholder="your@email.com" required autoComplete="email" />
+          </div>
+
+          <div className="luxury-field">
+            <label className="luxury-label" htmlFor="signup-password">Password</label>
+            <div className="luxury-input-wrapper">
+              <input id="signup-password" type={showPassword ? 'text' : 'password'} value={password} onChange={(e) => setPassword(e.target.value)} className="luxury-input" placeholder="••••••••" required autoComplete="new-password" />
+              <button type="button" onClick={() => setShowPassword(!showPassword)} className="luxury-password-toggle" aria-label={showPassword ? 'Hide password' : 'Show password'}>
+                {showPassword ? <FaEyeSlash /> : <FaEye />}
+              </button>
+            </div>
+          </div>
+
+          <div className="luxury-field">
+            <label className="luxury-label" htmlFor="signup-confirm">Confirm password</label>
+            <div className="luxury-input-wrapper">
+              <input id="signup-confirm" type={showConfirmPassword ? 'text' : 'password'} value={passwordConfirmation} onChange={(e) => setPasswordConfirmation(e.target.value)} className="luxury-input" placeholder="••••••••" required autoComplete="new-password" />
+              <button type="button" onClick={() => setShowConfirmPassword(!showConfirmPassword)} className="luxury-password-toggle" aria-label={showConfirmPassword ? 'Hide password' : 'Show password'}>
+                {showConfirmPassword ? <FaEyeSlash /> : <FaEye />}
+              </button>
+            </div>
+          </div>
+
+          <button type="submit" className="luxury-button" disabled={isLoading}>
+            {isLoading ? <div className="luxury-spinner" /> : 'Create account'}
+          </button>
+
+          <p className="luxury-form-hint">We&apos;ll email you a verification link after signup.</p>
+        </form>
+
+        <div className="luxury-footer">
+          <p>
+            Already have an account?{' '}
+            <Link to="/login" className="luxury-link">Sign in</Link>
+          </p>
         </div>
       </div>
-    </div>
+    </AuthPageLayout>
   );
-};
-
-const dividerStyle = { display: 'flex', alignItems: 'center', justifyContent: 'center', margin: '16px 0 12px', color: '#94a3b8', fontSize: 12 };
-const googleBtn = {
-  width: '100%', display: 'flex', justifyContent: 'center', alignItems: 'center', gap: 10,
-  background: '#fff', color: '#0F172A', padding: '12px', border: '1px solid rgba(15,23,42,0.12)',
-  borderRadius: 10, fontWeight: 600, cursor: 'pointer'
 };
 
 export default Signup;

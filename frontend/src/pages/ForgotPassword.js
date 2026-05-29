@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { API_BASE as API } from '../config';
 import axios from 'axios';
 import { Link } from 'react-router-dom';
-
+import AuthPageLayout from '../components/AuthPageLayout';
 
 const ForgotPassword = () => {
   const [email, setEmail] = useState('');
@@ -26,48 +26,44 @@ const ForgotPassword = () => {
   };
 
   return (
-    <div className="luxury-login">
-      <div className="luxury-container">
-        <div className="luxury-card">
-          <div className="luxury-header">
-            <h1 className="luxury-title">Reset password</h1>
-            <p className="luxury-subtitle">Enter your email — we'll send you a reset link.</p>
+    <AuthPageLayout>
+      <div className="luxury-card">
+        <div className="luxury-header">
+          <h1 className="luxury-title">Reset password</h1>
+          <p className="luxury-subtitle">We&apos;ll email you a reset link</p>
+        </div>
+
+        <form onSubmit={handleSubmit} className="luxury-form">
+          {error && <div className="luxury-error"><span>{error}</span></div>}
+          {message && <p className="luxury-alert">{message}</p>}
+
+          <div className="luxury-field">
+            <label className="luxury-label" htmlFor="forgot-email">Email</label>
+            <input
+              id="forgot-email"
+              type="email"
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              className="luxury-input"
+              placeholder="your@email.com"
+              required
+              autoComplete="email"
+            />
           </div>
 
-          <form onSubmit={handleSubmit} className="luxury-form">
-            {error && <div className="luxury-error"><span>{error}</span></div>}
-            {message && (
-              <div style={{ padding: 12, borderRadius: 10, background: 'rgba(16,185,129,0.1)', color: '#059669', fontSize: 14, marginBottom: 12 }}>
-                {message}
-              </div>
-            )}
+          <button type="submit" className="luxury-button" disabled={isLoading}>
+            {isLoading ? <div className="luxury-spinner" /> : 'Send reset link'}
+          </button>
+        </form>
 
-            <div className="luxury-field">
-              <label className="luxury-label">Email Address</label>
-              <input
-                type="email"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                className="luxury-input"
-                placeholder="your@email.com"
-                required
-              />
-            </div>
-
-            <button type="submit" className="luxury-button" disabled={isLoading}>
-              {isLoading ? <div className="luxury-spinner" /> : 'Send reset link'}
-            </button>
-          </form>
-
-          <div className="luxury-footer">
-            <p>
-              Remembered it?{' '}
-              <Link to="/login" className="luxury-link">Sign in</Link>
-            </p>
-          </div>
+        <div className="luxury-footer">
+          <p>
+            Remembered it?{' '}
+            <Link to="/login" className="luxury-link">Sign in</Link>
+          </p>
         </div>
       </div>
-    </div>
+    </AuthPageLayout>
   );
 };
 

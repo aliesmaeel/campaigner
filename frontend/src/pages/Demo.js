@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { Link } from 'react-router-dom';
+import PublicHeader from '../components/PublicHeader';
 
 const Demo = () => {
   const [active, setActive] = useState('campaigns');
@@ -15,14 +16,7 @@ const Demo = () => {
     <div style={styles.page}>
       <style>{`body{margin:0;font-family:'Poppins','Open Sans',system-ui,sans-serif;background:#F7F9FC;color:#0F172A;}a{text-decoration:none;}`}</style>
 
-      <header style={styles.nav}>
-        <Link to="/" style={styles.logo}>Campaigner</Link>
-        <div style={styles.navLinks}>
-          <Link to="/" style={styles.navLink}>Home</Link>
-          <Link to="/login" style={styles.navLink}>Log in</Link>
-          <Link to="/signup" style={styles.btnPrimary}>Start free</Link>
-        </div>
-      </header>
+      <PublicHeader />
 
       <div style={styles.hero}>
         <span style={styles.eyebrow}>Live demo</span>

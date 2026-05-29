@@ -3,6 +3,7 @@ import { API_BASE as API } from '../config';
 import axios from 'axios';
 import { Link, useNavigate } from 'react-router-dom';
 import { SITE_NAME, WHO_WE_ARE, APP_EXPLANATION } from '../constants/site';
+import PublicHeader from '../components/PublicHeader';
 
 
 const Homepage = () => {
@@ -24,24 +25,7 @@ const Homepage = () => {
     <div style={styles.page}>
       <style>{globalCss}</style>
 
-      <header style={styles.nav}>
-        <div style={styles.logo}>Campaigner</div>
-        <nav style={styles.navLinks}>
-          <a href="#who-we-are" style={styles.navLink}>Who we are</a>
-          <a href="#features" style={styles.navLink}>Features</a>
-          <a href="#pricing" style={styles.navLink}>Pricing</a>
-          <Link to="/about" style={styles.navLink}>About</Link>
-          <Link to="/demo" style={styles.navLink}>Live demo</Link>
-          {token ? (
-            <Link to="/workspaces" style={styles.btnPrimary}>Open app</Link>
-          ) : (
-            <>
-              <Link to="/login" style={styles.navLink}>Log in</Link>
-              <Link to="/signup" style={styles.btnPrimary}>Start free</Link>
-            </>
-          )}
-        </nav>
-      </header>
+      <PublicHeader />
 
       <section style={styles.hero}>
         <div style={styles.heroInner}>

@@ -1,6 +1,7 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
 import { SITE_NAME, SUPPORT_EMAIL, WHO_WE_ARE, APP_EXPLANATION } from '../constants/site';
+import PublicHeader from '../components/PublicHeader';
 
 const LAST_UPDATED = '29 May 2026';
 
@@ -13,14 +14,7 @@ export default function About() {
     <div style={S.page}>
       <style>{`body{margin:0;font-family:'Poppins','Open Sans',system-ui,sans-serif;background:#F7F9FC;color:#0F172A;}a{text-decoration:none;}`}</style>
 
-      <header style={S.nav}>
-        <Link to="/" style={S.logo}>{SITE_NAME}</Link>
-        <div style={S.navLinks}>
-          <Link to="/" style={S.navLink}>Home</Link>
-          <Link to="/demo" style={S.navLink}>Live demo</Link>
-          <Link to="/signup" style={S.btnPrimary}>Start free</Link>
-        </div>
-      </header>
+      <PublicHeader />
 
       <div style={S.container}>
         <span style={S.eyebrow}>About this service</span>

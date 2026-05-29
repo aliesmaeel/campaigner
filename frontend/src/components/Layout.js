@@ -2,7 +2,9 @@ import React, { useState, useEffect, useRef } from 'react';
 import { API_BASE } from '../config';
 import { useNavigate, useLocation, useParams } from 'react-router-dom';
 import axios from 'axios';
-import { FaBullhorn, FaAddressBook, FaBuilding, FaBars, FaChevronRight, FaChevronDown, FaSun, FaMoon, FaEnvelope, FaSignOutAlt, FaUserCircle, FaUserShield, FaUsers, FaCreditCard, FaWallet, FaChartBar, FaFileInvoiceDollar, FaShieldAlt, FaPaintBrush } from 'react-icons/fa';
+import { SITE_NAME } from '../constants/site';
+import BrandLogo from './BrandLogo';
+import { FaAddressBook, FaBuilding, FaBars, FaChevronRight, FaChevronDown, FaSun, FaMoon, FaEnvelope, FaSignOutAlt, FaUserCircle, FaUserShield, FaUsers, FaCreditCard, FaWallet, FaChartBar, FaFileInvoiceDollar, FaShieldAlt, FaPaintBrush } from 'react-icons/fa';
 
 const Layout = ({ children, title }) => {
   const navigate = useNavigate();
@@ -80,9 +82,9 @@ const Layout = ({ children, title }) => {
   return (
     <div className={`app-shell${theme === 'dark' ? ' theme-dark' : ''}`}>
       <aside className={`sidebar${collapsed ? ' sidebar--collapsed' : ''}`}>
-        <div className="sidebar__brand" onClick={() => navigate('/workspaces')}>
-          <div className="sidebar__logo"><FaBullhorn /></div>
-          {!collapsed && <span className="sidebar__brand-name">Campaigner</span>}
+        <div className="sidebar__brand" onClick={() => navigate('/workspaces')} title={SITE_NAME}>
+          <BrandLogo size={36} className="sidebar__logo" />
+          {!collapsed && <span className="sidebar__brand-name">{SITE_NAME}</span>}
         </div>
 
         {workspace && (
@@ -172,6 +174,17 @@ const Layout = ({ children, title }) => {
             <button className="topbar__toggle" onClick={() => setCollapsed(c => !c)}>
               {collapsed ? <FaChevronRight /> : <FaBars />}
             </button>
+            {collapsed && (
+              <button
+                type="button"
+                className="topbar__brand"
+                onClick={() => navigate('/workspaces')}
+                title={SITE_NAME}
+                aria-label={SITE_NAME}
+              >
+                <BrandLogo size={28} className="topbar__brand-logo" />
+              </button>
+            )}
             <h1 className="topbar__title">{title}</h1>
           </div>
           <div className="topbar__right">

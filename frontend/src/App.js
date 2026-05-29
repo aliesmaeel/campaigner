@@ -2,6 +2,7 @@ import React, { Suspense, lazy } from 'react';
 import { BrowserRouter as Router, Routes, Route, Navigate } from 'react-router-dom';
 import './App.css';
 import CookieConsent from './components/CookieConsent';
+import ScrollToHash from './components/ScrollToHash';
 
 // Lazy-load every page so heavy deps (GrapesJS, XLSX, etc.) are only
 // downloaded when the user actually navigates to that page.
@@ -48,6 +49,7 @@ function App() {
 
   return (
     <Router>
+      <ScrollToHash />
       <CookieConsent />
       <Suspense fallback={<PageLoader />}>
         <Routes>

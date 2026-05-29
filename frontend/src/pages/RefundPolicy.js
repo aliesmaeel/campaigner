@@ -1,20 +1,13 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
+import PublicHeader from '../components/PublicHeader';
 
 export default function RefundPolicy() {
   return (
     <div style={S.page}>
       <style>{`body{margin:0;font-family:'Poppins','Open Sans',system-ui,sans-serif;background:#F7F9FC;color:#0F172A;}a{text-decoration:none;}`}</style>
 
-      <header style={S.nav}>
-        <Link to="/" style={S.logo}>Campaigner</Link>
-        <div style={S.navLinks}>
-          <Link to="/" style={S.navLink}>Home</Link>
-          <Link to="/about" style={S.navLink}>About</Link>
-          <Link to="/privacy-policy" style={S.navLink}>Privacy</Link>
-          <Link to="/login" style={S.navLink}>Log in</Link>
-        </div>
-      </header>
+      <PublicHeader />
 
       <div style={S.container}>
         <h1 style={S.h1}>Refund Policy</h1>
