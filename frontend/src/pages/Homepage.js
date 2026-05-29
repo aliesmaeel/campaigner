@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { API_BASE as API } from '../config';
 import axios from 'axios';
 import { Link, useNavigate } from 'react-router-dom';
+import { SITE_NAME, WHO_WE_ARE, APP_EXPLANATION } from '../constants/site';
 
 
 const Homepage = () => {
@@ -26,8 +27,10 @@ const Homepage = () => {
       <header style={styles.nav}>
         <div style={styles.logo}>Campaigner</div>
         <nav style={styles.navLinks}>
+          <a href="#who-we-are" style={styles.navLink}>Who we are</a>
           <a href="#features" style={styles.navLink}>Features</a>
           <a href="#pricing" style={styles.navLink}>Pricing</a>
+          <Link to="/about" style={styles.navLink}>About</Link>
           <Link to="/demo" style={styles.navLink}>Live demo</Link>
           {token ? (
             <Link to="/workspaces" style={styles.btnPrimary}>Open app</Link>
@@ -98,6 +101,15 @@ const Homepage = () => {
         </div>
       </section>
 
+      <section id="who-we-are" style={styles.section}>
+        <h2 style={styles.h2}>Who we are</h2>
+        <div style={styles.aboutCard}>
+          <p style={styles.aboutLead}>{WHO_WE_ARE}</p>
+          <p style={styles.aboutBody}>{APP_EXPLANATION}</p>
+          <Link to="/about" style={styles.aboutLink}>Read more about {SITE_NAME} →</Link>
+        </div>
+      </section>
+
       <section id="features" style={styles.section}>
         <h2 style={styles.h2}>Everything you need to scale your email program</h2>
         <div style={styles.featureGrid}>
@@ -154,9 +166,11 @@ const Homepage = () => {
       <footer style={styles.footer}>
         <div>© {new Date().getFullYear()} Campaigner. Crafted with care.</div>
         <div style={styles.footerLinks}>
+          <Link to="/about" style={styles.footerLink}>About</Link>
           <Link to="/demo" style={styles.footerLink}>Demo</Link>
           <Link to="/login" style={styles.footerLink}>Login</Link>
           <Link to="/signup" style={styles.footerLink}>Sign up</Link>
+          <Link to="/privacy-policy" style={styles.footerLink}>Privacy</Link>
           <Link to="/refund-policy" style={styles.footerLink}>Refund policy</Link>
         </div>
       </footer>
@@ -211,6 +225,19 @@ const styles = {
   chartCard: { background: '#fff', borderRadius: 12, padding: 16, border: '1px solid rgba(15,23,42,0.06)' },
   chartTitle: { fontSize: 13, color: '#475569', fontWeight: 600, marginBottom: 8 },
   section: { padding: '80px 24px', maxWidth: 1100, margin: '0 auto' },
+  aboutCard: {
+    maxWidth: 720,
+    margin: '0 auto',
+    background: 'rgba(255,255,255,0.85)',
+    backdropFilter: 'blur(12px)',
+    border: '1px solid rgba(37,99,235,0.15)',
+    borderRadius: 18,
+    padding: '32px 36px',
+    textAlign: 'center',
+  },
+  aboutLead: { fontSize: 17, color: '#0F172A', lineHeight: 1.65, margin: '0 0 16px', fontWeight: 600 },
+  aboutBody: { fontSize: 15, color: '#475569', lineHeight: 1.7, margin: '0 0 20px' },
+  aboutLink: { color: '#2563EB', fontWeight: 600, fontSize: 14 },
   h2: { fontSize: 36, fontWeight: 700, textAlign: 'center', marginBottom: 16, letterSpacing: -0.5 },
   lead2: { fontSize: 17, color: '#475569', textAlign: 'center', marginBottom: 40 },
   featureGrid: { display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: 20 },

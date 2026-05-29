@@ -1,6 +1,7 @@
 import React, { Suspense, lazy } from 'react';
 import { BrowserRouter as Router, Routes, Route, Navigate } from 'react-router-dom';
 import './App.css';
+import CookieConsent from './components/CookieConsent';
 
 // Lazy-load every page so heavy deps (GrapesJS, XLSX, etc.) are only
 // downloaded when the user actually navigates to that page.
@@ -22,6 +23,8 @@ const BillingHistory     = lazy(() => import('./pages/BillingHistory'));
 const Subscription       = lazy(() => import('./pages/Subscription'));
 const CancelSubscription = lazy(() => import('./pages/CancelSubscription'));
 const RefundPolicy       = lazy(() => import('./pages/RefundPolicy'));
+const PrivacyPolicy      = lazy(() => import('./pages/PrivacyPolicy'));
+const About              = lazy(() => import('./pages/About'));
 const Usage          = lazy(() => import('./pages/Usage'));
 const AdminPanel     = lazy(() => import('./pages/AdminPanel'));
 const WorkspaceMembers = lazy(() => import('./pages/WorkspaceMembers'));
@@ -45,6 +48,7 @@ function App() {
 
   return (
     <Router>
+      <CookieConsent />
       <Suspense fallback={<PageLoader />}>
         <Routes>
           <Route path="/"               element={<Homepage />} />
@@ -68,6 +72,8 @@ function App() {
           <Route path="/billing/subscription" element={token ? <Subscription /> : <Navigate to="/login" />} />
           <Route path="/billing/cancel" element={token ? <CancelSubscription /> : <Navigate to="/login" />} />
           <Route path="/refund-policy" element={<RefundPolicy />} />
+          <Route path="/privacy-policy" element={<PrivacyPolicy />} />
+          <Route path="/about" element={<About />} />
           <Route path="/admin"    element={token ? <AdminPanel /> : <Navigate to="/login" />} />
         </Routes>
       </Suspense>

@@ -10,6 +10,8 @@ export default function RefundPolicy() {
         <Link to="/" style={S.logo}>Campaigner</Link>
         <div style={S.navLinks}>
           <Link to="/" style={S.navLink}>Home</Link>
+          <Link to="/about" style={S.navLink}>About</Link>
+          <Link to="/privacy-policy" style={S.navLink}>Privacy</Link>
           <Link to="/login" style={S.navLink}>Log in</Link>
         </div>
       </header>
@@ -69,7 +71,7 @@ export default function RefundPolicy() {
         </section>
 
         <div style={{ marginTop: 32 }}>
-          <Link to="/billing/plans" style={S.linkBtn}>Back to Billing →</Link>
+          <Link to="/" style={S.linkBtn}>Back to home →</Link>
         </div>
       </div>
     </div>
