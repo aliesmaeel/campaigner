@@ -2746,7 +2746,7 @@ select.luxury-modal-input { appearance: none; cursor: pointer; }
   display: flex;
   align-items: center;
   gap: 10px;
-  padding: 14px 16px;
+  padding: 13px 16px;
   cursor: pointer;
   border-bottom: 1px solid var(--border);
   min-height: 64px;
@@ -2773,8 +2773,6 @@ select.luxury-modal-input { appearance: none; cursor: pointer; }
 .sidebar__workspace {
   display: flex; align-items: center; gap: 8px;
   padding: 17px 16px;
-  border-bottom: 1px solid var(--border);
-  background: var(--bg-surface-hover);
 }
 
 .sidebar__ws-dot {
@@ -3828,4 +3826,158 @@ select.luxury-modal-input { appearance: none; cursor: pointer; }
   accent-color: var(--accent);
   width: 16px; height: 16px;
   flex-shrink: 0;
+}
+
+/* Onboarding learning balloons — must not block page scroll */
+.onboarding-layer {
+  position: fixed;
+  inset: 0;
+  z-index: 10000;
+  pointer-events: none;
+}
+
+.onboarding-spotlight {
+  position: fixed;
+  border-radius: 12px;
+  border: 2px solid #2563eb;
+  box-shadow: 0 0 0 4px rgba(37, 99, 235, 0.2);
+  background: rgba(255, 255, 255, 0.04);
+  pointer-events: none;
+  will-change: top, left, width, height;
+}
+
+.theme-dark .onboarding-spotlight {
+  background: rgba(37, 99, 235, 0.08);
+}
+
+/* Keep dashboard scroll container usable while tips are open */
+body.onboarding-active .page-body {
+  overflow-y: auto !important;
+  -webkit-overflow-scrolling: touch;
+}
+
+.onboarding-balloon {
+  pointer-events: auto;
+  background: #fff;
+  border: 1px solid rgba(37, 99, 235, 0.2);
+  border-radius: 14px;
+  padding: 16px 18px;
+  box-shadow: 0 16px 48px rgba(15, 23, 42, 0.18);
+  animation: onboarding-in 0.25s ease-out;
+}
+
+.theme-dark .onboarding-balloon {
+  background: var(--bg-surface, #1e293b);
+  border-color: rgba(59, 130, 246, 0.35);
+  color: var(--text-primary, #f1f5f9);
+}
+
+@keyframes onboarding-in {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+.onboarding-balloon__header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 8px;
+}
+
+.onboarding-balloon__step {
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: #2563eb;
+}
+
+.onboarding-balloon__close {
+  background: none;
+  border: none;
+  font-size: 20px;
+  line-height: 1;
+  color: #94a3b8;
+  cursor: pointer;
+  padding: 0 4px;
+}
+
+.onboarding-balloon__title {
+  margin: 0 0 8px;
+  font-size: 16px;
+  font-weight: 700;
+  color: #0f172a;
+  font-family: 'Poppins', system-ui, sans-serif;
+}
+
+.theme-dark .onboarding-balloon__title {
+  color: var(--text-primary, #f1f5f9);
+}
+
+.onboarding-balloon__body {
+  margin: 0 0 14px;
+  font-size: 14px;
+  line-height: 1.55;
+  color: #475569;
+}
+
+.theme-dark .onboarding-balloon__body {
+  color: var(--text-muted, #94a3b8);
+}
+
+.onboarding-balloon__actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.onboarding-balloon__skip {
+  background: none;
+  border: none;
+  font-size: 13px;
+  color: #94a3b8;
+  cursor: pointer;
+  font-weight: 500;
+  padding: 0;
+}
+
+.onboarding-balloon__skip:hover {
+  color: #475569;
+}
+
+.onboarding-balloon__next {
+  background: #2563eb;
+  color: #fff;
+  border: none;
+  padding: 8px 16px;
+  border-radius: 8px;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.onboarding-balloon__next:hover {
+  background: #1d4ed8;
+}
+
+.onboarding-help-btn {
+  background: rgba(37, 99, 235, 0.1);
+  color: #2563eb;
+  border: 1px solid rgba(37, 99, 235, 0.25);
+  padding: 6px 12px;
+  border-radius: 8px;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.15s;
+}
+
+.onboarding-help-btn:hover {
+  background: rgba(37, 99, 235, 0.18);
+}
+
+[data-tour].onboarding-target {
+  outline: 2px solid rgba(37, 99, 235, 0.35);
+  outline-offset: 2px;
 }

@@ -29,6 +29,7 @@ const About              = lazy(() => import('./pages/About'));
 const Usage          = lazy(() => import('./pages/Usage'));
 const AdminPanel     = lazy(() => import('./pages/AdminPanel'));
 const WorkspaceMembers = lazy(() => import('./pages/WorkspaceMembers'));
+const EmailSetup       = lazy(() => import('./pages/EmailSetup'));
 
 const PageLoader = () => (
   <div style={{
@@ -66,6 +67,8 @@ function App() {
           <Route path="/workspaces/:workspaceId/campaigns/:campaignId/edit" element={token ? <CampaignEditor /> : <Navigate to="/login" />} />
           <Route path="/workspaces/:workspaceId/templates" element={token ? <EmailTemplates /> : <Navigate to="/login" />} />
           <Route path="/workspaces/:workspaceId/members" element={token ? <WorkspaceMembers /> : <Navigate to="/login" />} />
+          <Route path="/email-setup" element={token ? <EmailSetup /> : <Navigate to="/login" />} />
+          <Route path="/workspaces/:workspaceId/email-setup" element={<Navigate to="/email-setup" replace />} />
           <Route path="/profile"  element={token ? <Profile /> : <Navigate to="/login" />} />
           <Route path="/usage"    element={token ? <Usage /> : <Navigate to="/login" />} />
           <Route path="/billing" element={<Navigate to="/billing/plans" replace />} />

@@ -1,0 +1,266 @@
+import React, { useState, useEffect, useCallback } from 'react';
+import { API_BASE } from '../config';
+import axios from 'axios';
+import { Link } from 'react-router-dom';
+import Layout from '../components/Layout';
+
+const STATUS_LABELS = {
+  not_started: { text: 'Not started', color: '#94a3b8' },
+  pending: { text: 'Pending DNS verification', color: '#f59e0b' },
+  success: { text: 'Verified', color: '#22c55e' },
+  failed: { text: 'Failed', color: '#ef4444' },
+  temporaryfailure: { text: 'Temporary failure', color: '#f59e0b' },
+};
+
+export default function EmailSetup() {
+  const [status, setStatus] = useState(null);
+  const [domainInput, setDomainInput] = useState('');
+  const [senderName, setSenderName] = useState('');
+  const [senderEmail, setSenderEmail] = useState('');
+  const [loading, setLoading] = useState(true);
+  const [submitting, setSubmitting] = useState(false);
+  const [refreshing, setRefreshing] = useState(false);
+  const [savingSender, setSavingSender] = useState(false);
+  const [error, setError] = useState(null);
+  const [msg, setMsg] = useState(null);
+
+  const token = () => localStorage.getItem('token');
+  const headers = () => ({ Authorization: `Bearer ${token()}` });
+
+  const loadStatus = useCallback(async (showRefreshSpinner = false) => {
+    if (showRefreshSpinner) setRefreshing(true);
+    else setLoading(true);
+    setError(null);
+    try {
+      const res = await axios.get(`${API_BASE}/sending-domain`, { headers: headers() });
+      setStatus(res.data);
+      if (res.data.domain) {
+        setDomainInput((prev) => prev || res.data.domain);
+      }
+      setSenderName(res.data.ses_sender_name || '');
+      setSenderEmail(res.data.ses_sender_email || '');
+    } catch (err) {
+      setError(err.response?.data?.message || 'Failed to load email setup status.');
+    } finally {
+      setLoading(false);
+      setRefreshing(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    loadStatus();
+  }, []);
+
+  const startVerification = async (e) => {
+    e.preventDefault();
+    setSubmitting(true);
+    setError(null);
+    setMsg(null);
+    try {
+      const res = await axios.post(
+        `${API_BASE}/sending-domain`,
+        { domain: domainInput.trim() },
+        { headers: headers() }
+      );
+      setStatus(res.data);
+      setMsg('DNS records generated. Add them at your DNS provider, then click Check verification.');
+    } catch (err) {
+      setError(err.response?.data?.message || 'Failed to start domain verification.');
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const saveDefaultSender = async (e) => {
+    e.preventDefault();
+    setSavingSender(true);
+    setError(null);
+    setMsg(null);
+    try {
+      const res = await axios.put(
+        `${API_BASE}/sending-domain/sender`,
+        { ses_sender_name: senderName, ses_sender_email: senderEmail },
+        { headers: headers() }
+      );
+      setStatus(res.data);
+      setMsg('Default sender saved.');
+    } catch (err) {
+      setError(err.response?.data?.message || 'Failed to save default sender.');
+    } finally {
+      setSavingSender(false);
+    }
+  };
+
+  const badge = STATUS_LABELS[status?.verification_status] || STATUS_LABELS.not_started;
+
+  const copyRow = (text) => {
+    navigator.clipboard?.writeText(text);
+    setMsg('Copied to clipboard.');
+    setTimeout(() => setMsg(null), 2000);
+  };
+
+  return (
+    <Layout title="Email setup">
+      <div style={{ maxWidth: 900, margin: '0 auto' }}>
+        <p style={{ fontSize: 14, color: 'var(--text-muted)', marginBottom: 20, lineHeight: 1.6 }}>
+          Configure email sending <strong>once for your account</strong>. Every workspace you create will use this
+          verified domain — you do not need to set it up again per workspace.
+        </p>
+
+        {loading ? (
+          <p style={{ color: 'var(--text-muted)' }}>Loading…</p>
+        ) : (
+          <>
+            {error && (
+              <div className="camp-card" style={{ marginBottom: 16, borderLeft: '4px solid #ef4444' }}>
+                <p style={{ margin: 0, color: '#ef4444', fontSize: 14 }}>{error}</p>
+              </div>
+            )}
+            {msg && (
+              <div className="camp-card" style={{ marginBottom: 16, borderLeft: '4px solid #22c55e' }}>
+                <p style={{ margin: 0, color: '#22c55e', fontSize: 14 }}>{msg}</p>
+              </div>
+            )}
+
+            <div className="camp-card" style={{ marginBottom: 20 }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 12 }}>
+                <h3 className="camp-card__title" style={{ margin: 0 }}>Verification status</h3>
+                <span
+                  style={{
+                    fontSize: 12,
+                    fontWeight: 600,
+                    padding: '4px 12px',
+                    borderRadius: 999,
+                    background: `${badge.color}22`,
+                    color: badge.color,
+                  }}
+                >
+                  {status?.verified ? 'Verified — all workspaces can send' : badge.text}
+                </span>
+              </div>
+              {status?.domain && (
+                <p style={{ marginTop: 12, fontSize: 14, color: 'var(--text-muted)' }}>
+                  Sending domain: <strong style={{ color: 'var(--text-primary)' }}>{status.domain}</strong>
+                </p>
+              )}
+              <button
+                type="button"
+                className="btn btn--secondary btn--sm"
+                style={{ marginTop: 16 }}
+                onClick={() => loadStatus(true)}
+                disabled={refreshing}
+              >
+                {refreshing ? 'Checking…' : 'Check verification status'}
+              </button>
+            </div>
+
+            <div className="camp-card" style={{ marginBottom: 20 }} data-tour="email-setup-form">
+              <h3 className="camp-card__title">1. Add your domain</h3>
+              <form onSubmit={startVerification}>
+                <div className="luxury-modal-field">
+                  <label className="luxury-modal-label">Domain to send from</label>
+                  <input
+                    type="text"
+                    className="luxury-modal-input"
+                    placeholder="yourbrand.com or mail.yourbrand.com"
+                    value={domainInput}
+                    onChange={e => setDomainInput(e.target.value)}
+                    required
+                  />
+                  <p style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 8 }}>
+                    Use the same domain as your From address (e.g. news@yourbrand.com → yourbrand.com).
+                  </p>
+                </div>
+                <button type="submit" className="btn btn--primary" disabled={submitting || !domainInput.trim()}>
+                  {submitting ? 'Starting…' : status?.domain ? 'Update domain & refresh DNS records' : 'Generate DNS records'}
+                </button>
+              </form>
+            </div>
+
+            {status?.dns_records?.length > 0 && (
+              <div className="camp-card" style={{ marginBottom: 20 }}>
+                <h3 className="camp-card__title">2. DNS records</h3>
+                <p style={{ fontSize: 13, color: 'var(--text-muted)', marginBottom: 16 }}>
+                  Add each row at your DNS host. Propagation can take up to 48 hours; then use Check verification above.
+                </p>
+                <div className="table-wrap">
+                  <table className="camp-table">
+                    <thead>
+                      <tr>
+                        <th>Type</th>
+                        <th>Name / Host</th>
+                        <th>Value</th>
+                        <th>Notes</th>
+                        <th></th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {status.dns_records.map((row, i) => (
+                        <tr key={i} className="camp-row">
+                          <td className="camp-cell"><code>{row.type}</code></td>
+                          <td className="camp-cell" style={{ wordBreak: 'break-all', maxWidth: 200 }}>{row.name}</td>
+                          <td className="camp-cell" style={{ wordBreak: 'break-all', maxWidth: 280 }}>{row.value}</td>
+                          <td className="camp-cell camp-cell--muted" style={{ fontSize: 12 }}>{row.purpose}</td>
+                          <td className="camp-cell">
+                            <button
+                              type="button"
+                              className="btn btn--secondary btn--sm"
+                              onClick={() => copyRow(`${row.name}\t${row.value}`)}
+                            >
+                              Copy
+                            </button>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            )}
+
+            {status?.verified && (
+              <div className="camp-card" style={{ marginBottom: 20 }}>
+                <h3 className="camp-card__title">3. Default sender (optional)</h3>
+                <p style={{ fontSize: 13, color: 'var(--text-muted)', marginBottom: 16 }}>
+                  Pre-fill new campaigns in any workspace. From email must be on @{status.domain}.
+                </p>
+                <form onSubmit={saveDefaultSender}>
+                  <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16 }}>
+                    <div className="luxury-modal-field">
+                      <label className="luxury-modal-label">From name</label>
+                      <input
+                        className="luxury-modal-input"
+                        value={senderName}
+                        onChange={e => setSenderName(e.target.value)}
+                        placeholder="Your Brand"
+                      />
+                    </div>
+                    <div className="luxury-modal-field">
+                      <label className="luxury-modal-label">From email</label>
+                      <input
+                        type="email"
+                        className="luxury-modal-input"
+                        value={senderEmail}
+                        onChange={e => setSenderEmail(e.target.value)}
+                        placeholder={`news@${status.domain}`}
+                      />
+                    </div>
+                  </div>
+                  <button type="submit" className="btn btn--primary" style={{ marginTop: 12 }} disabled={savingSender}>
+                    {savingSender ? 'Saving…' : 'Save default sender'}
+                  </button>
+                </form>
+              </div>
+            )}
+
+            <p style={{ fontSize: 13, color: 'var(--text-muted)' }}>
+              <Link to="/workspaces" style={{ color: '#2563eb' }}>
+                ← Back to workspaces
+              </Link>
+            </p>
+          </>
+        )}
+      </div>
+    </Layout>
+  );
+}

@@ -178,7 +178,7 @@ export default function EmailTemplates() {
             Design reusable email layouts for your campaigns.
           </p>
         </div>
-        <button type="button" className="btn btn--primary" onClick={openNewPicker}>
+        <button type="button" className="btn btn--primary" data-tour="templates-new" onClick={openNewPicker}>
           <FaPlus style={{ marginRight: 6 }} /> New template
         </button>
       </div>

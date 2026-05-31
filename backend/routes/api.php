@@ -7,6 +7,7 @@ use App\Http\Controllers\ContactController;
 use App\Http\Controllers\EmailTemplateController;
 use App\Http\Controllers\ContactImportController;
 use App\Http\Controllers\ContactTagController;
+use App\Http\Controllers\SendingDomainController;
 use App\Http\Controllers\WorkspaceController;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
@@ -85,6 +86,11 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::put('workspaces/{workspace}/members/{workspaceUser}/permissions', [WorkspaceController::class, 'updateMemberPermissions'])
         ->middleware('workspace.permission:members.manage');
     Route::post('workspaces/invitations/accept', [WorkspaceController::class, 'acceptInvite']);
+
+    // Sending domain (SES) — one per account, not per workspace
+    Route::get('sending-domain', [SendingDomainController::class, 'show']);
+    Route::post('sending-domain', [SendingDomainController::class, 'store']);
+    Route::put('sending-domain/sender', [SendingDomainController::class, 'updateSender']);
 
     // Contact Management Routes
     Route::delete('workspaces/{workspace}/contacts/bulk-delete', [ContactController::class, 'bulkDelete'])

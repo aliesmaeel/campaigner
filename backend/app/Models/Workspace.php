@@ -11,10 +11,6 @@ class Workspace extends Model
         'slug',
         'owner_id',
         'logo_url',
-        'ses_sender_email',
-        'ses_sender_name',
-        'ses_domain',
-        'ses_verified',
     ];
 
     public function owner()

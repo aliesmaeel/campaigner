@@ -5,6 +5,7 @@ import { useParams, useNavigate } from 'react-router-dom';
 import { FaPlus, FaEdit, FaTrash, FaCopy, FaRedo, FaEnvelope } from 'react-icons/fa';
 import { FiX } from 'react-icons/fi';
 import Layout from '../components/Layout';
+import SendingDomainBanner from '../components/SendingDomainBanner';
 
 const STATUS_META = {
   draft:     { label: 'Draft',     color: '#6b7280' },
@@ -46,8 +47,21 @@ export default function Campaigns() {
   const [form, setForm] = useState({ name: '', subject: '', from_name: '', from_email: '', reply_to: '' });
   const [formError, setFormError] = useState(null);
   const [creating, setCreating] = useState(false);
+  const [sendingStatus, setSendingStatus] = useState(null);
 
-  useEffect(() => { loadCampaigns(); }, [workspaceId]);
+  useEffect(() => {
+    loadCampaigns();
+    loadSendingStatus();
+  }, [workspaceId]);
+
+  const loadSendingStatus = async () => {
+    try {
+      const res = await axios.get(`${API_BASE}/sending-domain`, { headers: headers() });
+      setSendingStatus(res.data);
+    } catch {
+      setSendingStatus(null);
+    }
+  };
 
   const token = () => localStorage.getItem('token');
   const headers = () => ({ Authorization: `Bearer ${token()}` });
@@ -195,11 +209,13 @@ export default function Campaigns() {
               <FaTrash /> Delete ({selectedIds.length})
             </button>
           )}
-          <button className="btn btn--primary btn--sm" onClick={() => setShowCreate(true)}>
+          <button type="button" className="btn btn--primary btn--sm" data-tour="campaigns-new" onClick={() => setShowCreate(true)}>
             <FaPlus /> New Campaign
           </button>
         </div>
       </div>
+
+      <SendingDomainBanner status={sendingStatus} />
 
       {/* Stats row */}
       <div className="campaign-stats-row">
@@ -349,7 +365,19 @@ export default function Campaigns() {
                 </div>
                 <div className="luxury-modal-field">
                   <label className="luxury-modal-label">From Email *</label>
-                  <input type="email" className="luxury-modal-input" value={form.from_email} onChange={e => setForm({ ...form, from_email: e.target.value })} placeholder="you@example.com" required />
+                  <input
+                    type="email"
+                    className="luxury-modal-input"
+                    value={form.from_email}
+                    onChange={e => setForm({ ...form, from_email: e.target.value })}
+                    placeholder={sendingStatus?.domain ? `news@${sendingStatus.domain}` : 'you@example.com'}
+                    required
+                  />
+                  {sendingStatus?.domain && (
+                    <p style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 6 }}>
+                      Must use your sending domain: @{sendingStatus.domain}
+                    </p>
+                  )}
                 </div>
               </div>
               <div className="luxury-modal-field">

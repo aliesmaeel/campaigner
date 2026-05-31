@@ -9,6 +9,7 @@ use App\Models\EmailSend;
 use App\Support\CampaignAudience;
 use App\Support\EmailHtml;
 use App\Support\SesMessageIds;
+use App\Support\WorkspaceSending;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
 use Illuminate\Support\Facades\Log;
@@ -26,6 +27,23 @@ class SendCampaign implements ShouldQueue
     public function handle(): void
     {
         $campaign = $this->campaign;
+        $workspace = $campaign->workspace;
+
+        if (!$workspace || !WorkspaceSending::canSendCampaigns($workspace)) {
+            Log::warning('Campaign send aborted: sending domain not verified', [
+                'campaign' => $campaign->id,
+            ]);
+            $campaign->update(['status' => 'draft']);
+            return;
+        }
+
+        if (WorkspaceSending::fromEmailError($workspace, $campaign->from_email)) {
+            Log::warning('Campaign send aborted: from_email does not match verified domain', [
+                'campaign' => $campaign->id,
+            ]);
+            $campaign->update(['status' => 'draft']);
+            return;
+        }
 
         try {
             $campaign->update(['status' => 'sending']);

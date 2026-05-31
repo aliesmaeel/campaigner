@@ -4,7 +4,9 @@ import { useNavigate, useLocation, useParams } from 'react-router-dom';
 import axios from 'axios';
 import { SITE_NAME } from '../constants/site';
 import BrandLogo from './BrandLogo';
-import { FaAddressBook, FaBuilding, FaBars, FaChevronRight, FaChevronDown, FaSun, FaMoon, FaEnvelope, FaSignOutAlt, FaUserCircle, FaUserShield, FaUsers, FaCreditCard, FaWallet, FaChartBar, FaFileInvoiceDollar, FaShieldAlt, FaPaintBrush } from 'react-icons/fa';
+import OnboardingHost, { resolveTourForHelp } from './OnboardingHost';
+import { OnboardingHelpButton } from './OnboardingTour';
+import { FaAddressBook, FaBuilding, FaBars, FaChevronRight, FaChevronDown, FaSun, FaMoon, FaEnvelope, FaSignOutAlt, FaUserCircle, FaUserShield, FaUsers, FaCreditCard, FaWallet, FaChartBar, FaFileInvoiceDollar, FaShieldAlt, FaPaintBrush, FaAt } from 'react-icons/fa';
 
 const Layout = ({ children, title }) => {
   const navigate = useNavigate();
@@ -15,6 +17,7 @@ const Layout = ({ children, title }) => {
   const [billing, setBilling] = useState(null);
   const [theme, setTheme] = useState(() => localStorage.getItem('theme') || 'light');
   const [dropdownOpen, setDropdownOpen] = useState(false);
+  const [workspaceCount, setWorkspaceCount] = useState(0);
   const dropdownRef = useRef(null);
   const workspace = JSON.parse(localStorage.getItem('currentWorkspace') || 'null');
   const wsId = workspaceId || workspace?.id;
@@ -28,6 +31,14 @@ const Layout = ({ children, title }) => {
     axios.get(`${API_BASE}/billing/status`, { headers })
       .then(r => setBilling(r.data)).catch(() => setBilling(null));
   }, [location.pathname]); // refresh after navigation (e.g. returning from checkout)
+
+  useEffect(() => {
+    const token = localStorage.getItem('token');
+    if (!token || !/^\/workspaces\/?$/.test(location.pathname)) return;
+    axios.get(`${API_BASE}/workspaces`, { headers: { Authorization: `Bearer ${token}` } })
+      .then((r) => setWorkspaceCount((r.data || []).length))
+      .catch(() => setWorkspaceCount(0));
+  }, [location.pathname]);
 
   useEffect(() => {
     const handleClickOutside = (e) => {
@@ -51,12 +62,20 @@ const Layout = ({ children, title }) => {
     navigate('/login');
   };
 
+  const NAV_TOUR = {
+    Contacts: 'nav-contacts',
+    'Email setup': 'nav-email-setup',
+    Templates: 'nav-templates',
+    Campaigns: 'nav-campaigns',
+  };
+
   const navItems = [
     { icon: FaBuilding, label: 'Workspaces', path: '/workspaces' },
+    { icon: FaAt, label: 'Email setup', path: '/email-setup', tourKey: NAV_TOUR['Email setup'] },
     ...(wsId ? [
-      { icon: FaAddressBook, label: 'Contacts',  path: `/workspaces/${wsId}/contacts`  },
-      { icon: FaEnvelope,    label: 'Campaigns', path: `/workspaces/${wsId}/campaigns` },
-      { icon: FaPaintBrush,  label: 'Templates', path: `/workspaces/${wsId}/templates` },
+      { icon: FaAddressBook, label: 'Contacts',  path: `/workspaces/${wsId}/contacts`,  tourKey: NAV_TOUR.Contacts },
+      { icon: FaEnvelope,    label: 'Campaigns', path: `/workspaces/${wsId}/campaigns`, tourKey: NAV_TOUR.Campaigns },
+      { icon: FaPaintBrush,  label: 'Templates', path: `/workspaces/${wsId}/templates`, tourKey: NAV_TOUR.Templates },
       { icon: FaUsers,       label: 'Members',   path: `/workspaces/${wsId}/members`   },
     ] : []),
     { icon: FaChartBar, label: 'Usage', path: '/usage' },
@@ -146,6 +165,7 @@ const Layout = ({ children, title }) => {
                 className={`sidebar__item${active ? ' sidebar__item--active' : ''}`}
                 onClick={() => navigate(item.path)}
                 title={collapsed ? item.label : undefined}
+                {...(item.tourKey ? { 'data-tour': item.tourKey } : {})}
               >
                 <item.icon className="sidebar__item-icon" />
                 {!collapsed && <span>{item.label}</span>}
@@ -188,6 +208,7 @@ const Layout = ({ children, title }) => {
             <h1 className="topbar__title">{title}</h1>
           </div>
           <div className="topbar__right">
+            <OnboardingHelpButton tour={resolveTourForHelp(location.pathname, workspaceCount)} />
             <button className="theme-toggle" onClick={toggleTheme} title="Toggle theme">
               {theme === 'dark' ? <FaSun /> : <FaMoon />}
               {theme === 'dark' ? 'Light' : 'Dark'}
@@ -227,6 +248,7 @@ const Layout = ({ children, title }) => {
         <main className="page-body">
           {children}
         </main>
+        <OnboardingHost workspaceCount={workspaceCount} />
       </div>
     </div>
   );

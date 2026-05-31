@@ -7,6 +7,7 @@ import grapesjs from 'grapesjs';
 import gjsNewsletter from 'grapesjs-preset-newsletter';
 import 'grapesjs/dist/css/grapes.min.css';
 import Layout from '../components/Layout';
+import SendingDomainBanner from '../components/SendingDomainBanner';
 
 // ─── Pre-built templates ────────────────────────────────────────────────────
 const RESPONSIVE_CSS = `<style type="text/css">
@@ -444,6 +445,7 @@ export default function CampaignEditor() {
   const [engagement, setEngagement] = useState(null);
   const [engagementLoading, setEngagementLoading] = useState(false);
   const [relaunching, setRelaunching] = useState(false);
+  const [sendingStatus, setSendingStatus] = useState(null);
 
   const token   = () => localStorage.getItem('token');
   const headers = () => ({ Authorization: `Bearer ${token()}` });
@@ -452,7 +454,32 @@ export default function CampaignEditor() {
     loadCampaign();
     loadTags();
     loadSavedTemplates();
+    loadSendingStatus();
   }, [campaignId]);
+
+  const loadSendingStatus = async () => {
+    try {
+      const res = await axios.get(
+        `${API_BASE}/sending-domain`,
+        { headers: headers() }
+      );
+      setSendingStatus(res.data);
+    } catch {
+      setSendingStatus(null);
+    }
+  };
+
+  useEffect(() => {
+    if (!sendingStatus?.ses_sender_email || !campaign) return;
+    setDetails(d => {
+      if (d.from_email) return d;
+      return {
+        ...d,
+        from_email: sendingStatus.ses_sender_email,
+        from_name: sendingStatus.ses_sender_name || d.from_name,
+      };
+    });
+  }, [sendingStatus, campaign]);
 
   const isSent = campaign?.status === 'sent';
   const steps = isSent ? [...STEPS, 'Report'] : STEPS;
@@ -767,6 +794,10 @@ export default function CampaignEditor() {
 
       {error && <div className="import-error-msg" style={{ marginBottom: 16 }}>{error}</div>}
 
+      {!isSent && (
+        <SendingDomainBanner status={sendingStatus} />
+      )}
+
       {/* ── Step 0: Details ── */}
       {step === 0 && (
         <div className="camp-card">
@@ -786,7 +817,18 @@ export default function CampaignEditor() {
             </div>
             <div className="luxury-modal-field">
               <label className="luxury-modal-label">From Email *</label>
-              <input type="email" className="luxury-modal-input" value={details.from_email} onChange={e => setDetails({ ...details, from_email: e.target.value })} />
+              <input
+                type="email"
+                className="luxury-modal-input"
+                value={details.from_email}
+                onChange={e => setDetails({ ...details, from_email: e.target.value })}
+                placeholder={sendingStatus?.domain ? `news@${sendingStatus.domain}` : 'you@example.com'}
+              />
+              {sendingStatus?.domain && (
+                <p style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 6 }}>
+                  Must use your sending domain: @{sendingStatus.domain}
+                </p>
+              )}
             </div>
           </div>
           <div className="luxury-modal-field">
@@ -1029,7 +1071,13 @@ export default function CampaignEditor() {
               <button
                 className="btn btn--primary"
                 onClick={handleSend}
-                disabled={sending || !savedHtml || (sendType === 'schedule' && !scheduledAt)}
+                disabled={
+                  sending ||
+                  !savedHtml ||
+                  (sendType === 'schedule' && !scheduledAt) ||
+                  !sendingStatus?.verified
+                }
+                title={!sendingStatus?.verified ? 'Verify your sending domain in Email setup first' : undefined}
               >
                 {sending ? 'Sending…' : sendType === 'now' ? '🚀 Send Campaign' : '📅 Schedule Campaign'}
               </button>
@@ -1043,7 +1091,13 @@ export default function CampaignEditor() {
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16, flexWrap: 'wrap', gap: 8 }}>
             <h3 className="camp-card__title" style={{ margin: 0 }}>Engagement report</h3>
             <div style={{ display: 'flex', gap: 8 }}>
-              <button type="button" className="btn btn--primary btn--sm" onClick={handleRelaunch} disabled={relaunching}>
+              <button
+                type="button"
+                className="btn btn--primary btn--sm"
+                onClick={handleRelaunch}
+                disabled={relaunching || !sendingStatus?.verified}
+                title={!sendingStatus?.verified ? 'Verify your sending domain in Email setup first' : undefined}
+              >
                 {relaunching ? 'Relaunching…' : '↻ Relaunch'}
               </button>
               <button type="button" className="btn btn--secondary btn--sm" onClick={loadEngagement} disabled={engagementLoading}>

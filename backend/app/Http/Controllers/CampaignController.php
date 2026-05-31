@@ -10,6 +10,7 @@ use App\Models\EmailEngagementEvent;
 use App\Models\Workspace;
 use App\Support\CampaignAudience;
 use App\Support\PlanLimits;
+use App\Support\WorkspaceSending;
 use Illuminate\Http\Request;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Facades\Validator;
@@ -41,6 +42,11 @@ class CampaignController extends Controller
 
         if ($validator->fails()) {
             return response()->json(['message' => 'Validation failed', 'errors' => $validator->errors()], 422);
+        }
+
+        $fromEmailError = WorkspaceSending::fromEmailError($workspace, $request->from_email);
+        if ($fromEmailError) {
+            return $fromEmailError;
         }
 
         $campaign = $workspace->campaigns()->create([
@@ -89,6 +95,13 @@ class CampaignController extends Controller
 
         if ($validator->fails()) {
             return response()->json(['message' => 'Validation failed', 'errors' => $validator->errors()], 422);
+        }
+
+        if ($request->has('from_email')) {
+            $fromEmailError = WorkspaceSending::fromEmailError($workspace, $request->from_email);
+            if ($fromEmailError) {
+                return $fromEmailError;
+            }
         }
 
         $campaign->update($request->only([
@@ -170,6 +183,11 @@ class CampaignController extends Controller
         $recipientError = $this->noRecipientsError($campaign);
         if ($recipientError) {
             return $recipientError;
+        }
+
+        $sesError = $this->sesVerificationErrorForSend($workspace, $campaign);
+        if ($sesError) {
+            return $sesError;
         }
 
         $limitError = $this->planLimitErrorForSend($workspace, $campaign);
@@ -298,6 +316,12 @@ class CampaignController extends Controller
             return $recipientError;
         }
 
+        $sesError = $this->sesVerificationErrorForSend($workspace, $copy);
+        if ($sesError) {
+            $copy->delete();
+            return $sesError;
+        }
+
         $limitError = $this->planLimitErrorForSend($workspace, $copy);
         if ($limitError) {
             $copy->delete();
@@ -363,6 +387,15 @@ class CampaignController extends Controller
             'message' => CampaignAudience::zeroRecipientsMessage($messageCampaign),
             'recipients' => 0,
         ], 422);
+    }
+
+    private function sesVerificationErrorForSend(Workspace $workspace, Campaign $campaign): ?JsonResponse
+    {
+        if (!WorkspaceSending::canSendCampaigns($workspace)) {
+            return WorkspaceSending::sesNotVerifiedError($workspace);
+        }
+
+        return WorkspaceSending::fromEmailError($workspace, $campaign->from_email);
     }
 
     private function planLimitErrorForSend(Workspace $workspace, Campaign $campaign): ?JsonResponse

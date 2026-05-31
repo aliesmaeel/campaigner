@@ -706,10 +706,10 @@ const Contacts = () => {
           <button className="btn btn--secondary btn--sm" onClick={openExportModal}>
             <FaFileExcel /> Export
           </button>
-          <button className="btn btn--secondary btn--sm" onClick={() => setShowImport(true)}>
+          <button type="button" className="btn btn--secondary btn--sm" data-tour="contacts-import" onClick={() => setShowImport(true)}>
             <FaUpload /> Import
           </button>
-          <button className="btn btn--primary btn--sm" onClick={openCreateForm}>
+          <button type="button" className="btn btn--primary btn--sm" data-tour="contacts-add" onClick={openCreateForm}>
             <FaPlus /> Add Contact
           </button>
         </div>

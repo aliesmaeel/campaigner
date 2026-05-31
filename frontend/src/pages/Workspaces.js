@@ -5,12 +5,22 @@ import { FaPlus, FaBuilding, FaArrowRight, FaTrash, FaCreditCard } from 'react-i
 import { Link, useNavigate } from 'react-router-dom';
 import Layout from '../components/Layout';
 
+function slugifyName(value) {
+  return value
+    .toLowerCase()
+    .trim()
+    .replace(/[^\w\s-]/g, '')
+    .replace(/[\s_-]+/g, '-')
+    .replace(/^-+|-+$/g, '');
+}
+
 const Workspaces = () => {
   const navigate = useNavigate();
   const [workspaces, setWorkspaces] = useState([]);
   const [showCreate, setShowCreate] = useState(false);
   const [name, setName] = useState('');
   const [slug, setSlug] = useState('');
+  const [slugTouched, setSlugTouched] = useState(false);
   const [loading, setLoading] = useState(true);
   const [currentUser, setCurrentUser] = useState(null);
   const [deleteTarget, setDeleteTarget] = useState(null);
@@ -24,6 +34,15 @@ const Workspaces = () => {
     fetchWorkspaces();
     fetchCurrentUser();
   }, []);
+
+  useEffect(() => {
+    if (showCreate) {
+      setName('');
+      setSlug('');
+      setSlugTouched(false);
+      setCreateError('');
+    }
+  }, [showCreate]);
 
   const fetchCurrentUser = async () => {
     const token = localStorage.getItem('token');
@@ -60,8 +79,6 @@ const Workspaces = () => {
         headers: { Authorization: `Bearer ${token}` },
       });
       setShowCreate(false);
-      setName('');
-      setSlug('');
       fetchWorkspaces();
     } catch (err) {
       if (err?.response?.status === 402) {
@@ -143,7 +160,7 @@ const Workspaces = () => {
           </span>
         </div>
         <div className="page-toolbar__actions">
-          <button className="btn btn--primary btn--sm" onClick={() => setShowCreate(true)}>
+          <button type="button" className="btn btn--primary btn--sm" data-tour="workspace-new" onClick={() => setShowCreate(true)}>
             <FaPlus /> New Workspace
           </button>
         </div>
@@ -170,7 +187,7 @@ const Workspaces = () => {
             <p className="empty-state__text">
               Create your first workspace to start managing contacts and campaigns.
             </p>
-            <button className="btn btn--primary" onClick={() => setShowCreate(true)}>
+            <button type="button" className="btn btn--primary" data-tour="workspace-new" onClick={() => setShowCreate(true)}>
               <FaPlus /> Create Workspace
             </button>
           </div>
@@ -178,7 +195,7 @@ const Workspaces = () => {
       ) : (
         <div className="ws-grid">
           {workspaces.map(workspace => (
-            <div key={workspace.id} className="ws-card" onClick={() => selectWorkspace(workspace)}>
+            <div key={workspace.id} className="ws-card" data-tour={workspaces.indexOf(workspace) === 0 ? 'workspace-card' : undefined} onClick={() => selectWorkspace(workspace)}>
               <div className="ws-card__header">
                 <div className="ws-card__icon">
                   <FaBuilding />
@@ -218,7 +235,13 @@ const Workspaces = () => {
                 <input
                   type="text"
                   value={name}
-                  onChange={e => setName(e.target.value)}
+                  onChange={e => {
+                    const nextName = e.target.value;
+                    setName(nextName);
+                    if (!slugTouched) {
+                      setSlug(slugifyName(nextName));
+                    }
+                  }}
                   className="luxury-modal-input"
                   placeholder="My Company"
                   required
@@ -229,7 +252,10 @@ const Workspaces = () => {
                 <input
                   type="text"
                   value={slug}
-                  onChange={e => setSlug(e.target.value)}
+                  onChange={e => {
+                    setSlugTouched(true);
+                    setSlug(e.target.value);
+                  }}
                   className="luxury-modal-input"
                   placeholder="my-company"
                   required

@@ -10,6 +10,7 @@ use App\Support\PlanLimits;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Str;
+use Illuminate\Validation\Rule;
 
 class WorkspaceController extends Controller
 {
@@ -23,12 +24,29 @@ class WorkspaceController extends Controller
 
     public function store(Request $request)
     {
+        $user = $request->user();
+
         $request->validate([
             'name' => 'required|string|max:255',
-            'slug' => 'required|string|max:255|unique:workspaces',
+            'slug' => [
+                'nullable',
+                'string',
+                'max:255',
+                Rule::unique('workspaces', 'slug')->where('owner_id', $user->id),
+            ],
         ]);
 
-        $user = $request->user();
+        $slug = $request->filled('slug') ? $request->slug : Str::slug($request->name);
+        if ($slug === '') {
+            $slug = 'workspace';
+        }
+        if (! $request->filled('slug')) {
+            $baseSlug = $slug;
+            $n = 1;
+            while (Workspace::where('owner_id', $user->id)->where('slug', $slug)->exists()) {
+                $slug = $baseSlug.'-'.(++$n);
+            }
+        }
 
         $limits = PlanLimits::for($user);
         $used = PlanLimits::workspacesUsed($user);
@@ -44,7 +62,7 @@ class WorkspaceController extends Controller
 
         $workspace = Workspace::create([
             'name' => $request->name,
-            'slug' => $request->slug,
+            'slug' => $slug,
             'owner_id' => $user->id,
         ]);
 
@@ -74,7 +92,13 @@ class WorkspaceController extends Controller
 
         $request->validate([
             'name' => 'string|max:255',
-            'slug' => 'string|max:255|unique:workspaces,slug,' . $workspace->id,
+            'slug' => [
+                'string',
+                'max:255',
+                Rule::unique('workspaces', 'slug')
+                    ->where('owner_id', $workspace->owner_id)
+                    ->ignore($workspace->id),
+            ],
         ]);
 
         $workspace->update($request->only(['name', 'slug']));
