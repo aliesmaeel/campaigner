@@ -53,7 +53,7 @@ return [
     ],
 
     'campaigner' => [
-        // Public URL for unsubscribe links in emails (use ngrok or production API URL)
+        // Public base URL for signed unsubscribe links (/api/unsubscribe/… on this host)
         'unsubscribe_url' => env('UNSUBSCRIBE_URL', env('APP_URL', 'http://localhost')),
     ],
 

@@ -7,6 +7,7 @@ use App\Http\Controllers\ContactController;
 use App\Http\Controllers\EmailTemplateController;
 use App\Http\Controllers\ContactImportController;
 use App\Http\Controllers\ContactTagController;
+use App\Http\Controllers\PublicUnsubscribeController;
 use App\Http\Controllers\SendingDomainController;
 use App\Http\Controllers\WorkspaceController;
 use Illuminate\Http\Request;
@@ -35,6 +36,11 @@ Route::post('/webhooks/ses', [\App\Http\Controllers\SesWebhookController::class,
 
 // Public plans listing
 Route::get('/plans', [\App\Http\Controllers\PlanController::class, 'publicIndex']);
+
+// Public unsubscribe link from campaign emails (signed URL, no auth)
+Route::get('/unsubscribe/{contact}/{campaign}', [PublicUnsubscribeController::class, 'show'])
+    ->middleware('signed')
+    ->name('unsubscribe.show');
 
 Route::middleware('auth:sanctum')->group(function () {
     Route::post('/auth/logout', [AuthController::class, 'logout']);
