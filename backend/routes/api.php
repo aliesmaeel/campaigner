@@ -81,8 +81,7 @@ Route::middleware('auth:sanctum')->group(function () {
             Route::get('/jobs/pending', [AdminHorizonController::class, 'pendingJobs']);
             Route::get('/jobs/failed', [AdminHorizonController::class, 'failedJobs']);
             Route::post('/jobs/{id}/retry', [AdminHorizonController::class, 'retry']);
-            Route::post('/horizon-launch', [AdminHorizonController::class, 'horizonLaunch'])
-                ->middleware(\Illuminate\Session\Middleware\StartSession::class);
+            Route::post('/horizon-launch', [AdminHorizonController::class, 'horizonLaunchToken']);
         });
     });
 

@@ -2,9 +2,13 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\User;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Str;
 use Laravel\Horizon\Contracts\JobRepository;
 use Laravel\Horizon\Contracts\MasterSupervisorRepository;
 use Laravel\Horizon\Contracts\MetricsRepository;
@@ -91,14 +95,35 @@ class AdminHorizonController extends Controller
         return response()->json(['message' => 'Job queued for retry']);
     }
 
-    public function horizonLaunch(Request $request): JsonResponse
+    /**
+     * Issue a one-time URL so the browser can open Horizon with a web session.
+     * XHR cannot reliably set session cookies cross-origin (SPA on :3000, API on :8000).
+     */
+    public function horizonLaunchToken(Request $request): JsonResponse
     {
-        Auth::guard('web')->login($request->user());
-        $request->session()->regenerate();
+        $token = Str::random(64);
+
+        Cache::put("horizon_launch:{$token}", $request->user()->id, now()->addMinutes(2));
 
         return response()->json([
-            'url' => url('/horizon'),
+            'url' => url("/admin/queue/horizon-launch?launch={$token}"),
         ]);
+    }
+
+    public function horizonLaunchRedirect(Request $request): RedirectResponse
+    {
+        $token = (string) $request->query('launch', '');
+        $userId = $token !== '' ? Cache::pull("horizon_launch:{$token}") : null;
+
+        abort_unless($userId, 403);
+
+        $user = User::find($userId);
+        abort_unless($user?->isSuperAdmin(), 403);
+
+        Auth::guard('web')->login($user);
+        $request->session()->regenerate();
+
+        return redirect('/horizon');
     }
 
     private function jobListResponse($jobs, int $total): JsonResponse

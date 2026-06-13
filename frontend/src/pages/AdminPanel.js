@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useCallback } from 'react';
-import { API_BASE as API, HORIZON_URL } from '../config';
+import { API_BASE as API } from '../config';
 import axios from 'axios';
 import { FaBuilding, FaUserShield, FaArrowLeft, FaPen, FaKey, FaCreditCard, FaTrash, FaSync, FaTasks, FaExternalLinkAlt, FaRedo } from 'react-icons/fa';
 import Layout from '../components/Layout';
@@ -160,9 +160,9 @@ const AdminPanel = () => {
   const openHorizon = async () => {
     try {
       const r = await axios.post(`${API}/admin/queue/horizon-launch`, {}, auth());
-      window.open(r.data.url || HORIZON_URL, '_blank', 'noopener,noreferrer');
-    } catch {
-      window.open(HORIZON_URL, '_blank', 'noopener,noreferrer');
+      window.open(r.data.url, '_blank', 'noopener,noreferrer');
+    } catch (err) {
+      setError(err.response?.data?.message || 'Could not open Horizon');
     }
   };
 

@@ -17,6 +17,7 @@ return Application::configure(basePath: dirname(__DIR__))
             'workspace.permission' => \App\Http\Middleware\WorkspacePermission::class,
             'super.admin' => \App\Http\Middleware\EnsureSuperAdmin::class,
         ]);
+
     })
     ->withExceptions(function (Exceptions $exceptions): void {
         //
