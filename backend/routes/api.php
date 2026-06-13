@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\AdminController;
+use App\Http\Controllers\AdminHorizonController;
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\CampaignController;
 use App\Http\Controllers\ContactController;
@@ -72,6 +73,17 @@ Route::middleware('auth:sanctum')->group(function () {
 
         // Subscription cancellation on behalf of a customer (support flow)
         Route::post('/users/{user}/cancel-subscription', [\App\Http\Controllers\SubscriptionController::class, 'adminCancelSubscription']);
+
+        // Queue monitor (Horizon data for super admin dashboard)
+        Route::prefix('queue')->group(function () {
+            Route::get('/stats', [AdminHorizonController::class, 'stats']);
+            Route::get('/jobs/recent', [AdminHorizonController::class, 'recentJobs']);
+            Route::get('/jobs/pending', [AdminHorizonController::class, 'pendingJobs']);
+            Route::get('/jobs/failed', [AdminHorizonController::class, 'failedJobs']);
+            Route::post('/jobs/{id}/retry', [AdminHorizonController::class, 'retry']);
+            Route::post('/horizon-launch', [AdminHorizonController::class, 'horizonLaunch'])
+                ->middleware(\Illuminate\Session\Middleware\StartSession::class);
+        });
     });
 
     // Subscription / checkout (user-scoped — one subscription per account)

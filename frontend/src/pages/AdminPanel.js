@@ -1,7 +1,7 @@
-import React, { useState, useEffect } from 'react';
-import { API_BASE as API } from '../config';
+import React, { useState, useEffect, useCallback } from 'react';
+import { API_BASE as API, HORIZON_URL } from '../config';
 import axios from 'axios';
-import { FaBuilding, FaUserShield, FaArrowLeft, FaPen, FaKey, FaCreditCard, FaTrash, FaSync } from 'react-icons/fa';
+import { FaBuilding, FaUserShield, FaArrowLeft, FaPen, FaKey, FaCreditCard, FaTrash, FaSync, FaTasks, FaExternalLinkAlt, FaRedo } from 'react-icons/fa';
 import Layout from '../components/Layout';
 
 
@@ -27,14 +27,47 @@ const AdminPanel = () => {
   const [planSaving, setPlanSaving] = useState(false);
   const [planError, setPlanError] = useState('');
   const [planSyncId, setPlanSyncId] = useState(null);
+  const [queueStats, setQueueStats] = useState(null);
+  const [queuePending, setQueuePending] = useState([]);
+  const [queueRecent, setQueueRecent] = useState([]);
+  const [queueFailed, setQueueFailed] = useState([]);
+  const [queueRetryId, setQueueRetryId] = useState(null);
 
   const auth = () => ({ headers: { Authorization: `Bearer ${localStorage.getItem('token')}` } });
+
+  const fetchQueue = useCallback(async () => {
+    setLoading(true);
+    setError('');
+    try {
+      const [statsRes, pendingRes, recentRes, failedRes] = await Promise.all([
+        axios.get(`${API}/admin/queue/stats`, auth()),
+        axios.get(`${API}/admin/queue/jobs/pending`, auth()),
+        axios.get(`${API}/admin/queue/jobs/recent`, auth()),
+        axios.get(`${API}/admin/queue/jobs/failed`, auth()),
+      ]);
+      setQueueStats(statsRes.data);
+      setQueuePending(pendingRes.data.jobs || []);
+      setQueueRecent(recentRes.data.jobs || []);
+      setQueueFailed(failedRes.data.jobs || []);
+    } catch (err) {
+      setError(err.response?.data?.message || 'Failed to load queue monitor');
+    } finally {
+      setLoading(false);
+    }
+  }, []);
 
   useEffect(() => {
     if (tab === 'workspaces') fetchWorkspaces();
     if (tab === 'admins') fetchUsers();
     if (tab === 'plans') fetchPlans();
-  }, [tab]);
+    if (tab === 'queue') fetchQueue();
+  }, [tab, fetchQueue]);
+
+  useEffect(() => {
+    if (tab !== 'queue') return undefined;
+    const interval = setInterval(fetchQueue, 10000);
+    return () => clearInterval(interval);
+  }, [tab, fetchQueue]);
 
   const fetchPlans = async () => {
     setLoading(true);
@@ -122,6 +155,41 @@ const AdminPanel = () => {
     } finally {
       setPlanSyncId(null);
     }
+  };
+
+  const openHorizon = async () => {
+    try {
+      const r = await axios.post(`${API}/admin/queue/horizon-launch`, {}, auth());
+      window.open(r.data.url || HORIZON_URL, '_blank', 'noopener,noreferrer');
+    } catch {
+      window.open(HORIZON_URL, '_blank', 'noopener,noreferrer');
+    }
+  };
+
+  const retryFailedJob = async (id) => {
+    setQueueRetryId(id);
+    try {
+      await axios.post(`${API}/admin/queue/jobs/${id}/retry`, {}, auth());
+      fetchQueue();
+    } catch (err) {
+      setError(err.response?.data?.message || 'Retry failed');
+    } finally {
+      setQueueRetryId(null);
+    }
+  };
+
+  const formatJobTime = (ts) => (ts ? new Date(ts * 1000).toLocaleString() : '—');
+
+  const queueWaitSeconds = () => {
+    if (!queueStats?.wait) return '—';
+    const values = Object.values(queueStats.wait);
+    return values.length ? `${values[0]}s` : '—';
+  };
+
+  const statusBadgeClass = (status) => {
+    if (status === 'running') return 'role-pill role-pill--owner';
+    if (status === 'paused') return 'role-pill role-pill--member';
+    return 'role-pill';
   };
 
   const fetchWorkspaces = async () => {
@@ -304,9 +372,25 @@ const AdminPanel = () => {
           >
             <FaCreditCard /> Plans
           </button>
+          <button
+            className={`btn btn--sm ${tab === 'queue' ? 'btn--primary' : 'btn--secondary'}`}
+            onClick={() => setTab('queue')}
+          >
+            <FaTasks /> Queue
+          </button>
         </div>
         {tab === 'plans' && (
           <button className="btn btn--primary btn--sm" onClick={openCreatePlan}>+ New plan</button>
+        )}
+        {tab === 'queue' && (
+          <div style={{ display: 'flex', gap: 8 }}>
+            <button className="btn btn--secondary btn--sm" onClick={fetchQueue} disabled={loading}>
+              <FaSync /> Refresh
+            </button>
+            <button className="btn btn--primary btn--sm" onClick={openHorizon}>
+              <FaExternalLinkAlt /> Open full Horizon
+            </button>
+          </div>
         )}
       </div>
 
@@ -669,6 +753,57 @@ const AdminPanel = () => {
           )}
         </div>
       )}
+
+      {tab === 'queue' && (
+        <>
+          {queueStats?.status === 'inactive' && (
+            <div className="data-surface" style={{ padding: 16, marginBottom: 12, color: 'var(--danger)' }}>
+              Horizon is inactive. Start workers with <code>php artisan horizon</code>.
+            </div>
+          )}
+
+          {loading && !queueStats ? (
+            <div className="data-surface" style={{ padding: 24 }}>Loading…</div>
+          ) : (
+            <>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(140px, 1fr))', gap: 12, marginBottom: 16 }}>
+                <Stat label="Status" value={
+                  <span className={statusBadgeClass(queueStats?.status)}>{queueStats?.status || '—'}</span>
+                } />
+                <Stat label="Jobs / min" value={queueStats?.jobsPerMinute ?? '—'} />
+                <Stat label="Workers" value={queueStats?.processes ?? '—'} />
+                <Stat label="Failed (recent)" value={queueStats?.failedJobs ?? '—'} />
+                <Stat label="Queue wait" value={queueWaitSeconds()} />
+                <Stat label="Recent jobs" value={queueStats?.recentJobs ?? '—'} />
+              </div>
+
+              <QueueJobTable
+                title="Pending jobs"
+                jobs={queuePending}
+                emptyMessage="No pending jobs"
+                formatJobTime={formatJobTime}
+              />
+
+              <QueueJobTable
+                title="Recent jobs"
+                jobs={queueRecent}
+                emptyMessage="No recent jobs"
+                formatJobTime={formatJobTime}
+              />
+
+              <QueueJobTable
+                title="Failed jobs"
+                jobs={queueFailed}
+                emptyMessage="No failed jobs"
+                formatJobTime={formatJobTime}
+                showException
+                onRetry={retryFailedJob}
+                retryingId={queueRetryId}
+              />
+            </>
+          )}
+        </>
+      )}
     </Layout>
   );
 };
@@ -682,6 +817,56 @@ const Stat = ({ label, value }) => (
   }}>
     <div style={{ fontSize: 11, color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.06em', fontWeight: 600 }}>{label}</div>
     <div style={{ fontSize: 22, fontWeight: 700, marginTop: 4, fontVariantNumeric: 'tabular-nums', fontFamily: "'Poppins', sans-serif" }}>{value ?? '—'}</div>
+  </div>
+);
+
+const QueueJobTable = ({ title, jobs, emptyMessage, formatJobTime, showException, onRetry, retryingId }) => (
+  <div className="data-surface" style={{ overflowX: 'auto', marginBottom: 16 }}>
+    <div style={{ padding: '14px 16px', borderBottom: '1px solid var(--glass-border)', fontWeight: 600 }}>{title}</div>
+    {jobs.length === 0 ? (
+      <div style={{ padding: 24, color: 'var(--text-muted)' }}>{emptyMessage}</div>
+    ) : (
+      <table className="admin-table">
+        <thead>
+          <tr>
+            <th>Job</th>
+            <th>Queue</th>
+            <th>Status</th>
+            <th>Created</th>
+            <th>Runtime</th>
+            {showException && <th>Error</th>}
+            {onRetry && <th></th>}
+          </tr>
+        </thead>
+        <tbody>
+          {jobs.map((job) => (
+            <tr key={job.id}>
+              <td style={{ fontSize: 13 }}>{job.name}</td>
+              <td>{job.queue}</td>
+              <td>{job.status || '—'}</td>
+              <td style={{ color: 'var(--text-muted)', fontSize: 13 }}>{formatJobTime(job.created_at)}</td>
+              <td>{job.runtime != null ? `${job.runtime.toFixed(2)}s` : '—'}</td>
+              {showException && (
+                <td style={{ fontSize: 12, color: 'var(--danger)', maxWidth: 280, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={job.exception}>
+                  {job.exception ? job.exception.split('\n')[0] : '—'}
+                </td>
+              )}
+              {onRetry && (
+                <td>
+                  <button
+                    className="btn btn--secondary btn--sm"
+                    onClick={() => onRetry(job.id)}
+                    disabled={retryingId === job.id}
+                  >
+                    <FaRedo /> Retry
+                  </button>
+                </td>
+              )}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    )}
   </div>
 );
 

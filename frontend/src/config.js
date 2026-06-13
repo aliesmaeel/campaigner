@@ -13,5 +13,5 @@ export const API_BASE =
     ? devApi
     : prodApi);
 
-
-    
+export const BACKEND_BASE = API_BASE.replace(/\/api\/?$/, '');
+export const HORIZON_URL = `${BACKEND_BASE}/horizon`;

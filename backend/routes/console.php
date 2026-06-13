@@ -11,3 +11,5 @@ Artisan::command('inspire', function () {
 // Apply scheduled downgrades whose effective date has arrived.
 // Runs every hour; idempotent and skips users that aren't due yet.
 Schedule::command('billing:apply-pending-changes')->hourly();
+
+Schedule::command('horizon:snapshot')->everyFiveMinutes();

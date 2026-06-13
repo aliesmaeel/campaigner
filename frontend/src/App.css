@@ -2408,6 +2408,7 @@ select.luxury-modal-input { appearance: none; cursor: pointer; }
   font-size: 0.9rem;
   cursor: pointer;
   transition: background 0.2s;
+  padding: 13px 13px;
 }
 .luxury-modal-cancel:hover { background: var(--btn-sec-hover); }
 .luxury-modal-cancel:focus-visible {
