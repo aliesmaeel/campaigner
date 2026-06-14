@@ -3420,18 +3420,66 @@ select.luxury-modal-input { appearance: none; cursor: pointer; }
   color: var(--rdt-page-color) !important;
   border-top: 1px solid var(--rdt-page-border) !important;
   font-size: 13px !important;
+  display: flex !important;
+  align-items: center !important;
+  justify-content: flex-end !important;
+  gap: 16px !important;
+  padding: 10px 16px !important;
+  min-height: 52px !important;
+  flex-wrap: wrap !important;
+  width: 100% !important;
+  box-sizing: border-box !important;
 }
 
-.data-surface .rdt_Pagination button {
+.data-surface .rdt_Pagination span {
   color: var(--rdt-page-color) !important;
-  background: transparent !important; border: none !important;
+  font-size: 13px !important;
+  white-space: nowrap !important;
 }
 
-.data-surface .rdt_Pagination button:hover {
-  background: var(--btn-sec-hover) !important; transform: none !important;
+.data-surface .rdt_Pagination button,
+.data-surface .rdt_Pagination button#pagination-next-page,
+.data-surface .rdt_Pagination button#pagination-previous-page,
+.data-surface .rdt_Pagination button#pagination-first-page,
+.data-surface .rdt_Pagination button#pagination-last-page {
+  color: var(--rdt-page-color) !important;
+  fill: var(--rdt-page-color) !important;
+  background: transparent !important;
+  border: none !important;
+  padding: 8px !important;
+  border-radius: 50% !important;
+  width: 40px !important;
+  height: 40px !important;
+  min-width: 40px !important;
+  font-weight: 400 !important;
+  flex-shrink: 0 !important;
+  transition: background 0.15s, color 0.15s !important;
 }
 
-.data-surface .rdt_Pagination button:disabled { opacity: 0.3 !important; }
+.data-surface .rdt_Pagination button svg {
+  fill: currentColor !important;
+}
+
+.data-surface .rdt_Pagination button:hover:not(:disabled) {
+  background: var(--btn-sec-hover) !important;
+  color: var(--text-primary) !important;
+  fill: var(--text-primary) !important;
+  transform: none !important;
+}
+
+.data-surface .rdt_Pagination button:focus-visible {
+  outline: none !important;
+  background: var(--accent-soft) !important;
+  color: var(--accent) !important;
+  fill: var(--accent) !important;
+  box-shadow: 0 0 0 2px var(--input-focus-glow) !important;
+}
+
+.data-surface .rdt_Pagination button:disabled {
+  opacity: 0.35 !important;
+  cursor: not-allowed !important;
+  transform: none !important;
+}
 
 .data-surface select {
   background: var(--rdt-sel-bg) !important;

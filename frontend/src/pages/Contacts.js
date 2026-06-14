@@ -37,6 +37,7 @@ const Contacts = () => {
   const [searchInput, setSearchInput] = useState('');
   const [searchTerm, setSearchTerm] = useState('');
   const debounceRef = useRef(null);
+  const fetchSeqRef = useRef(0);
 
   const [selectedTags, setSelectedTags] = useState([]);
   const [statusFilter, setStatusFilter] = useState('all');
@@ -112,23 +113,28 @@ const Contacts = () => {
 
   const loadContacts = async (page = currentPage, size = perPage) => {
     const token = localStorage.getItem('token');
+    const seq = ++fetchSeqRef.current;
     setLoading(true);
     try {
       const params = new URLSearchParams({
-        page, search: searchTerm, status: statusFilter,
-        tags: selectedTags.join(','), per_page: size
+        page: String(page),
+        search: searchTerm,
+        status: statusFilter,
+        tags: selectedTags.join(','),
+        per_page: String(size),
       });
       const response = await axios.get(
         `${API_BASE}/workspaces/${workspaceId}/contacts?${params}`,
         { headers: { Authorization: `Bearer ${token}` } }
       );
-      setContacts(response.data.data);
+      if (seq !== fetchSeqRef.current) return;
+      setContacts(response.data.data ?? []);
       setTotalRows(response.data.total || 0);
-      setCurrentPage(response.data.current_page || 1);
     } catch (err) {
+      if (seq !== fetchSeqRef.current) return;
       console.error('Failed to load contacts');
     } finally {
-      setLoading(false);
+      if (seq === fetchSeqRef.current) setLoading(false);
     }
   };
 
@@ -687,7 +693,38 @@ const Contacts = () => {
     headCells: { style: { fontSize: '11.5px', fontWeight: 700, color: 'var(--rdt-head-color)', textTransform: 'uppercase', letterSpacing: '0.07em', paddingLeft: '16px', paddingRight: '8px', background: 'transparent' } },
     rows: { style: { background: 'transparent', borderBottom: '1px solid var(--rdt-row-border)', minHeight: '52px', '&:hover': { background: 'var(--bg-row-hover)' } } },
     cells: { style: { color: 'var(--rdt-cell-color)', fontSize: '14px', paddingLeft: '16px', paddingRight: '8px' } },
-    pagination: { style: { background: 'transparent', color: 'var(--rdt-page-color)', borderTop: '1px solid var(--rdt-page-border)', fontSize: '13px' } },
+    pagination: {
+      style: {
+        background: 'transparent',
+        color: 'var(--rdt-page-color)',
+        borderTop: '1px solid var(--rdt-page-border)',
+        fontSize: '13px',
+        minHeight: '52px',
+        paddingLeft: '16px',
+        paddingRight: '16px',
+      },
+      pageButtonsStyle: {
+        color: 'var(--rdt-page-color)',
+        fill: 'var(--rdt-page-color)',
+        backgroundColor: 'transparent',
+        borderRadius: '50%',
+        height: '40px',
+        width: '40px',
+        padding: '8px',
+        '&:disabled': { opacity: 0.35 },
+        '&:hover:not(:disabled)': {
+          backgroundColor: 'var(--btn-sec-hover)',
+          color: 'var(--text-primary)',
+          fill: 'var(--text-primary)',
+        },
+        '&:focus': {
+          outline: 'none',
+          backgroundColor: 'var(--accent-soft)',
+          color: 'var(--accent)',
+          fill: 'var(--accent)',
+        },
+      },
+    },
     noData: { style: { background: 'transparent' } },
   };
 
@@ -825,7 +862,7 @@ const Contacts = () => {
 
       {/* Table */}
       <div className="data-surface">
-        {loading ? (
+        {loading && contacts.length === 0 ? (
           <SkeletonRows />
         ) : contacts.length === 0 ? (
           <div className="empty-state">
@@ -861,9 +898,11 @@ const Contacts = () => {
             paginationServer
             paginationTotalRows={totalRows}
             paginationPerPage={perPage}
+            paginationDefaultPage={currentPage}
             paginationRowsPerPageOptions={[10, 25, 50, 100]}
             onChangeRowsPerPage={handlePerRowsChange}
             onChangePage={handlePageChange}
+            progressPending={loading}
             highlightOnHover
             responsive
             theme="default"

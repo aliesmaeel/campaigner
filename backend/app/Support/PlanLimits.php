@@ -14,6 +14,7 @@ class PlanLimits
     public const FREE_WORKSPACES = 1;
     public const FREE_CONTACTS = 100;
     public const FREE_EMAILS_PER_MONTH = 500;
+    public const SUPER_ADMIN_WORKSPACES = 10;
 
     public static function for(User $user): array
     {
@@ -22,23 +23,31 @@ class PlanLimits
 
         if ($isPaid) {
             // On a paid plan: null = unlimited. Don't fall back to free-tier defaults.
-            return [
+            $limits = [
                 'plan' => $plan->slug,
                 'plan_name' => $plan->name,
                 'contacts_limit' => $plan->contacts_limit,
                 'emails_per_month_limit' => $plan->emails_per_month_limit,
                 'workspaces_limit' => $plan->workspaces_limit,
             ];
+        } else {
+            // Free / trial / canceled — fall back to free defaults.
+            $limits = [
+                'plan' => $plan?->slug ?? 'free',
+                'plan_name' => $plan?->name ?? 'Free',
+                'contacts_limit' => self::FREE_CONTACTS,
+                'emails_per_month_limit' => self::FREE_EMAILS_PER_MONTH,
+                'workspaces_limit' => self::FREE_WORKSPACES,
+            ];
         }
 
-        // Free / trial / canceled — fall back to free defaults.
-        return [
-            'plan' => $plan?->slug ?? 'free',
-            'plan_name' => $plan?->name ?? 'Free',
-            'contacts_limit' => self::FREE_CONTACTS,
-            'emails_per_month_limit' => self::FREE_EMAILS_PER_MONTH,
-            'workspaces_limit' => self::FREE_WORKSPACES,
-        ];
+        if ($user->isSuperAdmin()) {
+            $limits['contacts_limit'] = null;
+            $limits['emails_per_month_limit'] = null;
+            $limits['workspaces_limit'] = self::SUPER_ADMIN_WORKSPACES;
+        }
+
+        return $limits;
     }
 
     public static function workspacesUsed(User $user): int
