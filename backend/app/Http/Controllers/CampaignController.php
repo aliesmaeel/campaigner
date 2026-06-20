@@ -7,9 +7,11 @@ use App\Mail\CampaignMail;
 use App\Models\Campaign;
 use App\Models\Contact;
 use App\Models\EmailEngagementEvent;
+use App\Models\EmailSend;
 use App\Models\Workspace;
 use App\Support\CampaignAudience;
 use App\Support\PlanLimits;
+use App\Support\EmailHtml;
 use App\Support\WorkspaceSending;
 use Illuminate\Http\Request;
 use Illuminate\Http\JsonResponse;
@@ -104,10 +106,16 @@ class CampaignController extends Controller
             }
         }
 
-        $campaign->update($request->only([
+        $data = $request->only([
             'name', 'subject', 'from_name', 'from_email', 'reply_to',
             'content_html', 'content_json', 'audience_type', 'audience_tag_ids', 'scheduled_at',
-        ]));
+        ]);
+
+        if (!empty($data['content_html'])) {
+            $data['content_html'] = EmailHtml::hostImagesInHtml($data['content_html'], $workspace->id);
+        }
+
+        $campaign->update($data);
 
         return response()->json($campaign->fresh());
     }
@@ -195,6 +203,13 @@ class CampaignController extends Controller
             return $limitError;
         }
 
+        if (!empty($campaign->content_html)) {
+            $campaign->update([
+                'content_html' => EmailHtml::hostImagesInHtml($campaign->content_html, $workspace->id),
+            ]);
+            $campaign->refresh();
+        }
+
         $recipients = CampaignAudience::count($campaign);
         $campaign->update(['scheduled_at' => null]);
         SendCampaign::dispatch($campaign);
@@ -263,6 +278,13 @@ class CampaignController extends Controller
         $this->authorizeCampaign($workspace, $campaign);
 
         $base = EmailEngagementEvent::where('campaign_id', $campaign->id);
+        $sends = EmailSend::where('campaign_id', $campaign->id);
+
+        $bounced   = (clone $sends)->where('status', 'bounced')->count();
+        $complained = (clone $sends)->where('status', 'complained')->count();
+        $failed    = (clone $sends)->where('status', 'failed')->count();
+        $delivered = (clone $sends)->where('status', 'sent')->count();
+        $attempted = $bounced + $complained + $failed + $delivered;
 
         $summary = [
             'opens'         => (clone $base)->where('event_type', 'open')->count(),
@@ -273,6 +295,12 @@ class CampaignController extends Controller
             'unsubscribes'  => (clone $base)->where('event_type', 'unsubscribe')->count(),
             'sent'          => $campaign->sent_count,
             'recipients'    => $campaign->total_recipients,
+            'bounced'       => $bounced,
+            'complained'    => $complained,
+            'failed'        => $failed,
+            'delivered'     => $delivered,
+            'bounce_rate'   => $attempted > 0 ? round(100 * $bounced / $attempted, 2) : 0,
+            'complaint_rate'=> $attempted > 0 ? round(100 * $complained / $attempted, 3) : 0,
         ];
 
         $events = (clone $base)

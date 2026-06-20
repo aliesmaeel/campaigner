@@ -128,6 +128,7 @@ export default function Billing() {
                 const active = p.slug === selectedPlanSlug;
                 const isCurrent = isActive && currentPlan?.id === p.id;
                 const clickable = !isCurrent;
+                const featured = p.is_featured && !isCurrent;
 
                 return (
                   <button
@@ -137,11 +138,13 @@ export default function Billing() {
                     disabled={!clickable}
                     style={{
                       ...S.planCard,
+                      ...(featured && !active ? S.planCardFeatured : {}),
                       ...(active ? S.planCardActive : {}),
                       ...(isCurrent ? S.planCardCurrent : {}),
                       cursor: clickable ? 'pointer' : 'default',
                     }}
                   >
+                    {featured && <div style={S.featuredTag}>Most popular</div>}
                     <div style={S.planName}>
                       {p.name}
                       {isCurrent && (
@@ -281,6 +284,16 @@ const S = {
     border: '2px solid var(--accent, #2563EB)',
     boxShadow: '0 12px 30px rgba(37,99,235,0.18)',
     transform: 'translateY(-2px)',
+  },
+  planCardFeatured: {
+    border: '2px solid var(--accent, #2563EB)',
+    boxShadow: '0 12px 30px rgba(37,99,235,0.18)',
+  },
+  featuredTag: {
+    position: 'absolute', top: -12, left: '50%', transform: 'translateX(-50%)',
+    background: 'var(--accent, #2563EB)', color: '#fff',
+    padding: '4px 12px', borderRadius: 999, fontSize: 11, fontWeight: 700, letterSpacing: 0.4,
+    whiteSpace: 'nowrap',
   },
   planCardCurrent: {
     border: '2px solid rgba(16,185,129,0.6)',

@@ -6,6 +6,7 @@ use App\Models\Campaign;
 use App\Models\Contact;
 use App\Models\EmailSend;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Facades\DB;
 
 class CampaignAudience
 {
@@ -22,6 +23,12 @@ class CampaignAudience
         if ($campaign->audience_type === 'tags' && !empty($campaign->audience_tag_ids)) {
             $query->whereHas('tags', fn ($q) => $q->whereIn('contact_tags.id', $campaign->audience_tag_ids));
         }
+
+        $query->whereNotExists(function ($sub) {
+            $sub->select(DB::raw(1))
+                ->from('email_suppressions')
+                ->whereColumn('email_suppressions.email', 'contacts.email');
+        });
 
         return $query;
     }

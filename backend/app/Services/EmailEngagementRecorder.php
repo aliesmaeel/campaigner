@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Models\EmailEngagementEvent;
 use App\Models\EmailSend;
+use App\Support\EmailSendResolver;
 use App\Support\SesMessageIds;
 use Illuminate\Support\Carbon;
 
@@ -61,31 +62,6 @@ class EmailEngagementRecorder
 
     private function resolveEmailSend(?string $sesMessageId, string $email): ?EmailSend
     {
-        if ($sesMessageId) {
-            $send = EmailSend::where('email', $email)
-                ->where('ses_message_id', $sesMessageId)
-                ->first();
-
-            if ($send) {
-                return $send;
-            }
-        }
-
-        // SES webhooks use the API MessageId; older sends may only have the RFC Message-ID stored.
-        if ($sesMessageId && SesMessageIds::isSesApiId($sesMessageId)) {
-            $send = EmailSend::where('email', $email)
-                ->whereIn('status', ['sent', 'queued'])
-                ->orderByDesc('sent_at')
-                ->orderByDesc('id')
-                ->first();
-
-            if ($send) {
-                $send->update(['ses_message_id' => $sesMessageId]);
-
-                return $send->fresh();
-            }
-        }
-
-        return null;
+        return EmailSendResolver::findBySesEvent($sesMessageId, $email);
     }
 }

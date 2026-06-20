@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\EmailTemplate;
 use App\Models\Workspace;
+use App\Support\EmailHtml;
 use Illuminate\Http\Request;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Facades\Validator;
@@ -37,11 +38,13 @@ class EmailTemplateController extends Controller
             return response()->json(['message' => 'Validation failed', 'errors' => $validator->errors()], 422);
         }
 
+        $contentHtml = EmailHtml::hostImagesInHtml($request->content_html, $workspace->id);
+
         $template = $workspace->emailTemplates()->create([
             'name'         => $request->name,
             'description'  => $request->description,
             'category'     => $request->category ?? 'custom',
-            'content_html' => $request->content_html,
+            'content_html' => $contentHtml,
             'content_json' => $request->content_json,
             'is_system'    => false,
         ]);
@@ -74,13 +77,19 @@ class EmailTemplateController extends Controller
             return response()->json(['message' => 'Validation failed', 'errors' => $validator->errors()], 422);
         }
 
-        $emailTemplate->update($request->only([
+        $data = $request->only([
             'name',
             'description',
             'category',
             'content_html',
             'content_json',
-        ]));
+        ]);
+
+        if (!empty($data['content_html'])) {
+            $data['content_html'] = EmailHtml::hostImagesInHtml($data['content_html'], $workspace->id);
+        }
+
+        $emailTemplate->update($data);
 
         return response()->json($emailTemplate);
     }

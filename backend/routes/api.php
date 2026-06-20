@@ -1,11 +1,14 @@
 <?php
 
 use App\Http\Controllers\AdminController;
+use App\Http\Controllers\AdminDeliverabilityController;
 use App\Http\Controllers\AdminHorizonController;
+use App\Http\Controllers\AdminSimulatorContactsController;
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\CampaignController;
 use App\Http\Controllers\ContactController;
 use App\Http\Controllers\EmailTemplateController;
+use App\Http\Controllers\EmailAssetController;
 use App\Http\Controllers\ContactImportController;
 use App\Http\Controllers\ContactTagController;
 use App\Http\Controllers\PublicUnsubscribeController;
@@ -73,6 +76,11 @@ Route::middleware('auth:sanctum')->group(function () {
 
         // Subscription cancellation on behalf of a customer (support flow)
         Route::post('/users/{user}/cancel-subscription', [\App\Http\Controllers\SubscriptionController::class, 'adminCancelSubscription']);
+
+        Route::get('/deliverability/campaigns', [AdminDeliverabilityController::class, 'campaigns']);
+        Route::get('/deliverability/metrics', [AdminDeliverabilityController::class, 'index']);
+
+        Route::post('/simulator-contacts', [AdminSimulatorContactsController::class, 'store']);
 
         // Queue monitor (Horizon data for super admin dashboard)
         Route::prefix('queue')->group(function () {
@@ -153,6 +161,8 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::get('workspaces/{workspace}/email-templates/{emailTemplate}', [EmailTemplateController::class, 'show']);
     Route::put('workspaces/{workspace}/email-templates/{emailTemplate}', [EmailTemplateController::class, 'update']);
     Route::delete('workspaces/{workspace}/email-templates/{emailTemplate}', [EmailTemplateController::class, 'destroy']);
+
+    Route::post('workspaces/{workspace}/email-assets', [EmailAssetController::class, 'store']);
 
     // Contact Tag Routes
     Route::apiResource('workspaces.tags', ContactTagController::class)->parameters([

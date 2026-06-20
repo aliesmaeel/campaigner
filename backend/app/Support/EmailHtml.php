@@ -2,6 +2,9 @@
 
 namespace App\Support;
 
+use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
+
 class EmailHtml
 {
     /**
@@ -25,7 +28,144 @@ class EmailHtml
         $html = preg_replace('/<body[^>]*>\s*<body[^>]*>/i', '<body>', $html, 1) ?? $html;
         $html = preg_replace('/<\/body>\s*<\/body>/i', '</body>', $html, 1) ?? $html;
 
+        $html = self::normalizeImages($html);
+
         return trim($html);
+    }
+
+    /**
+     * Make images fluid so they fill the email container on desktop and mobile clients.
+     */
+    public static function normalizeImages(string $html): string
+    {
+        $fluidStyle = 'display:block;width:100%;max-width:100%;height:auto;border:0;';
+
+        $result = preg_replace_callback('/<img\b([^>]*)>/i', function (array $m) use ($fluidStyle): string {
+            $attrs = $m[1];
+
+            if (!preg_match('/\bclass\s*=/i', $attrs)) {
+                $attrs .= ' class="em-img"';
+            } elseif (!preg_match('/\bem-img\b/', $attrs)) {
+                $attrs = preg_replace(
+                    '/\bclass\s*=\s*["\']([^"\']*)["\']/i',
+                    'class="$1 em-img"',
+                    $attrs,
+                    1
+                ) ?? $attrs;
+            }
+
+            if (preg_match('/\bstyle\s*=\s*["\']([^"\']*)["\']/i', $attrs, $styleMatch)) {
+                $style = rtrim($styleMatch[1], '; ');
+                if (!preg_match('/display\s*:/i', $style)) {
+                    $style .= ';display:block';
+                }
+                if (!preg_match('/\bwidth\s*:/i', $style)) {
+                    $style .= ';width:100%';
+                }
+                if (!preg_match('/max-width\s*:/i', $style)) {
+                    $style .= ';max-width:100%';
+                }
+                if (!preg_match('/height\s*:/i', $style)) {
+                    $style .= ';height:auto';
+                }
+                $attrs = preg_replace(
+                    '/\bstyle\s*=\s*["\'][^"\']*["\']/i',
+                    'style="' . $style . '"',
+                    $attrs,
+                    1
+                ) ?? $attrs;
+            } else {
+                $attrs .= ' style="' . $fluidStyle . '"';
+            }
+
+            $attrs = preg_replace_callback(
+                '/\bwidth\s*=\s*["\']?(\d+)["\']?/i',
+                static fn (array $w): string => ((int) $w[1] < 600) ? '' : $w[0],
+                $attrs
+            ) ?? $attrs;
+
+            return '<img' . $attrs . '>';
+        }, $html);
+
+        return $result ?? $html;
+    }
+
+    public static function publicAssetUrl(string $path): string
+    {
+        $relative = Storage::disk('public')->url($path);
+
+        if (str_starts_with($relative, 'http://') || str_starts_with($relative, 'https://')) {
+            return $relative;
+        }
+
+        return self::assetBaseUrl() . '/' . ltrim($relative, '/');
+    }
+
+    /** Convert embedded/relative image URLs to publicly hosted paths (for save + send). */
+    public static function hostImagesInHtml(string $html, int $workspaceId): string
+    {
+        $html = self::resolveEmbeddedImages($html, $workspaceId);
+
+        return self::absolutizeAssetUrls($html);
+    }
+
+    private static function assetBaseUrl(): string
+    {
+        return rtrim((string) config('services.campaigner.asset_url', config('app.url')), '/');
+    }
+
+    /**
+     * Persist inline base64 images and replace with public URLs email clients can load.
+     */
+    public static function resolveEmbeddedImages(string $html, int $workspaceId): string
+    {
+        static $uploaded = [];
+
+        $result = preg_replace_callback(
+            '/\bsrc=(["\'])data:image\/([\w+]+);base64,([^"\']+)\1/i',
+            function (array $m) use ($workspaceId, &$uploaded) {
+                $hash = md5($m[3]);
+                if (!isset($uploaded[$hash])) {
+                    $binary = base64_decode($m[3], true);
+                    if ($binary === false) {
+                        return $m[0];
+                    }
+                    $ext = match (strtolower($m[2])) {
+                        'jpeg', 'jpg' => 'jpg',
+                        'png' => 'png',
+                        'gif' => 'gif',
+                        'webp' => 'webp',
+                        default => 'png',
+                    };
+                    $path = "email-assets/{$workspaceId}/" . Str::uuid() . '.' . $ext;
+                    Storage::disk('public')->put($path, $binary);
+                    $uploaded[$hash] = self::publicAssetUrl($path);
+                }
+
+                return 'src=' . $m[1] . $uploaded[$hash] . $m[1];
+            },
+            $html
+        );
+
+        return $result ?? $html;
+    }
+
+    /** Turn relative /storage paths into absolute URLs for inbox clients. */
+    public static function absolutizeAssetUrls(string $html): string
+    {
+        $base = self::assetBaseUrl();
+
+        $html = preg_replace_callback(
+            '/\bsrc=(["\'])(\/storage\/[^"\']+)\1/i',
+            static fn (array $m): string => 'src=' . $m[1] . $base . $m[2] . $m[1],
+            $html
+        ) ?? $html;
+
+        return preg_replace_callback(
+            '/\bsrc=(["\'])storage\/([^"\']+)\1/i',
+            static fn (array $m): string => 'src=' . $m[1] . $base . '/storage/' . $m[2] . $m[1],
+            $html
+        ) ?? $html;
     }
 
     public static function hasUnsubscribeLink(string $html): bool
@@ -39,8 +179,12 @@ class EmailHtml
     /**
      * Rebuild a single valid HTML document; optionally append footer inside <body>.
      */
-    public static function prepareForSend(string $html, ?string $footerFragment = null): string
+    public static function prepareForSend(string $html, ?string $footerFragment = null, ?int $workspaceId = null): string
     {
+        if ($workspaceId !== null) {
+            $html = self::resolveEmbeddedImages($html, $workspaceId);
+        }
+        $html = self::absolutizeAssetUrls($html);
         $html = self::normalize($html);
 
         $head = '<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">';

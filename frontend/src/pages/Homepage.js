@@ -118,9 +118,11 @@ const Homepage = () => {
         <h2 style={styles.h2}>Simple, transparent pricing</h2>
         <p style={styles.lead2}>Start free. Upgrade when you grow.</p>
         <div style={styles.pricingGrid}>
-          {(plans.length ? plans : fallbackPlans).map((p) => (
-            <div key={p.id || p.slug} style={{ ...styles.priceCard, ...(p.featured ? styles.priceCardFeatured : {}) }}>
-              {p.featured && <div style={styles.featuredTag}>Most popular</div>}
+          {(plans.length ? plans : fallbackPlans).map((p) => {
+            const featured = p.is_featured || p.featured;
+            return (
+            <div key={p.id || p.slug} style={{ ...styles.priceCard, ...(featured ? styles.priceCardFeatured : {}) }}>
+              {featured && <div style={styles.featuredTag}>Most popular</div>}
               <h3 style={styles.priceName}>{p.name}</h3>
               <div style={styles.priceAmount}>
                 <span style={styles.priceCurrency}>{currencySymbol(p.currency)}</span>
@@ -137,7 +139,8 @@ const Homepage = () => {
                 Get started
               </button>
             </div>
-          ))}
+            );
+          })}
         </div>
       </section>
 

@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\Contact;
+use App\Models\EmailSuppression;
 use App\Models\Workspace;
 use App\Support\PlanLimits;
 use Illuminate\Http\Request;
@@ -337,6 +338,8 @@ class ContactController extends Controller
             'unsubscribed_at' => now(),
             'is_active' => false,
         ]);
+
+        EmailSuppression::suppress($contact->email, 'manual', 'admin_unsubscribe');
 
         return response()->json([
             'message' => 'Contact unsubscribed successfully',

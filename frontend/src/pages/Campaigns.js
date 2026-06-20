@@ -1,4 +1,5 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
+import { suggestedFromEmail } from '../utils/suggestedFromEmail';
 import { API_BASE } from '../config';
 import axios from 'axios';
 import { useParams, useNavigate } from 'react-router-dom';
@@ -48,6 +49,39 @@ export default function Campaigns() {
   const [formError, setFormError] = useState(null);
   const [creating, setCreating] = useState(false);
   const [sendingStatus, setSendingStatus] = useState(null);
+  const fromEmailManual = useRef(false);
+
+  const openCreateModal = () => {
+    fromEmailManual.current = false;
+    const name = sendingStatus?.ses_sender_name || '';
+    const domain = sendingStatus?.domain;
+    setForm({
+      name: '',
+      subject: '',
+      from_name: name,
+      from_email: name && domain
+        ? suggestedFromEmail(name, domain)
+        : (sendingStatus?.ses_sender_email || ''),
+      reply_to: '',
+    });
+    setFormError(null);
+    setShowCreate(true);
+  };
+
+  const handleFromNameChange = (from_name) => {
+    setForm(f => ({
+      ...f,
+      from_name,
+      ...(sendingStatus?.domain && !fromEmailManual.current
+        ? { from_email: suggestedFromEmail(from_name, sendingStatus.domain) }
+        : {}),
+    }));
+  };
+
+  const handleFromEmailChange = (from_email) => {
+    fromEmailManual.current = true;
+    setForm(f => ({ ...f, from_email }));
+  };
 
   useEffect(() => {
     loadCampaigns();
@@ -209,7 +243,7 @@ export default function Campaigns() {
               <FaTrash /> Delete ({selectedIds.length})
             </button>
           )}
-          <button type="button" className="btn btn--primary btn--sm" data-tour="campaigns-new" onClick={() => setShowCreate(true)}>
+          <button type="button" className="btn btn--primary btn--sm" data-tour="campaigns-new" onClick={openCreateModal}>
             <FaPlus /> New Campaign
           </button>
         </div>
@@ -239,7 +273,7 @@ export default function Campaigns() {
             <FaEnvelope className="empty-state__icon" />
             <h3 className="empty-state__title">No campaigns yet</h3>
             <p className="empty-state__text">Create your first email campaign to start reaching your audience.</p>
-            <button className="btn btn--primary" onClick={() => setShowCreate(true)}>
+            <button className="btn btn--primary" onClick={openCreateModal}>
               <FaPlus /> New Campaign
             </button>
           </div>
@@ -358,10 +392,10 @@ export default function Campaigns() {
                 <label className="luxury-modal-label">Email Subject *</label>
                 <input className="luxury-modal-input" value={form.subject} onChange={e => setForm({ ...form, subject: e.target.value })} placeholder="e.g. Our latest updates 🎉" required />
               </div>
-              <div className="luxury-modal-row">
+             
                 <div className="luxury-modal-field">
                   <label className="luxury-modal-label">From Name *</label>
-                  <input className="luxury-modal-input" value={form.from_name} onChange={e => setForm({ ...form, from_name: e.target.value })} placeholder="Your Name" required />
+                  <input className="luxury-modal-input" value={form.from_name} onChange={e => handleFromNameChange(e.target.value)} placeholder="Your Name" required />
                 </div>
                 <div className="luxury-modal-field">
                   <label className="luxury-modal-label">From Email *</label>
@@ -369,7 +403,7 @@ export default function Campaigns() {
                     type="email"
                     className="luxury-modal-input"
                     value={form.from_email}
-                    onChange={e => setForm({ ...form, from_email: e.target.value })}
+                    onChange={e => handleFromEmailChange(e.target.value)}
                     placeholder={sendingStatus?.domain ? `news@${sendingStatus.domain}` : 'you@example.com'}
                     required
                   />
@@ -379,7 +413,7 @@ export default function Campaigns() {
                     </p>
                   )}
                 </div>
-              </div>
+             
               <div className="luxury-modal-field">
                 <label className="luxury-modal-label">Reply-To <span style={{ color: 'var(--text-muted)', fontWeight: 400 }}>(optional)</span></label>
                 <input type="email" className="luxury-modal-input" value={form.reply_to} onChange={e => setForm({ ...form, reply_to: e.target.value })} placeholder="replies@example.com" />

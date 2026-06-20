@@ -10,6 +10,8 @@ use Illuminate\Support\Facades\Log;
 
 class SesDomainVerificationService
 {
+    public function __construct(private SesTenantConfigurationService $tenantConfig) {}
+
     public function client(): SesClient
     {
         $key    = config('services.ses.key');
@@ -65,6 +67,8 @@ class SesDomainVerificationService
             'ses_verified' => false,
         ]);
 
+        $this->provisionConfigurationSet($user);
+
         return $this->statusForUser($user->fresh());
     }
 
@@ -112,9 +116,14 @@ class SesDomainVerificationService
         }
 
         $verified = strtoupper($status) === 'SUCCESS';
+        $wasVerified = (bool) $user->ses_verified;
 
         if ($user->ses_verified !== $verified) {
             $user->update(['ses_verified' => $verified]);
+        }
+
+        if ($verified && !$wasVerified) {
+            $this->provisionConfigurationSet($user->fresh());
         }
 
         return [
@@ -176,5 +185,17 @@ class SesDomainVerificationService
         ];
 
         return $records;
+    }
+
+    private function provisionConfigurationSet(User $user): void
+    {
+        try {
+            $this->tenantConfig->provisionForUser($user);
+        } catch (\Throwable $e) {
+            Log::warning('SES configuration set provision failed', [
+                'user_id' => $user->id,
+                'error'   => $e->getMessage(),
+            ]);
+        }
     }
 }

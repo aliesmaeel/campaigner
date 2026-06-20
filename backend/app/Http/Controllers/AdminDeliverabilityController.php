@@ -1,0 +1,64 @@
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Models\Campaign;
+use App\Services\CloudWatchMetricsService;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+
+class AdminDeliverabilityController extends Controller
+{
+    public function __construct(private CloudWatchMetricsService $metrics) {}
+
+    public function campaigns(): JsonResponse
+    {
+        $campaigns = Campaign::query()
+            ->select(['campaigns.id', 'campaigns.name', 'campaigns.workspace_id', 'campaigns.created_at'])
+            ->whereExists(function ($query) {
+                $query->select(DB::raw(1))
+                    ->from('email_sends')
+                    ->whereColumn('email_sends.campaign_id', 'campaigns.id');
+            })
+            ->with('workspace:id,name,owner_id')
+            ->orderByDesc('campaigns.created_at')
+            ->get()
+            ->map(fn (Campaign $c) => [
+                'id'             => $c->id,
+                'name'           => $c->name,
+                'workspace_id'   => $c->workspace_id,
+                'workspace_name' => $c->workspace?->name,
+                'owner_id'       => $c->workspace?->owner_id,
+            ]);
+
+        return response()->json($campaigns);
+    }
+
+    public function index(Request $request): JsonResponse
+    {
+        $validated = $request->validate([
+            'statistic' => 'nullable|in:average,sum',
+            'range'     => 'nullable|in:1h,3h,12h,1d,3d,1w,1month,custom',
+            'start'     => 'nullable|date',
+            'end'       => 'nullable|date',
+            'tenant'    => 'nullable|string|max:64',
+        ]);
+
+        try {
+            $data = $this->metrics->fetch(
+                $validated['statistic'] ?? 'sum',
+                $validated['range'] ?? '1d',
+                $validated['start'] ?? null,
+                $validated['end'] ?? null,
+                $validated['tenant'] ?? null,
+            );
+        } catch (\InvalidArgumentException $e) {
+            return response()->json(['message' => $e->getMessage()], 422);
+        } catch (\RuntimeException $e) {
+            return response()->json(['message' => $e->getMessage()], 503);
+        }
+
+        return response()->json($data);
+    }
+}

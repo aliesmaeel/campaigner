@@ -21,8 +21,38 @@ class EmailSuppression extends Model
         'last_seen_at'  => 'datetime',
     ];
 
+    public static function normalizeEmail(string $email): string
+    {
+        return strtolower(trim($email));
+    }
+
     public static function isSuppressed(string $email): bool
     {
-        return static::where('email', strtolower(trim($email)))->exists();
+        return static::where('email', static::normalizeEmail($email))->exists();
+    }
+
+    public static function suppress(
+        string $email,
+        string $reason,
+        ?string $subType = null,
+        ?string $diagnostic = null,
+        ?string $sesMessageId = null,
+    ): void {
+        $email = static::normalizeEmail($email);
+        if ($email === '') {
+            return;
+        }
+
+        $now = now();
+        $row = static::firstOrNew(['email' => $email]);
+        if (!$row->exists) {
+            $row->first_seen_at = $now;
+        }
+        $row->reason = $reason;
+        $row->sub_type = $subType;
+        $row->diagnostic = $diagnostic;
+        $row->source_message_id = $sesMessageId;
+        $row->last_seen_at = $now;
+        $row->save();
     }
 }

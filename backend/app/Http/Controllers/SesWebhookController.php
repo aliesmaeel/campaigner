@@ -6,11 +6,11 @@ use App\Models\Contact;
 use App\Models\EmailSend;
 use App\Models\EmailSuppression;
 use App\Services\EmailEngagementRecorder;
+use App\Support\EmailSendResolver;
 use App\Support\SesMessageIds;
 use Aws\Sns\Message;
 use Aws\Sns\MessageValidator;
 use Illuminate\Http\Request;
-use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Log;
 
 class SesWebhookController extends Controller
@@ -20,7 +20,7 @@ class SesWebhookController extends Controller
     public function handle(Request $request)
     {
         try {
-            $message = Message::fromRawPostData();
+            $message = Message::fromJsonString($request->getContent());
         } catch (\Throwable $e) {
             Log::warning('SES webhook: cannot parse SNS message', ['err' => $e->getMessage()]);
             return response()->json(['error' => 'invalid sns envelope'], 400);
@@ -157,12 +157,20 @@ class SesWebhookController extends Controller
             $email = strtolower(trim($r['emailAddress'] ?? ''));
             if (!$email) continue;
 
-            EmailSend::where('ses_message_id', $sesMessageId)
-                ->where('email', $email)
-                ->update(['status' => 'bounced', 'error' => $r['diagnosticCode'] ?? $type]);
+            $send = EmailSendResolver::findBySesEvent($sesMessageId, $email);
+
+            if ($send) {
+                $send->update(['status' => 'bounced', 'error' => $r['diagnosticCode'] ?? $type]);
+            } elseif ($sesMessageId) {
+                Log::warning('SES bounce: no matching email_send', ['message_id' => $sesMessageId, 'email' => $email]);
+            }
 
             if ($type === 'Permanent') {
-                $this->suppress($email, 'hard_bounce', $subType, $r['diagnosticCode'] ?? null, $sesMessageId);
+                EmailSuppression::suppress($email, 'hard_bounce', $subType, $r['diagnosticCode'] ?? null, $sesMessageId);
+
+                if ($send?->contact_id) {
+                    Contact::where('id', $send->contact_id)->update(['is_active' => false]);
+                }
             }
         }
     }
@@ -177,9 +185,7 @@ class SesWebhookController extends Controller
             $email = strtolower(trim($r['emailAddress'] ?? ''));
             if (!$email) continue;
 
-            $send = EmailSend::where('ses_message_id', $sesMessageId)
-                ->where('email', $email)
-                ->first();
+            $send = EmailSendResolver::findBySesEvent($sesMessageId, $email);
 
             if ($send) {
                 $send->update(['status' => 'complained']);
@@ -194,7 +200,7 @@ class SesWebhookController extends Controller
                 'meta'        => ['feedback_type' => $subType],
             ]);
 
-            $this->suppress($email, 'complaint', $subType, null, $sesMessageId);
+            EmailSuppression::suppress($email, 'complaint', $subType, null, $sesMessageId);
         }
     }
 
@@ -223,18 +229,4 @@ class SesWebhookController extends Controller
         }
     }
 
-    private function suppress(string $email, string $reason, ?string $subType, ?string $diagnostic, ?string $sesMessageId): void
-    {
-        $now = Carbon::now();
-        $row = EmailSuppression::firstOrNew(['email' => $email]);
-        if (!$row->exists) {
-            $row->first_seen_at = $now;
-        }
-        $row->reason = $reason;
-        $row->sub_type = $subType;
-        $row->diagnostic = $diagnostic;
-        $row->source_message_id = $sesMessageId;
-        $row->last_seen_at = $now;
-        $row->save();
-    }
 }

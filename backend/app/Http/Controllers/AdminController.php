@@ -57,7 +57,7 @@ class AdminController extends Controller
      */
     public function users(Request $request): JsonResponse
     {
-        $users = User::select(['id', 'name', 'email', 'is_super_admin', 'created_at'])
+        $users = User::select(['id', 'name', 'email', 'is_super_admin', 'ses_domain', 'ses_configuration_set', 'created_at'])
             ->orderBy('created_at', 'desc')
             ->get();
 

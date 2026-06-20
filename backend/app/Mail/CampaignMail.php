@@ -78,7 +78,7 @@ class CampaignMail extends Mailable
             ? null
             : $this->defaultUnsubscribeFooter($href);
 
-        $html = EmailHtml::prepareForSend($template, $footer);
+        $html = EmailHtml::prepareForSend($template, $footer, $this->campaign->workspace_id);
 
         $html = str_replace('{{unsubscribe_url}}', $unsubscribeUrl, $html);
 
@@ -88,7 +88,11 @@ class CampaignMail extends Mailable
             '{{email}}'      => $this->contact->email,
         ]);
 
-        return EmailHtml::prepareForSend($this->ensureUnsubscribeAnchors($html, $href));
+        return EmailHtml::prepareForSend(
+            $this->ensureUnsubscribeAnchors($html, $href),
+            null,
+            $this->campaign->workspace_id,
+        );
     }
 
     private function unsubscribeUrl(): string

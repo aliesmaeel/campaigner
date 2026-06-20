@@ -1,8 +1,10 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { API_BASE as API } from '../config';
 import axios from 'axios';
-import { FaBuilding, FaUserShield, FaArrowLeft, FaPen, FaKey, FaCreditCard, FaTrash, FaSync, FaTasks, FaExternalLinkAlt, FaRedo } from 'react-icons/fa';
+import { FaBuilding, FaUserShield, FaArrowLeft, FaPen, FaKey, FaCreditCard, FaTrash, FaSync, FaTasks, FaExternalLinkAlt, FaRedo, FaChartBar, FaFlask } from 'react-icons/fa';
 import Layout from '../components/Layout';
+import AdminDeliverabilityPanel from '../components/AdminDeliverabilityPanel';
+import AdminSimulatorContactsPanel from '../components/AdminSimulatorContactsPanel';
 
 
 
@@ -61,6 +63,14 @@ const AdminPanel = () => {
     if (tab === 'admins') fetchUsers();
     if (tab === 'plans') fetchPlans();
     if (tab === 'queue') fetchQueue();
+    if (tab === 'deliverability') {
+      fetchUsers();
+      fetchWorkspaces();
+    }
+    if (tab === 'simulator') {
+      fetchUsers();
+      fetchWorkspaces();
+    }
   }, [tab, fetchQueue]);
 
   useEffect(() => {
@@ -85,7 +95,7 @@ const AdminPanel = () => {
   const openCreatePlan = () => setPlanForm({
     mode: 'create',
     data: { name: '', slug: '', description: '', price_cents: 0, currency: 'usd', interval: 'month',
-            contacts_limit: '', emails_per_month_limit: '', workspaces_limit: '', is_active: true, is_default: false,
+            contacts_limit: '', emails_per_month_limit: '', workspaces_limit: '', is_active: true, is_default: false, is_featured: false,
             sort_order: 0, features: '' }
   });
   const openEditPlan = (p) => setPlanForm({
@@ -117,6 +127,7 @@ const AdminPanel = () => {
       workspaces_limit: d.workspaces_limit === '' ? null : Number(d.workspaces_limit),
       is_active: !!d.is_active,
       is_default: !!d.is_default,
+      is_featured: !!d.is_featured,
       sort_order: Number(d.sort_order) || 0,
       features: d.features ? d.features.split('\n').map(s => s.trim()).filter(Boolean) : [],
     };
@@ -378,6 +389,18 @@ const AdminPanel = () => {
           >
             <FaTasks /> Queue
           </button>
+          <button
+            className={`btn btn--sm ${tab === 'deliverability' ? 'btn--primary' : 'btn--secondary'}`}
+            onClick={() => setTab('deliverability')}
+          >
+            <FaChartBar /> Deliverability
+          </button>
+          <button
+            className={`btn btn--sm ${tab === 'simulator' ? 'btn--primary' : 'btn--secondary'}`}
+            onClick={() => setTab('simulator')}
+          >
+            <FaFlask /> Simulator
+          </button>
         </div>
         {tab === 'plans' && (
           <button className="btn btn--primary btn--sm" onClick={openCreatePlan}>+ New plan</button>
@@ -583,6 +606,11 @@ const AdminPanel = () => {
                             Default
                           </span>
                         )}
+                        {p.is_featured && (
+                          <span style={{ background: 'rgba(245,158,11,0.15)', color: '#d97706', padding: '3px 8px', borderRadius: 999, fontSize: 10, fontWeight: 700, textTransform: 'uppercase', letterSpacing: 0.4 }}>
+                            Popular
+                          </span>
+                        )}
                       </div>
                     </td>
                     <td>
@@ -674,7 +702,7 @@ const AdminPanel = () => {
                 <textarea className="luxury-modal-input" rows={3} value={planForm.data.features}
                   onChange={e => setPlanForm(f => ({ ...f, data: { ...f.data, features: e.target.value } }))} />
               </div>
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 10 }}>
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr 1fr', gap: 10 }}>
                 <div className="luxury-modal-field">
                   <label className="luxury-modal-label">Sort order</label>
                   <input type="number" className="luxury-modal-input" value={planForm.data.sort_order}
@@ -690,10 +718,20 @@ const AdminPanel = () => {
                     onChange={e => setPlanForm(f => ({ ...f, data: { ...f.data, is_default: e.target.checked } }))} />
                   <label htmlFor="plan-default" style={{ fontSize: 14 }}>Default (entry plan)</label>
                 </div>
+                <div className="luxury-modal-field" style={{ display: 'flex', alignItems: 'center', gap: 8, paddingTop: 22 }}>
+                  <input type="checkbox" id="plan-featured" checked={!!planForm.data.is_featured}
+                    onChange={e => setPlanForm(f => ({ ...f, data: { ...f.data, is_featured: e.target.checked } }))} />
+                  <label htmlFor="plan-featured" style={{ fontSize: 14 }}>Featured (Most popular)</label>
+                </div>
               </div>
               {planForm.data.is_default && (
                 <p style={{ fontSize: 12, color: 'var(--text-muted)', margin: 0 }}>
                   New customers will be required to subscribe to this plan first. Only one plan can be marked default at a time — saving this will clear the flag on any other plan.
+                </p>
+              )}
+              {planForm.data.is_featured && (
+                <p style={{ fontSize: 12, color: 'var(--text-muted)', margin: 0 }}>
+                  Shows a “Most popular” badge and highlighted border on the homepage and billing page. Only one plan can be featured at a time — saving this will clear the flag on any other plan.
                 </p>
               )}
               {planError && <p style={{ margin: 0, fontSize: 13, color: '#dc2626' }}>{planError}</p>}
@@ -803,6 +841,14 @@ const AdminPanel = () => {
             </>
           )}
         </>
+      )}
+
+      {tab === 'deliverability' && (
+        <AdminDeliverabilityPanel users={users} workspaces={workspaces} auth={auth} />
+      )}
+
+      {tab === 'simulator' && (
+        <AdminSimulatorContactsPanel users={users} workspaces={workspaces} auth={auth} />
       )}
     </Layout>
   );

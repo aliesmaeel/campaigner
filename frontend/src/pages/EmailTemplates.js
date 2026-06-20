@@ -25,6 +25,7 @@ export default function EmailTemplates() {
   const [pendingSave, setPendingSave] = useState(null);
   const [metaName, setMetaName] = useState('');
   const [metaDesc, setMetaDesc] = useState('');
+  const [editorKey, setEditorKey] = useState(0);
 
   const token = () => localStorage.getItem('token');
   const headers = () => ({ Authorization: `Bearer ${token()}` });
@@ -59,6 +60,7 @@ export default function EmailTemplates() {
   };
 
   const openEditorFromStarter = (starter) => {
+    setEditorKey(k => k + 1);
     setEditing({ id: null, name: '', description: '' });
     setEditorHtml(starter?.html || '');
     setEditorJson('');
@@ -72,6 +74,7 @@ export default function EmailTemplates() {
         { headers: headers() }
       );
       const full = res.data;
+      setEditorKey(k => k + 1);
       setEditing({ id: full.id, name: full.name, description: full.description || '' });
       setEditorHtml(full.content_html || '');
       setEditorJson(full.content_json ? JSON.stringify(full.content_json) : '');
@@ -82,7 +85,7 @@ export default function EmailTemplates() {
 
   const requestSave = (data) => {
     if (editing?.id) {
-      persistTemplate(data, editing.name, editing.description);
+      persistTemplate(data, editing.name, editing.description, { exitAfter: false });
       return;
     }
     setPendingSave(data);
@@ -91,7 +94,7 @@ export default function EmailTemplates() {
     setShowMetaModal(true);
   };
 
-  const persistTemplate = async (data, name, description) => {
+  const persistTemplate = async (data, name, description, { exitAfter = false } = {}) => {
     setSaving(true);
     setError(null);
     try {
@@ -101,23 +104,34 @@ export default function EmailTemplates() {
         content_html: data.html,
         content_json: JSON.parse(data.json),
       };
+      let saved;
       if (editing?.id) {
-        await axios.put(
+        const res = await axios.put(
           `${API_BASE}/workspaces/${workspaceId}/email-templates/${editing.id}`,
           payload,
           { headers: headers() }
         );
+        saved = res.data;
       } else {
-        await axios.post(
+        const res = await axios.post(
           `${API_BASE}/workspaces/${workspaceId}/email-templates`,
           payload,
           { headers: headers() }
         );
+        saved = res.data;
       }
-      setEditing(null);
       setShowMetaModal(false);
       setPendingSave(null);
       loadTemplates();
+      if (exitAfter) {
+        setEditing(null);
+      } else {
+        setEditing({
+          id: saved.id,
+          name: saved.name,
+          description: saved.description || '',
+        });
+      }
     } catch (err) {
       setError(err.response?.data?.message || 'Failed to save template');
     } finally {
@@ -125,11 +139,50 @@ export default function EmailTemplates() {
     }
   };
 
-  const confirmCreateMeta = (e) => {
-    e.preventDefault();
+  const confirmCreateMeta = (exitAfter) => {
     if (!pendingSave || !metaName.trim()) return;
-    persistTemplate(pendingSave, metaName.trim(), metaDesc.trim());
+    persistTemplate(pendingSave, metaName.trim(), metaDesc.trim(), { exitAfter });
   };
+
+  const metaModal = showMetaModal && (
+    <div className="luxury-modal-overlay" style={{ zIndex: 1100 }} onClick={() => !saving && setShowMetaModal(false)}>
+      <div className="luxury-modal" style={{ maxWidth: 600 }} onClick={e => e.stopPropagation()}>
+        <div className="luxury-modal-header">
+          <h3 className="luxury-modal-title">Save template</h3>
+          <button type="button" className="luxury-modal-close" onClick={() => !saving && setShowMetaModal(false)}><FiX /></button>
+        </div>
+        <form
+          className="luxury-modal-form"
+          onSubmit={e => { e.preventDefault(); confirmCreateMeta(false); }}
+        >
+          <div className="luxury-modal-field">
+            <label className="luxury-modal-label">Template name *</label>
+            <input className="luxury-modal-input" value={metaName} onChange={e => setMetaName(e.target.value)} required autoFocus />
+          </div>
+          <div className="luxury-modal-field">
+            <label className="luxury-modal-label">Description</label>
+            <input className="luxury-modal-input" value={metaDesc} onChange={e => setMetaDesc(e.target.value)} />
+          </div>
+          <div className="luxury-modal-actions" style={{ flexWrap: 'wrap' }}>
+            <button type="button" className="luxury-modal-cancel" onClick={() => setShowMetaModal(false)} disabled={saving}>
+              Cancel
+            </button>
+            <button type="submit" className="luxury-modal-submit" disabled={saving || !metaName.trim()}>
+              {saving ? 'Saving…' : 'Save'}
+            </button>
+            <button
+              type="button"
+              className="luxury-modal-submit"
+              disabled={saving || !metaName.trim()}
+              onClick={() => confirmCreateMeta(true)}
+            >
+              {saving ? 'Saving…' : 'Save and Back'}
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  );
 
   const deleteTemplate = async (id) => {
     if (!window.confirm('Delete this template?')) return;
@@ -146,27 +199,34 @@ export default function EmailTemplates() {
 
   if (editing) {
     return (
-      <div style={{ position: 'fixed', inset: 0, zIndex: 1000, background: '#1a1a2e', display: 'flex', flexDirection: 'column' }}>
-        <div className="gjs-topbar">
-          <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-            <button type="button" className="btn btn--secondary btn--sm" onClick={() => setEditing(null)} disabled={saving}>
-              ← Back to templates
-            </button>
-            <span style={{ color: 'var(--text-muted)', fontSize: 14 }}>
-              {editing.id ? `Editing: ${editing.name}` : 'New template'}
-            </span>
+      <>
+        <div style={{ position: 'fixed', inset: 0, zIndex: 1000, background: '#1a1a2e', display: 'flex', flexDirection: 'column' }}>
+          <div className="gjs-topbar">
+            <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+              <button type="button" className="btn btn--secondary btn--sm" onClick={() => setEditing(null)} disabled={saving}>
+                ← Back to templates
+              </button>
+              <span style={{ color: 'var(--text-muted)', fontSize: 14 }}>
+                {editing.id ? `Editing: ${editing.name}` : 'New template'}
+              </span>
+            </div>
+          </div>
+          {error && (
+            <div className="import-error-msg" style={{ margin: '8px 16px 0' }}>{error}</div>
+          )}
+          <div style={{ flex: 1, overflow: 'hidden' }}>
+            <EmailEditor
+              key={editorKey}
+              initialHtml={editorHtml}
+              initialJson={editorJson}
+              onSave={requestSave}
+              saveLabel="Save template"
+              workspaceId={workspaceId}
+            />
           </div>
         </div>
-        <div style={{ flex: 1, overflow: 'hidden' }}>
-          <EmailEditor
-            key={editing.id ?? 'new'}
-            initialHtml={editorHtml}
-            initialJson={editorJson}
-            onSave={requestSave}
-            saveLabel="Save template"
-          />
-        </div>
-      </div>
+        {metaModal}
+      </>
     );
   }
 
@@ -297,32 +357,7 @@ export default function EmailTemplates() {
         </div>
       )}
 
-      {showMetaModal && (
-        <div className="luxury-modal-overlay" onClick={() => !saving && setShowMetaModal(false)}>
-          <div className="luxury-modal" style={{ maxWidth: 420 }} onClick={e => e.stopPropagation()}>
-            <div className="luxury-modal-header">
-              <h3 className="luxury-modal-title">Save template</h3>
-              <button type="button" className="luxury-modal-close" onClick={() => setShowMetaModal(false)}><FiX /></button>
-            </div>
-            <form onSubmit={confirmCreateMeta} className="luxury-modal-form">
-              <div className="luxury-modal-field">
-                <label className="luxury-modal-label">Template name *</label>
-                <input className="luxury-modal-input" value={metaName} onChange={e => setMetaName(e.target.value)} required autoFocus />
-              </div>
-              <div className="luxury-modal-field">
-                <label className="luxury-modal-label">Description</label>
-                <input className="luxury-modal-input" value={metaDesc} onChange={e => setMetaDesc(e.target.value)} />
-              </div>
-              <div className="luxury-modal-actions">
-                <button type="button" className="luxury-modal-cancel" onClick={() => setShowMetaModal(false)} disabled={saving}>Cancel</button>
-                <button type="submit" className="luxury-modal-submit" disabled={saving || !metaName.trim()}>
-                  {saving ? 'Saving…' : 'Save'}
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
+      {metaModal}
     </Layout>
   );
 }

@@ -12,7 +12,7 @@ const Layout = ({ children, title }) => {
   const navigate = useNavigate();
   const location = useLocation();
   const { workspaceId } = useParams();
-  const [collapsed, setCollapsed] = useState(false);
+  const [collapsed, setCollapsed] = useState(() => localStorage.getItem('sidebarCollapsed') === 'true');
   const [user, setUser] = useState(null);
   const [billing, setBilling] = useState(null);
   const [theme, setTheme] = useState(() => localStorage.getItem('theme') || 'light');
@@ -62,6 +62,19 @@ const Layout = ({ children, title }) => {
     navigate('/login');
   };
 
+  const toggleSidebar = () => {
+    setCollapsed((c) => {
+      const next = !c;
+      localStorage.setItem('sidebarCollapsed', String(next));
+      return next;
+    });
+  };
+
+  const closeSidebar = () => {
+    setCollapsed(true);
+    localStorage.setItem('sidebarCollapsed', 'true');
+  };
+
   const NAV_TOUR = {
     Contacts: 'nav-contacts',
     'Email setup': 'nav-email-setup',
@@ -100,10 +113,22 @@ const Layout = ({ children, title }) => {
 
   return (
     <div className={`app-shell${theme === 'dark' ? ' theme-dark' : ''}`}>
+      {!collapsed && <div className="sidebar-backdrop" onClick={closeSidebar} aria-hidden="true" />}
       <aside className={`sidebar${collapsed ? ' sidebar--collapsed' : ''}`}>
         <div className="sidebar__brand" onClick={() => navigate('/workspaces')} title={SITE_NAME}>
           <BrandLogo size={36} className="sidebar__logo" />
           {!collapsed && <span className="sidebar__brand-name">{SITE_NAME}</span>}
+          {!collapsed && (
+            <button
+              type="button"
+              className="sidebar__collapse-btn"
+              onClick={(e) => { e.stopPropagation(); toggleSidebar(); }}
+              title="Close sidebar"
+              aria-label="Close sidebar"
+            >
+              <FaChevronRight style={{ transform: 'rotate(180deg)' }} />
+            </button>
+          )}
         </div>
 
         {workspace && (
@@ -191,8 +216,13 @@ const Layout = ({ children, title }) => {
       <div className="main-wrap">
         <header className="topbar">
           <div className="topbar__left">
-            <button className="topbar__toggle" onClick={() => setCollapsed(c => !c)}>
-              {collapsed ? <FaChevronRight /> : <FaBars />}
+            <button
+              className="topbar__toggle"
+              onClick={toggleSidebar}
+              title={collapsed ? 'Open sidebar' : 'Close sidebar'}
+              aria-label={collapsed ? 'Open sidebar' : 'Close sidebar'}
+            >
+              {collapsed ? <FaBars /> : <FaChevronRight style={{ transform: 'rotate(180deg)' }} />}
             </button>
             {collapsed && (
               <button

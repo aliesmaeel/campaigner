@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\Campaign;
 use App\Models\Contact;
+use App\Models\EmailSuppression;
 use App\Services\EmailEngagementRecorder;
 use Illuminate\Http\Request;
 
@@ -21,6 +22,8 @@ class PublicUnsubscribeController extends Controller
             'unsubscribed_at' => now(),
             'is_active'       => false,
         ]);
+
+        EmailSuppression::suppress($contact->email, 'manual', 'unsubscribe_link');
 
         $send = $contact->emailSends()
             ->where('campaign_id', $campaign->id)

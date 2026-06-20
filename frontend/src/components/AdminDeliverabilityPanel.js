@@ -1,0 +1,318 @@
+import React, { useState, useEffect, useCallback, useRef, useMemo } from 'react';
+import { API_BASE as API } from '../config';
+import axios from 'axios';
+
+const RANGES = [
+  { id: '1h', label: '1 hour' },
+  { id: '3h', label: '3 hours' },
+  { id: '12h', label: '12 hours' },
+  { id: '1d', label: '1 day' },
+  { id: '3d', label: '3 days' },
+  { id: '1w', label: '1 week' },
+  { id: '1month', label: '1 month' },
+  { id: 'custom', label: 'Custom' },
+];
+
+const REFRESH_OPTIONS = [
+  { id: 'off', label: 'Off', ms: 0 },
+  { id: '10s', label: '10 sec', ms: 10000 },
+  { id: '1m', label: '1 min', ms: 60000 },
+  { id: '2m', label: '2 min', ms: 120000 },
+  { id: '5m', label: '5 min', ms: 300000 },
+  { id: '15m', label: '15 min', ms: 900000 },
+];
+
+const RATE_METRICS = new Set(['bounce_rate', 'complaint_rate']);
+
+function formatTs(iso, range) {
+  const d = new Date(iso);
+  if (range === '1h' || range === '3h' || range === '12h' || range === '1d') {
+    return d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+  }
+  return d.toLocaleDateString([], { month: 'short', day: 'numeric' });
+}
+
+function healthColor(metric) {
+  if (!metric.threshold || !RATE_METRICS.has(metric.id)) return undefined;
+  const v = metric.summary.value;
+  if (v >= metric.threshold.critical) return '#dc2626';
+  if (v >= metric.threshold.warning) return '#d97706';
+  return '#16a34a';
+}
+
+function BarChart({ metric, range }) {
+  const points = metric.datapoints || [];
+  if (points.length === 0) {
+    return <p style={{ color: 'var(--text-muted)', fontSize: 13 }}>No data in this range.</p>;
+  }
+
+  const max = Math.max(...points.map(p => p.value), 0.0001);
+
+  return (
+    <div style={{ marginTop: 12 }}>
+      <div style={{ fontSize: 13, fontWeight: 600, marginBottom: 8 }}>{metric.name}</div>
+      <div style={{ display: 'flex', alignItems: 'flex-end', gap: 4, height: 120, overflowX: 'auto', paddingBottom: 4 }}>
+        {points.map((p) => {
+          const h = Math.max(4, Math.round((p.value / max) * 100));
+          const label = RATE_METRICS.has(metric.id)
+            ? `${(p.value * 100).toFixed(2)}%`
+            : String(Math.round(p.value));
+          return (
+            <div
+              key={p.timestamp}
+              title={`${new Date(p.timestamp).toLocaleString()} — ${label}`}
+              style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', minWidth: 28 }}
+            >
+              <div style={{
+                width: 20,
+                height: `${h}%`,
+                minHeight: 4,
+                background: 'var(--accent, #2563EB)',
+                borderRadius: 4,
+              }} />
+              <div style={{ fontSize: 9, color: 'var(--text-muted)', marginTop: 4, whiteSpace: 'nowrap' }}>
+                {formatTs(p.timestamp, range)}
+              </div>
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
+export default function AdminDeliverabilityPanel({ users, workspaces, auth }) {
+  const [statistic, setStatistic] = useState('sum');
+  const [range, setRange] = useState('1d');
+  const [refresh, setRefresh] = useState('off');
+  const [userFilter, setUserFilter] = useState('');
+  const [workspaceFilter, setWorkspaceFilter] = useState('');
+  const [campaignFilter, setCampaignFilter] = useState('');
+  const [campaigns, setCampaigns] = useState([]);
+  const [customStart, setCustomStart] = useState('');
+  const [customEnd, setCustomEnd] = useState('');
+  const [data, setData] = useState(null);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState('');
+  const [lastUpdated, setLastUpdated] = useState(null);
+  const intervalRef = useRef(null);
+
+  useEffect(() => {
+    axios.get(`${API}/admin/deliverability/campaigns`, auth())
+      .then(r => setCampaigns(r.data))
+      .catch(() => setCampaigns([]));
+  }, [auth]);
+
+  const fetchMetrics = useCallback(async () => {
+    setLoading(true);
+    setError('');
+    try {
+      const params = { statistic, range };
+      if (campaignFilter) {
+        params.tenant = `campaign:${campaignFilter}`;
+      } else if (workspaceFilter) {
+        params.tenant = `workspace:${workspaceFilter}`;
+      } else if (userFilter) {
+        params.tenant = `user:${userFilter}`;
+      }
+      if (range === 'custom') {
+        if (!customStart) {
+          setError('Select a custom start time.');
+          setLoading(false);
+          return;
+        }
+        params.start = new Date(customStart).toISOString();
+        if (customEnd) params.end = new Date(customEnd).toISOString();
+      }
+      const r = await axios.get(`${API}/admin/deliverability/metrics`, { ...auth(), params });
+      setData(r.data);
+      setLastUpdated(new Date());
+    } catch (err) {
+      setError(err.response?.data?.message || 'Failed to load deliverability metrics');
+    } finally {
+      setLoading(false);
+    }
+  }, [statistic, range, userFilter, workspaceFilter, campaignFilter, customStart, customEnd, auth]);
+
+  useEffect(() => {
+    fetchMetrics();
+  }, [fetchMetrics]);
+
+  useEffect(() => {
+    if (intervalRef.current) clearInterval(intervalRef.current);
+    const opt = REFRESH_OPTIONS.find(o => o.id === refresh);
+    if (!opt?.ms) return undefined;
+
+    const tick = () => {
+      if (document.visibilityState === 'hidden') return;
+      fetchMetrics();
+    };
+    intervalRef.current = setInterval(tick, opt.ms);
+    return () => clearInterval(intervalRef.current);
+  }, [refresh, fetchMetrics]);
+
+  const visibleWorkspaces = useMemo(() => {
+    if (!userFilter) return workspaces;
+    const ownerId = Number(userFilter);
+    return workspaces.filter(w => (w.owner_id ?? w.owner?.id) === ownerId);
+  }, [workspaces, userFilter]);
+
+  const onUserChange = (value) => {
+    setUserFilter(value);
+    setWorkspaceFilter('');
+    setCampaignFilter('');
+  };
+
+  const onWorkspaceChange = (value) => {
+    setWorkspaceFilter(value);
+    setCampaignFilter('');
+  };
+
+  const visibleCampaigns = useMemo(() => {
+    if (workspaceFilter) {
+      return campaigns.filter(c => String(c.workspace_id) === workspaceFilter);
+    }
+    if (userFilter) {
+      const ownerId = Number(userFilter);
+      return campaigns.filter(c => c.owner_id === ownerId);
+    }
+    return campaigns;
+  }, [campaigns, workspaceFilter, userFilter]);
+
+  const filterHint = (() => {
+    if (campaignFilter && (workspaceFilter || userFilter)) {
+      return 'Filtering by campaign (overrides workspace and user)';
+    }
+    if (workspaceFilter && userFilter) {
+      return 'Filtering by workspace (overrides user)';
+    }
+    return null;
+  })();
+
+  const headlineMetrics = (data?.metrics || []).filter(m =>
+    ['bounce_rate', 'complaint_rate', 'send', 'delivery', 'bounce', 'complaint'].includes(m.id)
+  );
+
+  const chartMetrics = (data?.metrics || []).filter(m =>
+    ['send', 'bounce_rate', 'complaint_rate', 'bounce', 'complaint'].includes(m.id)
+  );
+
+  return (
+    <div>
+      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center', marginBottom: 16 }}>
+        <div style={{ display: 'flex', gap: 4 }}>
+          {['average', 'sum'].map(s => (
+            <button
+              key={s}
+              type="button"
+              className={`btn btn--sm ${statistic === s ? 'btn--primary' : 'btn--secondary'}`}
+              onClick={() => setStatistic(s)}
+            >
+              {s === 'average' ? 'Average' : 'Sum'}
+            </button>
+          ))}
+        </div>
+
+        <select
+          className="camp-input"
+          style={{ width: 'auto', maxWidth: 220 }}
+          value={userFilter}
+          onChange={e => onUserChange(e.target.value)}
+          aria-label="Filter by user"
+        >
+          <option value="">User: All</option>
+          {users.map(u => (
+            <option key={u.id} value={String(u.id)}>{u.email}</option>
+          ))}
+        </select>
+
+        <select
+          className="camp-input"
+          style={{ width: 'auto', maxWidth: 220 }}
+          value={workspaceFilter}
+          onChange={e => onWorkspaceChange(e.target.value)}
+          aria-label="Filter by workspace"
+        >
+          <option value="">Workspace: All</option>
+          {visibleWorkspaces.map(w => (
+            <option key={w.id} value={String(w.id)}>{w.name}</option>
+          ))}
+        </select>
+
+        <select
+          className="camp-input"
+          style={{ width: 'auto', maxWidth: 240 }}
+          value={campaignFilter}
+          onChange={e => setCampaignFilter(e.target.value)}
+          aria-label="Filter by campaign"
+        >
+          <option value="">Campaign: All</option>
+          {visibleCampaigns.map(c => (
+            <option key={c.id} value={String(c.id)}>
+              {workspaceFilter ? c.name : `${c.name} (${c.workspace_name || 'workspace'})`}
+            </option>
+          ))}
+        </select>
+
+        <select className="camp-input" style={{ width: 'auto' }} value={range} onChange={e => setRange(e.target.value)}>
+          {RANGES.map(r => (
+            <option key={r.id} value={r.id}>{r.label}</option>
+          ))}
+        </select>
+
+        <select className="camp-input" style={{ width: 'auto' }} value={refresh} onChange={e => setRefresh(e.target.value)}>
+          {REFRESH_OPTIONS.map(r => (
+            <option key={r.id} value={r.id}>Refresh: {r.label}</option>
+          ))}
+        </select>
+
+        <button type="button" className="btn btn--secondary btn--sm" onClick={fetchMetrics} disabled={loading}>
+          {loading ? '…' : '↻'}
+        </button>
+
+        {lastUpdated && (
+          <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>
+            Updated {lastUpdated.toLocaleTimeString()}
+            {data?.source === 'database' ? ' · app data' : ' · CloudWatch'}
+            {data?.reputation_source === 'cloudwatch' ? ' · reputation from CloudWatch' : ''}
+          </span>
+        )}
+
+        {filterHint && (
+          <span style={{ fontSize: 12, color: 'var(--text-muted)', width: '100%' }}>{filterHint}</span>
+        )}
+      </div>
+
+      {range === 'custom' && (
+        <div style={{ display: 'flex', gap: 8, marginBottom: 16, flexWrap: 'wrap' }}>
+          <input type="datetime-local" className="camp-input" value={customStart} onChange={e => setCustomStart(e.target.value)} />
+          <input type="datetime-local" className="camp-input" value={customEnd} onChange={e => setCustomEnd(e.target.value)} />
+        </div>
+      )}
+
+      {error && <div className="camp-alert camp-alert--error" style={{ marginBottom: 12 }}>{error}</div>}
+
+      {loading && !data ? (
+        <p style={{ color: 'var(--text-muted)' }}>Loading metrics…</p>
+      ) : data ? (
+        <>
+          <div className="campaign-stats-row" style={{ marginBottom: 20 }}>
+            {headlineMetrics.map(m => (
+              <div key={m.id} className="campaign-stat-card">
+                <div className="campaign-stat-card__value" style={{ color: healthColor(m) }}>{m.summary.formatted}</div>
+                <div className="campaign-stat-card__label">{m.name}</div>
+              
+              </div>
+            ))}
+          </div>
+
+          <div className="camp-card" style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
+            {chartMetrics.map(m => (
+              <BarChart key={m.id} metric={m} range={range} />
+            ))}
+          </div>
+        </>
+      ) : null}
+    </div>
+  );
+}

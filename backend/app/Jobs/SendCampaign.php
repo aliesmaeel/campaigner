@@ -27,7 +27,7 @@ class SendCampaign implements ShouldQueue
     public function handle(): void
     {
         $campaign = $this->campaign;
-        $workspace = $campaign->workspace;
+        $workspace = $campaign->workspace?->loadMissing('owner');
 
         if (!$workspace || !WorkspaceSending::canSendCampaigns($workspace)) {
             Log::warning('Campaign send aborted: sending domain not verified', [
@@ -64,7 +64,9 @@ class SendCampaign implements ShouldQueue
             $sent   = 0;
             $failed = 0;
 
-            $query->chunk(200, function ($contacts) use ($campaign, &$sent, &$failed) {
+            $query->chunk(200, function ($contacts) use ($campaign, $workspace, &$sent, &$failed) {
+                $configSet = $workspace?->owner?->ses_configuration_set;
+
                 foreach ($contacts as $contact) {
                     $log = EmailSend::create([
                         'campaign_id' => $campaign->id,
@@ -78,13 +80,17 @@ class SendCampaign implements ShouldQueue
                         $subject = CampaignMail::personalizedSubject($campaign, $contact);
                         $plain   = EmailHtml::plainTextSnippet($html);
 
-                        $sentMessage = Mail::html($html, function ($message) use ($campaign, $contact, $subject, $plain) {
+                        $sentMessage = Mail::html($html, function ($message) use ($campaign, $contact, $subject, $plain, $configSet) {
                             $message->to($contact->email)
                                 ->subject($subject)
                                 ->from($campaign->from_email, $campaign->from_name);
 
                             if (!empty($campaign->reply_to)) {
                                 $message->replyTo($campaign->reply_to);
+                            }
+
+                            if ($configSet) {
+                                $message->getHeaders()->addTextHeader('X-SES-CONFIGURATION-SET', $configSet);
                             }
 
                             // Inbox preview line only — never the raw HTML source (fixes Gmail "label" text).

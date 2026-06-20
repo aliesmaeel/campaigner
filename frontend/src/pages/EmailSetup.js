@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { API_BASE } from '../config';
 import axios from 'axios';
 import { Link } from 'react-router-dom';
@@ -93,11 +93,19 @@ export default function EmailSetup() {
 
   const badge = STATUS_LABELS[status?.verification_status] || STATUS_LABELS.not_started;
 
-  const copyRow = (text) => {
+  const [copiedKey, setCopiedKey] = useState(null);
+  const copyTimerRef = useRef(null);
+
+  const copyCell = (text, key) => {
     navigator.clipboard?.writeText(text);
-    setMsg('Copied to clipboard.');
-    setTimeout(() => setMsg(null), 2000);
+    setCopiedKey(key);
+    if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
+    copyTimerRef.current = setTimeout(() => setCopiedKey(null), 1500);
   };
+
+  useEffect(() => () => {
+    if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
+  }, []);
 
   return (
     <Layout title="Email setup">
@@ -182,6 +190,7 @@ export default function EmailSetup() {
                 <h3 className="camp-card__title">2. DNS records</h3>
                 <p style={{ fontSize: 13, color: 'var(--text-muted)', marginBottom: 16 }}>
                   Add each row at your DNS host. Propagation can take up to 48 hours; then use Check verification above.
+                  Click a <strong>Name / Host</strong> or <strong>Value</strong> cell to copy it.
                 </p>
                 <div className="table-wrap">
                   <table className="camp-table">
@@ -191,25 +200,37 @@ export default function EmailSetup() {
                         <th>Name / Host</th>
                         <th>Value</th>
                         <th>Notes</th>
-                        <th></th>
                       </tr>
                     </thead>
                     <tbody>
                       {status.dns_records.map((row, i) => (
                         <tr key={i} className="camp-row">
                           <td className="camp-cell"><code>{row.type}</code></td>
-                          <td className="camp-cell" style={{ wordBreak: 'break-all', maxWidth: 200 }}>{row.name}</td>
-                          <td className="camp-cell" style={{ wordBreak: 'break-all', maxWidth: 280 }}>{row.value}</td>
-                          <td className="camp-cell camp-cell--muted" style={{ fontSize: 12 }}>{row.purpose}</td>
-                          <td className="camp-cell">
-                            <button
-                              type="button"
-                              className="btn btn--secondary btn--sm"
-                              onClick={() => copyRow(`${row.name}\t${row.value}`)}
-                            >
-                              Copy
-                            </button>
+                          <td
+                            className="camp-cell dns-copy-cell"
+                            style={{ wordBreak: 'break-all', maxWidth: 200 }}
+                            onClick={() => copyCell(row.name, `${i}-name`)}
+                            title="Click to copy"
+                            role="button"
+                            tabIndex={0}
+                            onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); copyCell(row.name, `${i}-name`); } }}
+                          >
+                            {row.name}
+                            {copiedKey === `${i}-name` && <span className="dns-copied-balloon">Copied</span>}
                           </td>
+                          <td
+                            className="camp-cell dns-copy-cell"
+                            style={{ wordBreak: 'break-all', maxWidth: 280 }}
+                            onClick={() => copyCell(row.value, `${i}-value`)}
+                            title="Click to copy"
+                            role="button"
+                            tabIndex={0}
+                            onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); copyCell(row.value, `${i}-value`); } }}
+                          >
+                            {row.value}
+                            {copiedKey === `${i}-value` && <span className="dns-copied-balloon">Copied</span>}
+                          </td>
+                          <td className="camp-cell camp-cell--muted" style={{ fontSize: 12 }}>{row.purpose}</td>
                         </tr>
                       ))}
                     </tbody>

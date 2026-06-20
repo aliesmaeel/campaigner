@@ -26,6 +26,8 @@ return [
         'key' => env('AWS_ACCESS_KEY_ID'),
         'secret' => env('AWS_SECRET_ACCESS_KEY'),
         'region' => env('AWS_DEFAULT_REGION', 'us-east-1'),
+        'sns_topic_arn' => env('SES_SNS_TOPIC_ARN'),
+        'config_set_prefix' => env('SES_CONFIG_SET_PREFIX', 'campaigner-user'),
     ],
 
     'slack' => [
@@ -55,6 +57,8 @@ return [
     'campaigner' => [
         // Public base URL for signed unsubscribe links (/api/unsubscribe/… on this host)
         'unsubscribe_url' => env('UNSUBSCRIBE_URL', env('APP_URL', 'http://localhost')),
+        // Public base URL for hosted email images (must be reachable by inbox clients)
+        'asset_url' => env('ASSET_URL', env('APP_URL', 'http://localhost')),
     ],
 
 ];

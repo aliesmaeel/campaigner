@@ -37,6 +37,7 @@ class PlanController extends Controller
 
         $plan = Plan::create($data);
         $this->ensureSingleDefault($plan);
+        $this->ensureSingleFeatured($plan);
         return response()->json($plan->fresh(), 201);
     }
 
@@ -54,6 +55,7 @@ class PlanController extends Controller
         }
 
         $this->ensureSingleDefault($plan);
+        $this->ensureSingleFeatured($plan);
         return response()->json($plan->fresh());
     }
 
@@ -65,6 +67,17 @@ class PlanController extends Controller
     {
         if ($plan->is_default) {
             Plan::where('id', '!=', $plan->id)->where('is_default', true)->update(['is_default' => false]);
+        }
+    }
+
+    /**
+     * Only one plan may be marked featured at any time.
+     * If the plan we just saved is featured, unset every other one.
+     */
+    private function ensureSingleFeatured(Plan $plan): void
+    {
+        if ($plan->is_featured) {
+            Plan::where('id', '!=', $plan->id)->where('is_featured', true)->update(['is_featured' => false]);
         }
     }
 
@@ -134,6 +147,7 @@ class PlanController extends Controller
             'features' => 'nullable|array',
             'is_active' => 'nullable|boolean',
             'is_default' => 'nullable|boolean',
+            'is_featured' => 'nullable|boolean',
             'sort_order' => 'nullable|integer',
         ]);
     }

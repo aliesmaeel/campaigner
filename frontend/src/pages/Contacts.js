@@ -237,7 +237,9 @@ const Contacts = () => {
       setFormData(emptyContactForm());
       loadContacts();
     } catch (err) {
-      setContactFormError(err.response?.data?.message || 'Failed to create contact');
+      const errors = err.response?.data?.errors;
+      const firstField = errors && Object.values(errors)[0]?.[0];
+      setContactFormError(firstField || err.response?.data?.message || 'Failed to create contact');
     } finally {
       setSavingContact(false);
     }

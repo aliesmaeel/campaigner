@@ -21,6 +21,7 @@ class Plan extends Model
         'stripe_price_id',
         'is_active',
         'is_default',
+        'is_featured',
         'sort_order',
     ];
 
@@ -28,6 +29,7 @@ class Plan extends Model
         'features' => 'array',
         'is_active' => 'boolean',
         'is_default' => 'boolean',
+        'is_featured' => 'boolean',
         'price_cents' => 'integer',
         'contacts_limit' => 'integer',
         'emails_per_month_limit' => 'integer',
