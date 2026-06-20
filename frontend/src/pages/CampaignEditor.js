@@ -11,41 +11,48 @@ import SendingDomainBanner from '../components/SendingDomainBanner';
 import { suggestedFromEmail } from '../utils/suggestedFromEmail';
 
 // ─── Pre-built templates ────────────────────────────────────────────────────
+const EMAIL_MOBILE_MEDIA_CSS = `
+@media only screen and (max-width:600px){
+  .em-wrap{padding:16px 8px!important}
+  .em-head{padding:20px!important}
+  .em-body{padding:24px 20px!important}
+  .em-foot{padding:16px 20px!important}
+  .em-title{font-size:20px!important;line-height:1.3!important}
+  .em-btn{display:block!important;width:100%!important;box-sizing:border-box!important;text-align:center!important}
+  .em-code{padding:12px 20px!important}
+  .em-step-num{width:28px!important;height:28px!important;font-size:12px!important}
+  .em-badge{padding:16px 20px!important}
+  .em-text-row__col{display:block!important;width:100%!important;}
+  .em-text-body.em-text-half{display:block!important;width:100%!important;}
+  .em-text-body{display:block!important;width:100%!important;max-width:100%!important;margin-left:0!important;margin-right:0!important;}
+  .em-text-slot{width:100%!important;}
+  table{max-width:100%!important;}
+  table[width]{width:100%!important;max-width:100%!important;}
+  .em-wrap table{width:100%!important;max-width:100%!important;}
+  img,.em-img{max-width:100%!important;height:auto!important;}
+}`;
+
 const EMAIL_BASE_CSS = `
+body{background-color:#ffffff!important;}
+table[data-gjs-highlightable]{background-color:#ffffff;}
 img{display:block!important;max-width:100%!important;height:auto!important;border:0;}
 .em-img{width:100%!important;max-width:600px!important;height:auto!important;}
-.em-text-body{display:inline-block!important;max-width:100%!important;box-sizing:border-box!important;margin:0!important;vertical-align:top!important;}
+.em-text-body{display:inline-block!important;max-width:100%!important;box-sizing:border-box!important;margin-top:0!important;margin-right:0!important;margin-bottom:0!important;vertical-align:top!important;}
 .em-text-body.em-text-half{display:inline-block!important;width:50%!important;vertical-align:top!important;box-sizing:border-box!important;}
 .em-text-slot{width:100%!important;}
 .em-merge-tag{display:inline!important;background:rgba(99,102,241,0.12)!important;border:1px dashed #6366f1!important;border-radius:3px!important;padding:0 3px!important;font-family:Consolas,Monaco,monospace!important;font-size:0.92em!important;color:#4338ca!important;white-space:nowrap!important;}
 .em-foot,.em-foot *{visibility:visible!important;}
-.em-foot{background:#f9fafb!important;min-height:72px!important;}
-@media only screen and (max-width:600px){
-  .em-text-row__col{display:block!important;width:100%!important;}
-  .em-text-body.em-text-half{display:block!important;width:100%!important;}
-}
-`;
+.em-foot{min-height:72px!important;}
+${EMAIL_MOBILE_MEDIA_CSS}`;
 
 const RESPONSIVE_CSS = `<style type="text/css">
   img{display:block!important;max-width:100%!important;height:auto!important;border:0;}
   .em-img{width:100%!important;max-width:600px!important;height:auto!important;}
-  @media only screen and (max-width:600px){
-    .em-wrap{padding:16px 8px!important}
-    .em-head{padding:20px!important}
-    .em-body{padding:24px 20px!important}
-    .em-foot{padding:16px 20px!important}
-    .em-title{font-size:20px!important;line-height:1.3!important}
-    .em-btn{display:block!important;width:100%!important;box-sizing:border-box!important;text-align:center!important}
-    .em-code{padding:12px 20px!important}
-    .em-step-num{width:28px!important;height:28px!important;font-size:12px!important}
-    .em-badge{padding:16px 20px!important}
-    .em-text-row__col{display:block!important;width:100%!important;}
-    .em-text-body.em-text-half{display:block!important;width:100%!important;}
-  }
+  ${EMAIL_MOBILE_MEDIA_CSS}
 </style>`;
 
 const UNSUBSCRIBE_FOOTER_ROW = `
-      <tr><td class="em-foot" style="background:#f9fafb;padding:20px 40px;text-align:center;border-top:1px solid #e5e7eb;">
+      <tr><td class="em-foot" style="background-color:#f9fafb;padding:20px 40px;text-align:center;border-top:1px solid #e5e7eb;">
         <p style="margin:0;color:#9ca3af;font-size:12px;">
           You are receiving this email because you subscribed to our list.<br>
           <a href="{{unsubscribe_url}}" style="color:#6b7280;text-decoration:underline;">Unsubscribe</a>
@@ -87,16 +94,22 @@ function injectEmailCanvasStyles(editor) {
     try {
       const frame = editor.Canvas?.getFrameEl?.();
       const doc = frame?.contentDocument;
-      if (!doc || doc.getElementById('em-editor-base-css')) return;
-      const style = doc.createElement('style');
-      style.id = 'em-editor-base-css';
-      style.textContent = css;
-      doc.head.appendChild(style);
+      if (!doc) return;
+      let style = doc.getElementById('em-editor-base-css');
+      if (!style) {
+        style = doc.createElement('style');
+        style.id = 'em-editor-base-css';
+        doc.head.appendChild(style);
+      }
+      if (style.textContent !== css) {
+        style.textContent = css;
+      }
     } catch {
       /* frame not ready */
     }
   };
   editor.on('frame:load', attach);
+  editor.on('change:device', attach);
   editor.onReady(attach);
 }
 
@@ -210,34 +223,10 @@ function anchorCanvasViewTop(editor) {
   }
 }
 
-/** Collapse the layer tree on canvas select; open only the selected node if it has children. */
+/** Scroll the selected layer into view without collapsing the tree. */
 function syncLayerTreeOnCanvasSelect(editor, component) {
   const lm = editor.LayerManager;
   if (!lm || !isGjsComponent(component)) return;
-
-  const opened = lm.model?.get?.('opened');
-  if (opened) {
-    Object.keys(opened).forEach((cid) => {
-      opened[cid].set('open', false);
-      delete opened[cid];
-    });
-  }
-
-  const collapseAll = (cmp) => {
-    if (!isGjsComponent(cmp)) return;
-    if (lm.getComponents(cmp).length) {
-      lm.setOpen(cmp, false);
-    }
-    cmp.components().forEach(collapseAll);
-  };
-
-  const root = editor.getWrapper();
-  if (root) collapseAll(root);
-
-  if (lm.getComponents(component).length) {
-    lm.setOpen(component, true);
-    if (opened) opened[component.cid] = component;
-  }
 
   const scrollLayers = lm.getConfig?.()?.scrollLayers;
   const layerEl = component.viewLayer?.el;
@@ -246,20 +235,509 @@ function syncLayerTreeOnCanvasSelect(editor, component) {
   }
 }
 
-/** Canvas clicks sync the body tree: collapse unrelated nodes and ancestors. */
+/** Canvas clicks scroll the selected layer into view; layer-panel clicks keep the tree as-is. */
 function setupLayerTreeRevealOnSelect(editor) {
   const onSelected = (cmp, opts) => {
     if (opts?.fromLayers) return;
     requestAnimationFrame(() => {
-      requestAnimationFrame(() => {
-        const selected = editor.getSelected() || cmp;
-        if (selected) syncLayerTreeOnCanvasSelect(editor, selected);
-      });
+      const selected = editor.getSelected() || cmp;
+      if (selected) syncLayerTreeOnCanvasSelect(editor, selected);
     });
   };
 
   editor.on('component:selected', onSelected);
   return () => editor.off('component:selected', onSelected);
+}
+
+function readLayerBackgroundPickerValue(cmp) {
+  const raw = readComponentBackground(cmp);
+  if (!raw || raw === 'transparent' || raw === 'none') return '#ffffff';
+  return toColorInputValue(raw);
+}
+
+function normalizeLegacyBackgroundShorthand(cmp) {
+  if (!cmp?.getStyle || !cmp.addStyle) return;
+  const style = cmp.getStyle() || {};
+  const bg = style.background;
+  if (!bg) return;
+
+  if (/gradient\s*\(/i.test(String(bg))) {
+    const additions = {};
+    if (!style['background-image']) additions['background-image'] = bg;
+    const colorMatch = String(bg).match(/#([0-9a-f]{3,8})|rgba?\([^)]+\)/i);
+    if (!style['background-color'] && colorMatch) {
+      additions['background-color'] = colorMatch[0];
+    }
+    cmp.removeStyle('background');
+    if (Object.keys(additions).length) cmp.addStyle(additions);
+    return;
+  }
+
+  if (/url\s*\(/i.test(String(bg))) {
+    if (!style['background-image']) {
+      cmp.removeStyle('background');
+      cmp.addStyle({ 'background-image': bg });
+    }
+    return;
+  }
+
+  if (!style['background-color']) {
+    cmp.removeStyle('background');
+    cmp.addStyle({ 'background-color': bg });
+  }
+}
+
+function normalizeSectionBackgroundStyle(cmp) {
+  if (!cmp?.getStyle || !cmp.removeStyle) return;
+  const style = cmp.getStyle() || {};
+  const hasColor = style['background-color'] && style['background-color'] !== 'transparent';
+  const hasImage = style['background-image'] && style['background-image'] !== 'none';
+  if (!hasColor && !hasImage) return;
+
+  if (style.background) {
+    cmp.removeStyle('background');
+  }
+
+  syncComponentBackgroundToView(cmp);
+}
+
+const SECTION_BACKGROUND_STYLE_PROPS = [
+  'background-color',
+  'background-image',
+  'background',
+  'background-repeat',
+  'background-size',
+  'background-position',
+];
+
+function sectionInlineStyleString(cmp, importantBackground = false) {
+  if (!importantBackground) {
+    return cmp.styleToString?.({ inline: true }) ?? '';
+  }
+  return cmp.styleToString?.({
+    inline: true,
+    important: SECTION_BACKGROUND_STYLE_PROPS,
+  }) ?? cmp.styleToString?.({ inline: true }) ?? '';
+}
+
+function syncComponentBackgroundToView(cmp, { importantBackground = false } = {}) {
+  if (!cmp?.getStyle) return;
+  const view = cmp.view || cmp.getView?.();
+  if (!view) return;
+
+  const styleStr = isEmailSectionComponent(cmp)
+    ? sectionInlineStyleString(cmp, importantBackground)
+    : (cmp.styleToString?.({ inline: true }) ?? '');
+
+  if (view.setAttribute) {
+    if (styleStr) view.setAttribute('style', styleStr);
+    else view.setAttribute('style', '');
+    return;
+  }
+
+  const el = view.el;
+  if (!el) return;
+  if (styleStr) el.style.cssText = styleStr;
+  else el.removeAttribute('style');
+}
+
+function clearComponentCssRules(editor, cmp) {
+  const cc = editor?.CssComposer;
+  if (!cc || !cmp?.getId) return;
+  const id = cmp.getId();
+  if (!id) return;
+  try {
+    const rule = cc.getIdRule(id);
+    if (rule) cc.remove(rule);
+  } catch {
+    /* rule missing */
+  }
+  if (cmp.rule) {
+    try {
+      cc.remove(cmp.rule);
+    } catch {
+      /* already removed */
+    }
+    cmp.rule = null;
+  }
+}
+
+function applySectionStyleSync(editor, cmp, opts = {}) {
+  if (!cmp || !isEmailSectionComponent(cmp)) return;
+  normalizeLegacyBackgroundShorthand(cmp);
+  normalizeSectionBackgroundStyle(cmp);
+  clearComponentCssRules(editor, cmp);
+  const style = cmp.getStyle?.() || {};
+  if (Object.keys(style).length) {
+    cmp.setStyle({ ...style }, { inline: true, noEvent: true });
+  }
+  syncComponentBackgroundToView(cmp, { importantBackground: !!opts.importantBackground });
+}
+
+function applyUserSectionBackgroundSync(editor, cmp) {
+  applySectionStyleSync(editor, cmp, { importantBackground: true });
+}
+
+function migrateCssRulesToInlineStyles(editor) {
+  const cc = editor.CssComposer;
+  const wrapper = getEditorWrapper(editor);
+  if (!cc || !wrapper) return;
+
+  wrapper.onAll((cmp) => {
+    const id = cmp.getId?.();
+    if (!id) return;
+    let rule;
+    try {
+      rule = cc.getIdRule(id);
+    } catch {
+      return;
+    }
+    if (!rule) return;
+    const ruleStyle = rule.getStyle?.() || {};
+    if (!Object.keys(ruleStyle).length) return;
+    const merged = { ...(cmp.getStyle?.() || {}), ...ruleStyle };
+    cmp.setStyle(merged);
+    try {
+      cc.remove?.(rule);
+    } catch {
+      rule.remove?.();
+    }
+  });
+}
+
+function isEmailSectionComponent(cmp) {
+  return isEmHeadCell(cmp) || isEmBadgeCell(cmp) || isEmFootCell(cmp) || isEmBodyCell(cmp)
+    || isEmWrapTable(cmp) || isEmCardTable(cmp);
+}
+
+function normalizeSectionBackgroundStyles(editor) {
+  const wrapper = getEditorWrapper(editor);
+  if (!wrapper) return;
+  wrapper.onAll((cmp) => applySectionStyleSync(editor, cmp));
+}
+
+function applyLayerBackgroundColor(editor, cmp, color) {
+  if (!cmp?.addStyle || !color) return;
+  if (cmp.removeStyle) cmp.removeStyle('background');
+  cmp.addStyle({ 'background-color': color });
+  applyUserSectionBackgroundSync(editor, cmp);
+  if (isEmWrapTable(cmp)) syncPageBackgroundPreview(editor);
+}
+
+function readComponentBackgroundImage(cmp) {
+  const style = cmp?.getStyle?.() || {};
+  const raw = style['background-image'] || '';
+  if (!raw || raw === 'none') return '';
+  const match = String(raw).match(/url\(["']?([^"')]+)["']?\)/i);
+  return match ? match[1] : '';
+}
+
+function applyLayerBackgroundImage(editor, cmp, url) {
+  if (!cmp?.addStyle) return;
+  const trimmed = String(url || '').trim();
+  const style = cmp.getStyle?.() || {};
+  if (cmp.removeStyle && style.background && !style['background-image']) {
+    cmp.removeStyle('background');
+  }
+  if (trimmed) {
+    cmp.addStyle({
+      'background-image': `url('${trimmed.replace(/'/g, "\\'")}')`,
+      'background-repeat': style['background-repeat'] || 'no-repeat',
+      'background-size': style['background-size'] || 'cover',
+      'background-position': style['background-position'] || 'center center',
+    });
+  } else if (cmp.removeStyle) {
+    cmp.removeStyle('background-image');
+  } else {
+    cmp.addStyle({ 'background-image': 'none' });
+  }
+  applyUserSectionBackgroundSync(editor, cmp);
+  if (isEmWrapTable(cmp)) syncPageBackgroundPreview(editor);
+}
+
+function supportsLayerBackgroundImage(cmp) {
+  return isEmWrapTable(cmp) || isEmHeadCell(cmp) || isEmBadgeCell(cmp)
+    || isEmFootCell(cmp) || isEmBodyCell(cmp) || isEmCardTable(cmp);
+}
+
+function applyPageBackgroundStylesToElement(el, style) {
+  if (!el || !style) return;
+  const image = style['background-image'];
+  const hasImage = image && image !== 'none';
+  if (hasImage) {
+    if (style['background-color']) el.style.backgroundColor = style['background-color'];
+    else el.style.removeProperty('background-color');
+    el.style.backgroundImage = image;
+    el.style.backgroundRepeat = style['background-repeat'] || 'no-repeat';
+    el.style.backgroundSize = style['background-size'] || 'cover';
+    el.style.backgroundPosition = style['background-position'] || 'center center';
+    el.style.removeProperty('background');
+    return;
+  }
+  if (style['background-color']) {
+    el.style.backgroundColor = style['background-color'];
+    el.style.removeProperty('background-image');
+    el.style.removeProperty('background');
+    return;
+  }
+  if (style.background) {
+    el.style.background = style.background;
+  }
+}
+
+function createLayerBackgroundBalloon(editor) {
+  let panel = null;
+  let colorInput = null;
+  let imageInput = null;
+  let imageRow = null;
+  let activeCmp = null;
+  let activeAnchor = null;
+  let suppressRefresh = false;
+
+  const close = () => {
+    if (!panel) return;
+    panel.hidden = true;
+    activeCmp = null;
+    activeAnchor = null;
+  };
+
+  const position = () => {
+    if (!panel || panel.hidden || !activeAnchor) return;
+    const rect = activeAnchor.getBoundingClientRect();
+    panel.hidden = false;
+    const panelRect = panel.getBoundingClientRect();
+    let top = rect.bottom + 6;
+    let left = rect.left;
+    left = Math.min(Math.max(8, left), window.innerWidth - panelRect.width - 8);
+    if (top + panelRect.height > window.innerHeight - 8) {
+      top = Math.max(8, rect.top - panelRect.height - 6);
+    }
+    panel.style.top = `${top}px`;
+    panel.style.left = `${left}px`;
+  };
+
+  const refresh = () => {
+    if (!colorInput || !activeCmp) return;
+    colorInput.value = readLayerBackgroundPickerValue(activeCmp);
+    if (imageInput && imageRow) {
+      const showImage = supportsLayerBackgroundImage(activeCmp);
+      imageRow.hidden = !showImage;
+      imageInput.value = showImage ? readComponentBackgroundImage(activeCmp) : '';
+    }
+    position();
+  };
+
+  const open = (cmp, anchorEl) => {
+    if (!panel || !cmp || !anchorEl) return;
+    activeCmp = cmp;
+    activeAnchor = anchorEl;
+    refresh();
+    panel.hidden = false;
+    position();
+    colorInput?.focus?.();
+  };
+
+  const ensurePanel = () => {
+    if (panel) return panel;
+    panel = document.createElement('div');
+    panel.id = 'gjs-layer-bg-balloon';
+    panel.className = 'gjs-layer-bg-balloon';
+    panel.hidden = true;
+    panel.innerHTML = `
+      <div class="gjs-layer-bg-balloon__head">
+        <span>Background</span>
+        <button type="button" class="gjs-layer-bg-balloon__close" aria-label="Close">×</button>
+      </div>
+      <div class="gjs-layer-bg-balloon__body">
+        <label class="gjs-layer-bg-balloon__row">
+          <span>Color</span>
+          <input type="color" class="gjs-layer-bg-balloon__color" data-field="color" />
+        </label>
+        <label class="gjs-layer-bg-balloon__row gjs-layer-bg-balloon__row--image">
+          <span>Image URL</span>
+          <input type="url" class="gjs-layer-bg-balloon__input" data-field="image" placeholder="https://..." />
+        </label>
+      </div>
+    `;
+    document.body.appendChild(panel);
+
+    colorInput = panel.querySelector('[data-field="color"]');
+    imageInput = panel.querySelector('[data-field="image"]');
+    imageRow = panel.querySelector('.gjs-layer-bg-balloon__row--image');
+
+    panel.querySelector('.gjs-layer-bg-balloon__close')?.addEventListener('click', close);
+
+    colorInput?.addEventListener('input', () => {
+      if (!activeCmp || suppressRefresh) return;
+      applyLayerBackgroundColor(editor, activeCmp, colorInput.value);
+      activeCmp.viewLayer?.syncLayerBgSwatch?.();
+    });
+
+    imageInput?.addEventListener('change', () => {
+      if (!activeCmp || suppressRefresh) return;
+      applyLayerBackgroundImage(editor, activeCmp, imageInput.value);
+    });
+
+    const onDocPointerDown = (event) => {
+      if (panel.hidden) return;
+      const target = event.target;
+      if (panel.contains(target) || target?.closest?.('[data-layer-bg-swatch]')) return;
+      close();
+    };
+
+    const onKeyDown = (event) => {
+      if (event.key === 'Escape') close();
+    };
+
+    document.addEventListener('mousedown', onDocPointerDown, true);
+    document.addEventListener('keydown', onKeyDown);
+    window.addEventListener('resize', position);
+    window.addEventListener('scroll', position, true);
+
+    panel.__cleanup = () => {
+      document.removeEventListener('mousedown', onDocPointerDown, true);
+      document.removeEventListener('keydown', onKeyDown);
+      window.removeEventListener('resize', position);
+      window.removeEventListener('scroll', position, true);
+      panel.remove();
+      panel = null;
+    };
+
+    return panel;
+  };
+
+  ensurePanel();
+
+  const onStyleUpdate = (cmp) => {
+    if (!activeCmp || cmp !== activeCmp || panel?.hidden) return;
+    suppressRefresh = true;
+    try {
+      refresh();
+    } finally {
+      suppressRefresh = false;
+    }
+  };
+
+  editor.on('component:styleUpdate', onStyleUpdate);
+
+  return {
+    open,
+    close,
+    destroy: () => {
+      editor.off('component:styleUpdate', onStyleUpdate);
+      panel?.__cleanup?.();
+      close();
+    },
+  };
+}
+
+function setAllLayersOpen(editor, open) {
+  const lm = editor?.LayerManager;
+  const wrapper = editor?.getWrapper?.();
+  if (!lm || !wrapper) return;
+
+  const walk = (cmp) => {
+    if (!isGjsComponent(cmp)) return;
+    if (lm.getComponents(cmp).length) {
+      lm.setOpen(cmp, open);
+    }
+    cmp.components().forEach(walk);
+  };
+  walk(wrapper);
+
+  const opened = lm.model?.get?.('opened');
+  if (!opened) return;
+  if (open) {
+    const markOpened = (cmp) => {
+      if (!isGjsComponent(cmp)) return;
+      if (lm.getComponents(cmp).length) {
+        opened[cmp.cid] = cmp;
+      }
+      cmp.components().forEach(markOpened);
+    };
+    markOpened(wrapper);
+  } else {
+    Object.keys(opened).forEach((cid) => {
+      opened[cid].set('open', false);
+      delete opened[cid];
+    });
+  }
+}
+
+function buildEmailLayerManagerConfig(openLayerBgBalloon) {
+  const LAYER_BG_SWATCH_HTML = '<button type="button" class="gjs-layer-bg-swatch" data-layer-bg-swatch="1" title="Background color" aria-label="Background color"></button>';
+
+  return {
+    appendTo: '#gjs-layers-panel',
+    onRender() {
+      this.syncLayerBgSwatch?.();
+    },
+    extend: {
+      template(model) {
+        const html = this.constructor.__super__.template.call(this, model);
+        if (html.includes('data-layer-bg-swatch')) return html;
+        return html.replace(
+          /(<div class="[^"]*layer-item-left">)/,
+          `$1${LAYER_BG_SWATCH_HTML}`,
+        );
+      },
+      initComponent() {
+        this.constructor.__super__.initComponent.apply(this, arguments);
+        this.listenTo(this.model, 'change:style', this.syncLayerBgSwatch);
+        this.listenTo(this.model, 'change:style:background-color', this.syncLayerBgSwatch);
+        this.listenTo(this.model, 'change:style:background-image', this.syncLayerBgSwatch);
+      },
+      events() {
+        const parentEvents = this.constructor.__super__.events.call(this);
+        return {
+          ...parentEvents,
+          'click [data-layer-bg-swatch]': 'handleLayerBgSwatchClick',
+        };
+      },
+      handleLayerBgSwatchClick(event) {
+        event.stopPropagation();
+        event.preventDefault();
+        const open = openLayerBgBalloon || this.em?.__openLayerBgBalloon;
+        open?.(this.model, event.currentTarget);
+      },
+      syncLayerBgSwatch() {
+        const layerEl = this.el;
+        if (!layerEl) return;
+        const swatch = layerEl.querySelector('[data-layer-bg-swatch]');
+        if (!swatch) return;
+        const color = readLayerBackgroundPickerValue(this.model);
+        swatch.style.backgroundColor = color;
+      },
+      __render() {
+        this.constructor.__super__.__render.apply(this, arguments);
+        this.syncLayerBgSwatch();
+      },
+      render() {
+        const result = this.constructor.__super__.render.apply(this, arguments);
+        this.syncLayerBgSwatch();
+        return result;
+      },
+    },
+  };
+}
+
+function setupLayerPanelEnhancements(editor) {
+  const balloon = createLayerBackgroundBalloon(editor);
+  editor.__openLayerBgBalloon = balloon.open;
+  editor.__closeLayerBgBalloon = balloon.close;
+
+  const onStyleUpdate = (cmp) => {
+    cmp?.viewLayer?.syncLayerBgSwatch?.();
+  };
+
+  editor.on('component:styleUpdate', onStyleUpdate);
+
+  return () => {
+    editor.off('component:styleUpdate', onStyleUpdate);
+    delete editor.__openLayerBgBalloon;
+    delete editor.__closeLayerBgBalloon;
+    balloon.destroy();
+  };
 }
 
 /** Styles/layers live in our side panels — drop GrapesJS's built-in 15% right rail. */
@@ -326,11 +804,153 @@ function setupCanvasAutoHeight(editor) {
   return sync;
 }
 
+function normalizeDefaultGrayTableBackgrounds(editor) {
+  const wrapper = getEditorWrapper(editor);
+  if (!wrapper) return;
+  wrapper.onAll((cmp) => {
+    if (cmp.get?.('tagName') !== 'table') return;
+    const style = cmp.getStyle?.() || {};
+    const bg = style['background-color'] || style.background || '';
+    if (!isDefaultGrayPageBackground(bg)) return;
+    cmp.removeStyle?.('background');
+    cmp.addStyle({ 'background-color': '#ffffff' });
+  });
+}
+
+function normalizeEmailSectionCells(editor) {
+  const wrapper = getEditorWrapper(editor);
+  if (!wrapper) return;
+  wrapper.onAll((cmp) => {
+    if (isEmHeadCell(cmp)) {
+      cmp.set('name', 'Header');
+      if (!cmp.getClasses?.()?.includes('em-head')) cmp.addClass('em-head');
+    } else if (isEmBadgeCell(cmp)) {
+      cmp.set('name', 'Highlight');
+      if (!cmp.getClasses?.()?.includes('em-badge')) cmp.addClass('em-badge');
+    } else if (isEmFootCell(cmp)) {
+      cmp.set('name', 'Unsubscribe footer');
+      if (!cmp.getClasses?.()?.includes('em-foot')) cmp.addClass('em-foot');
+    } else if (isEmBodyCell(cmp)) {
+      cmp.set('name', 'Body');
+      if (!cmp.getClasses?.()?.includes('em-body')) cmp.addClass('em-body');
+    } else if (isEmWrapTable(cmp)) {
+      cmp.set('name', 'Page background');
+    } else if (isEmCardTable(cmp)) {
+      cmp.set('name', 'Email card');
+    }
+    if (isEmailSectionComponent(cmp)) {
+      applySectionStyleSync(editor, cmp);
+    }
+  });
+}
+
 function finalizeEditorContent(editor) {
   ensureEditorUnsubscribeFooter(editor);
+  normalizeUnsubscribeFooters(editor);
+  migrateCssRulesToInlineStyles(editor);
+  normalizeEmailWrapTables(editor);
+  normalizeDefaultGrayTableBackgrounds(editor);
+  normalizeSectionBackgroundStyles(editor);
+  normalizeEmailSectionCells(editor);
   migrateEditorTextToSlots(editor);
   anchorCanvasViewTop(editor);
   syncCanvasFrameHeight(editor);
+}
+
+function findPageBackgroundTable(editor) {
+  const wrapper = getEditorWrapper(editor);
+  if (!wrapper) return null;
+  let wrap = null;
+  wrapper.onAll((cmp) => {
+    if (wrap || !isEmWrapTable(cmp)) return;
+    wrap = cmp;
+  });
+  return wrap;
+}
+
+function readComponentBackground(cmp) {
+  const style = cmp?.getStyle?.() || {};
+  const raw = style['background-color'] || style.background || '';
+  if (raw && raw !== 'transparent' && raw !== 'none') return raw;
+
+  const viewEl = cmp?.view?.el;
+  if (viewEl?.ownerDocument) {
+    try {
+      const computed = viewEl.ownerDocument.defaultView?.getComputedStyle(viewEl);
+      const bg = computed?.backgroundColor;
+      if (bg && bg !== 'transparent' && bg !== 'rgba(0, 0, 0, 0)') return bg;
+    } catch {
+      /* frame not ready */
+    }
+  }
+  return raw;
+}
+
+function syncPageBackgroundPreview(editor) {
+  const wrap = findPageBackgroundTable(editor);
+  const lm = editor.LayerManager;
+  const canvasEl = editor.Canvas?.getElement?.()?.querySelector('.gjs-cv-canvas');
+  const whiteFallback = { 'background-color': '#ffffff' };
+  const style = wrap && lm?.isVisible?.(wrap) !== false
+    ? (wrap.getStyle?.() || {})
+    : whiteFallback;
+
+  applyPageBackgroundStylesToElement(canvasEl, style);
+  try {
+    const doc = editor.Canvas?.getFrameEl?.()?.contentDocument;
+    applyPageBackgroundStylesToElement(doc?.body, style);
+  } catch {
+    /* frame not ready */
+  }
+  if (wrap) applyPageBackgroundStylesToElement(wrap.view?.el, wrap.getStyle?.() || {});
+}
+
+function isDefaultGrayPageBackground(value) {
+  if (!value) return false;
+  const v = String(value).replace(/\s+/g, '').toLowerCase();
+  return v === '#f9f9f9' || v === 'rgb(249,249,249)' || v === 'rgba(249,249,249,1)';
+}
+
+function normalizeEmailWrapTables(editor) {
+  const wrapper = getEditorWrapper(editor);
+  if (!wrapper) return;
+
+  let wrap = findPageBackgroundTable(editor);
+  if (!wrap) {
+    wrapper.components?.().forEach((child) => {
+      if (wrap || child.get?.('tagName') !== 'table') return;
+      child.addClass?.('em-wrap');
+      wrap = child;
+    });
+  }
+  if (!wrap) return;
+
+  wrap.set('name', 'Page background');
+  if (!wrap.getClasses?.()?.includes('em-wrap')) {
+    wrap.addClass('em-wrap');
+  }
+  wrap.addStyle({
+    width: '100%',
+    'min-height': '100%',
+  });
+  syncPageBackgroundPreview(editor);
+}
+
+function normalizeUnsubscribeFooters(editor) {
+  const wrapper = getEditorWrapper(editor);
+  if (!wrapper) return;
+  wrapper.onAll((cmp) => {
+    if (!isEmFootCell(cmp)) return;
+    if (!cmp.getClasses?.()?.includes('em-foot')) {
+      cmp.addClass('em-foot');
+    }
+    cmp.set('name', 'Unsubscribe footer');
+    const style = cmp.getStyle?.() || {};
+    if (!style.background && !style['background-color']) {
+      cmp.addStyle({ 'background-color': EM_FOOT_DEFAULT_STYLE['background-color'] });
+    }
+    applySectionStyleSync(editor, cmp);
+  });
 }
 
 /** Append standard footer when design has no unsubscribe link. */
@@ -859,14 +1479,20 @@ function setupSelectionConfigToolbar(editor) {
 }
 
 function toColorInputValue(cssColor) {
-  if (!cssColor) return '#374151';
-  if (/^#[0-9a-f]{3,8}$/i.test(cssColor)) {
-    if (cssColor.length === 4) {
-      return `#${cssColor[1]}${cssColor[1]}${cssColor[2]}${cssColor[2]}${cssColor[3]}${cssColor[3]}`;
+  if (!cssColor) return '#ffffff';
+  const trimmed = String(cssColor).trim();
+  if (/^#[0-9a-f]{3,8}$/i.test(trimmed)) {
+    if (trimmed.length === 4) {
+      return `#${trimmed[1]}${trimmed[1]}${trimmed[2]}${trimmed[2]}${trimmed[3]}${trimmed[3]}`;
     }
-    return cssColor.slice(0, 7);
+    return trimmed.slice(0, 7);
   }
-  return '#374151';
+  const rgbMatch = trimmed.match(/^rgba?\(\s*([\d.]+)\s*,\s*([\d.]+)\s*,\s*([\d.]+)/i);
+  if (rgbMatch) {
+    const toHex = (n) => Math.max(0, Math.min(255, Math.round(Number(n)))).toString(16).padStart(2, '0');
+    return `#${toHex(rgbMatch[1])}${toHex(rgbMatch[2])}${toHex(rgbMatch[3])}`;
+  }
+  return '#ffffff';
 }
 
 const EM_TEXT_BODY_STYLE = {
@@ -907,6 +1533,7 @@ function isEmTextSlot(cmp) {
 
 function isEmTextBody(cmp) {
   if (!cmp?.get) return false;
+  if (cmp.get('type') === 'em-text-body') return true;
   if (cmp.getClasses?.()?.includes('em-text-body')) return true;
   return cmp.get('tagName') === 'span' && isLegacyEmTextSlot(cmp.parent?.());
 }
@@ -929,19 +1556,173 @@ function getEmTextBody(cmp) {
   if (isLegacyEmTextSlot(cmp)) {
     return cmp.find?.('.em-text-body')?.[0] || cmp.components?.()?.at(0) || null;
   }
+  let parent = cmp.parent?.();
+  while (parent?.get) {
+    if (isEmTextBody(parent)) return parent;
+    if (parent.get('type') === 'wrapper') break;
+    parent = parent.parent?.();
+  }
   const slot = getEmTextSlot(cmp);
   return slot && isEmTextBody(slot) ? slot : null;
 }
 
-function isInsideEmFoot(cmp) {
-  let parent = cmp?.parent?.();
+function componentHasUnsubscribeLink(cmp) {
+  if (!cmp?.get) return false;
+  let found = false;
+  const visit = (node) => {
+    if (found || !node?.get) return;
+    if (node.is?.('link')) {
+      const href = String(node.getAttributes?.()?.href || '');
+      const content = String(node.get('content') || '');
+      if (href.includes('unsubscribe') || /\bUnsubscribe\b/i.test(content)) {
+        found = true;
+        return;
+      }
+    }
+    const content = node.get('content');
+    if (typeof content === 'string' && content.includes('{{unsubscribe_url}}')) {
+      found = true;
+      return;
+    }
+    node.components?.().forEach(visit);
+  };
+  visit(cmp);
+  return found;
+}
+
+function isEmFootCell(cmp) {
+  if (!cmp?.get) return false;
+  if (cmp.get('type') === 'em-foot') return true;
+  if (cmp.getClasses?.()?.includes('em-foot')) return true;
+  if (cmp.get('tagName') === 'td' && componentHasUnsubscribeLink(cmp)) return true;
+  return false;
+}
+
+function getEmFootCell(cmp) {
+  if (!cmp?.get) return null;
+  if (isEmFootCell(cmp)) return cmp;
+  if (cmp.get('tagName') === 'tr') {
+    let footChild = null;
+    cmp.components?.().forEach((child) => {
+      if (!footChild && isEmFootCell(child)) footChild = child;
+    });
+    if (footChild) return footChild;
+  }
+  let parent = cmp.parent?.();
   while (parent?.get) {
-    const cls = parent.getAttributes?.()?.class || '';
-    if (cls.includes('em-foot')) return true;
+    if (isEmFootCell(parent)) return parent;
     if (parent.get('type') === 'wrapper') break;
     parent = parent.parent?.();
   }
-  return false;
+  return null;
+}
+
+function isEmWrapTable(cmp) {
+  if (!cmp?.get || cmp.get('tagName') !== 'table') return false;
+  if (cmp.get('type') === 'em-wrap') return true;
+  return cmp.getClasses?.()?.includes('em-wrap');
+}
+
+function getEmWrapTable(cmp) {
+  if (!cmp?.get) return null;
+  let node = cmp;
+  while (node?.get) {
+    if (isEmWrapTable(node)) return node;
+    if (node.get('type') === 'wrapper') break;
+    node = node.parent?.();
+  }
+  return null;
+}
+
+function isEmBodyCell(cmp) {
+  if (!cmp?.get) return false;
+  if (cmp.get('type') === 'em-body') return true;
+  return cmp.getClasses?.()?.includes('em-body');
+}
+
+function isEmHeadCell(cmp) {
+  if (!cmp?.get) return false;
+  if (cmp.get('type') === 'em-head') return true;
+  return cmp.getClasses?.()?.includes('em-head');
+}
+
+function getEmHeadCell(cmp) {
+  if (!cmp?.get) return null;
+  if (isEmHeadCell(cmp)) return cmp;
+  let parent = cmp.parent?.();
+  while (parent?.get) {
+    if (isEmHeadCell(parent)) return parent;
+    if (isEmBodyCell(parent) || isEmFootCell(parent) || parent.get('type') === 'wrapper') break;
+    parent = parent.parent?.();
+  }
+  return null;
+}
+
+function getEmBadgeCell(cmp) {
+  if (!cmp?.get) return null;
+  if (isEmBadgeCell(cmp)) return cmp;
+  let parent = cmp.parent?.();
+  while (parent?.get) {
+    if (isEmBadgeCell(parent)) return parent;
+    if (isEmHeadCell(parent) || isEmBodyCell(parent) || isEmFootCell(parent) || parent.get('type') === 'wrapper') break;
+    parent = parent.parent?.();
+  }
+  return null;
+}
+
+function isEmBadgeCell(cmp) {
+  if (!cmp?.get) return false;
+  if (cmp.get('type') === 'em-badge') return true;
+  return cmp.getClasses?.()?.includes('em-badge');
+}
+
+function getEmBodyCell(cmp) {
+  if (!cmp?.get) return null;
+  if (isEmBodyCell(cmp)) return cmp;
+  let parent = cmp.parent?.();
+  while (parent?.get) {
+    if (isEmBodyCell(parent)) return parent;
+    if (isEmFootCell(parent) || parent.get('type') === 'wrapper') break;
+    parent = parent.parent?.();
+  }
+  return null;
+}
+
+function isEmCardTable(cmp) {
+  if (!cmp?.get || cmp.get('tagName') !== 'table') return false;
+  if (isEmWrapTable(cmp)) return false;
+  if (cmp.get('type') === 'em-card') return true;
+  if (!getEmWrapTable(cmp)) return false;
+  return !!cmp.find?.('.em-body')?.[0];
+}
+
+function getEmCardTable(cmp) {
+  if (!cmp?.get) return null;
+  if (isEmCardTable(cmp)) return cmp;
+  const body = getEmBodyCell(cmp);
+  if (body) {
+    let node = body.parent?.();
+    while (node?.get) {
+      if (isEmCardTable(node)) return node;
+      if (isEmWrapTable(node) || node.get('type') === 'wrapper') break;
+      node = node.parent?.();
+    }
+  }
+  let node = cmp;
+  while (node?.get) {
+    if (isEmCardTable(node)) return node;
+    if (node.get('type') === 'wrapper') break;
+    node = node.parent?.();
+  }
+  return null;
+}
+
+function isInsideEmCard(cmp) {
+  return !!getEmCardTable(cmp) && !isEmCardTable(cmp);
+}
+
+function isInsideEmFoot(cmp) {
+  return !!getEmFootCell(cmp) && !isEmFootCell(cmp);
 }
 
 function shouldWrapAsEmText(cmp) {
@@ -1087,13 +1868,314 @@ function registerEmTextComponents(editor, { isContentReady = () => true } = {}) 
     }
   });
 
-  editor.on('component:selected', (cmp) => {
+  editor.on('component:selected', (cmp, opts) => {
     ensureTextBodyResize(cmp);
+    if (opts?.fromLayers) return;
     if (isLegacyEmTextSlot(cmp)) {
       const body = getEmTextBody(cmp);
       if (body && editor.getSelected() === cmp) {
         requestAnimationFrame(() => editor.select(body));
       }
+    }
+  });
+}
+
+const EM_SECTION_STYLABLE = [
+  'background-color',
+  'background-image',
+  'background-repeat',
+  'background-size',
+  'background-position',
+  'background',
+  'padding',
+  'text-align',
+  'border',
+  'border-top',
+  'border-radius',
+];
+
+const EM_FOOT_DEFAULT_STYLE = {
+  'background-color': '',
+  padding: '20px 40px',
+  'text-align': 'center',
+  'border-top': '1px solid #e5e7eb',
+};
+
+const EM_BODY_DEFAULT_STYLE = {
+  padding: '40px',
+};
+
+const EM_HEAD_DEFAULT_STYLE = {
+  'background-color': '#1d4ed8',
+  padding: '24px 40px',
+  'text-align': 'center',
+};
+
+const EM_BADGE_DEFAULT_STYLE = {
+  'background-color': '#f5f3ff',
+  padding: '28px 40px',
+  'text-align': 'center',
+};
+
+const EM_WRAP_DEFAULT_STYLE = {
+  'background-color': '#ffffff',
+  padding: '32px 16px',
+  'font-family': 'Arial,sans-serif',
+  width: '100%',
+  'min-height': '100%',
+};
+
+const EMAIL_STYLE_MANAGER_SECTORS = [
+  {
+    name: 'Background',
+    open: true,
+    properties: [
+      'background-color',
+      'background-image',
+      'background-repeat',
+      'background-size',
+      'background-position',
+      'background',
+    ],
+  },
+  {
+    name: 'Dimension',
+    open: false,
+    properties: ['width', 'height', 'max-width', 'min-height', 'margin', 'padding'],
+  },
+  {
+    name: 'Typography',
+    open: false,
+    properties: [
+      'font-family',
+      'font-size',
+      'font-weight',
+      'letter-spacing',
+      'color',
+      'line-height',
+      'text-align',
+      'text-shadow',
+    ],
+  },
+  {
+    name: 'Decorations',
+    open: false,
+    properties: ['border-radius', 'border', 'box-shadow'],
+  },
+  {
+    name: 'Extra',
+    open: false,
+    properties: ['opacity', 'transition', 'transform'],
+  },
+];
+
+const EM_CARD_DEFAULT_STYLE = {
+  'background-color': '#ffffff',
+  'max-width': '600px',
+  'border-radius': '8px',
+};
+
+const EM_SECTION_INTERACTION = {
+  selectable: true,
+  hoverable: true,
+  highlightable: true,
+};
+
+function registerEmailSectionComponents(editor) {
+  editor.DomComponents.addType('em-foot', {
+    extend: 'cell',
+    isComponent: (el) => {
+      if (el.tagName !== 'TD') return false;
+      return (el.getAttribute('class') || '').split(/\s+/).includes('em-foot');
+    },
+    model: {
+      defaults: {
+        type: 'em-foot',
+        name: 'Unsubscribe footer',
+        stylable: EM_SECTION_STYLABLE,
+        style: EM_FOOT_DEFAULT_STYLE,
+        ...EM_SECTION_INTERACTION,
+      },
+    },
+  });
+
+  editor.DomComponents.addType('em-body', {
+    extend: 'cell',
+    isComponent: (el) => {
+      if (el.tagName !== 'TD') return false;
+      return (el.getAttribute('class') || '').split(/\s+/).includes('em-body');
+    },
+    model: {
+      defaults: {
+        type: 'em-body',
+        name: 'Body',
+        stylable: EM_SECTION_STYLABLE,
+        style: EM_BODY_DEFAULT_STYLE,
+        ...EM_SECTION_INTERACTION,
+      },
+    },
+  });
+
+  editor.DomComponents.addType('em-head', {
+    extend: 'cell',
+    isComponent: (el) => {
+      if (el.tagName !== 'TD') return false;
+      return (el.getAttribute('class') || '').split(/\s+/).includes('em-head');
+    },
+    model: {
+      defaults: {
+        type: 'em-head',
+        name: 'Header',
+        stylable: EM_SECTION_STYLABLE,
+        style: EM_HEAD_DEFAULT_STYLE,
+        ...EM_SECTION_INTERACTION,
+      },
+    },
+  });
+
+  editor.DomComponents.addType('em-badge', {
+    extend: 'cell',
+    isComponent: (el) => {
+      if (el.tagName !== 'TD') return false;
+      return (el.getAttribute('class') || '').split(/\s+/).includes('em-badge');
+    },
+    model: {
+      defaults: {
+        type: 'em-badge',
+        name: 'Highlight',
+        stylable: EM_SECTION_STYLABLE,
+        style: EM_BADGE_DEFAULT_STYLE,
+        ...EM_SECTION_INTERACTION,
+      },
+    },
+  });
+
+  editor.DomComponents.addType('em-wrap', {
+    extend: 'table',
+    isComponent: (el) => {
+      if (el.tagName !== 'TABLE') return false;
+      return (el.getAttribute('class') || '').split(/\s+/).includes('em-wrap');
+    },
+    model: {
+      defaults: {
+        type: 'em-wrap',
+        name: 'Page background',
+        stylable: EM_SECTION_STYLABLE,
+        style: EM_WRAP_DEFAULT_STYLE,
+        ...EM_SECTION_INTERACTION,
+      },
+    },
+  });
+
+  editor.DomComponents.addType('em-card', {
+    extend: 'table',
+    isComponent: (el) => {
+      if (el.tagName !== 'TABLE') return false;
+      if ((el.getAttribute('class') || '').split(/\s+/).includes('em-wrap')) return false;
+      return !!el.querySelector?.('.em-body');
+    },
+    model: {
+      defaults: {
+        type: 'em-card',
+        name: 'Email card',
+        stylable: EM_SECTION_STYLABLE,
+        style: EM_CARD_DEFAULT_STYLE,
+        ...EM_SECTION_INTERACTION,
+      },
+    },
+  });
+
+  const openBackgroundSector = () => {
+    editor.StyleManager?.getSectors?.()?.forEach((sector) => {
+      if (sector.getName?.() === 'Background') {
+        sector.set('open', true);
+      }
+    });
+  };
+
+  editor.on('component:styleUpdate', (cmp) => {
+    if (isEmWrapTable(cmp)) syncPageBackgroundPreview(editor);
+    applySectionStyleSync(editor, cmp);
+  });
+
+  const styleProps = ['background-color', 'background', 'background-image'];
+  styleProps.forEach((prop) => {
+    editor.on(`component:styleUpdate:${prop}`, (cmp) => {
+      if (isEmWrapTable(cmp)) syncPageBackgroundPreview(editor);
+      applySectionStyleSync(editor, cmp);
+    });
+  });
+
+  editor.on('style:property:update', () => {
+    const cmp = editor.getSelected();
+    if (!cmp || !isEmailSectionComponent(cmp)) return;
+    requestAnimationFrame(() => applyUserSectionBackgroundSync(editor, cmp));
+  });
+
+  const syncStyleableBackground = (cmp) => {
+    if (!cmp || !isEmailSectionComponent(cmp)) return;
+    requestAnimationFrame(() => applyUserSectionBackgroundSync(editor, cmp));
+  };
+  editor.on('styleable:change:background-color', syncStyleableBackground);
+  editor.on('styleable:change:background', syncStyleableBackground);
+  editor.on('styleable:change:background-image', syncStyleableBackground);
+
+  const isEditableContent = (cmp) => {
+    if (!isGjsComponent(cmp)) return false;
+    if (cmp.is('text') || cmp.is('link') || cmp.is('image')) return true;
+    if (isEmTextBody(cmp) || getEmTextSlot(cmp)) return true;
+    return false;
+  };
+
+  editor.on('component:selected', (cmp, opts) => {
+    if (editor.RichTextEditor?.isActive?.()) return;
+    if (opts?.fromLayers) {
+      if (isEmHeadCell(cmp) || isEmBadgeCell(cmp) || isEmFootCell(cmp) || isEmBodyCell(cmp) || isEmWrapTable(cmp) || isEmCardTable(cmp)) {
+        openBackgroundSector();
+        applySectionStyleSync(editor, cmp);
+      }
+      return;
+    }
+
+    const foot = getEmFootCell(cmp);
+    if (foot && !isEmFootCell(cmp) && editor.getSelected() === cmp) {
+      requestAnimationFrame(() => editor.select(foot));
+      return;
+    }
+
+    const head = getEmHeadCell(cmp);
+    if (head && !isEmHeadCell(cmp) && !isEditableContent(cmp) && editor.getSelected() === cmp) {
+      requestAnimationFrame(() => editor.select(head));
+      return;
+    }
+
+    const badge = getEmBadgeCell(cmp);
+    if (badge && !isEmBadgeCell(cmp) && !isEditableContent(cmp) && editor.getSelected() === cmp) {
+      requestAnimationFrame(() => editor.select(badge));
+      return;
+    }
+
+    const wrap = getEmWrapTable(cmp);
+    if (wrap && !isInsideEmCard(cmp) && !isEmWrapTable(cmp) && editor.getSelected() === cmp) {
+      requestAnimationFrame(() => editor.select(wrap));
+      return;
+    }
+
+    const body = getEmBodyCell(cmp);
+    if (
+      body
+      && !isEmBodyCell(cmp)
+      && !isEditableContent(cmp)
+      && !getEmFootCell(cmp)
+      && editor.getSelected() === cmp
+    ) {
+      requestAnimationFrame(() => editor.select(body));
+      return;
+    }
+
+    if (isEmHeadCell(cmp) || isEmBadgeCell(cmp) || isEmFootCell(cmp) || isEmBodyCell(cmp) || isEmWrapTable(cmp) || isEmCardTable(cmp)) {
+      openBackgroundSector();
+      applySectionStyleSync(editor, cmp);
     }
   });
 }
@@ -1498,12 +2580,47 @@ function stopDragCrosshairLoop() {
 
 function setupCanvasPixelRulers(editor) {
   let rafId = null;
+  let resizeGuideRaf = null;
+  let resizingComponent = null;
+
   const scheduleSync = () => {
     if (rafId) cancelAnimationFrame(rafId);
     rafId = requestAnimationFrame(() => {
       rafId = null;
       syncCanvasPixelRulers(editor);
     });
+  };
+
+  const stopResizeGuideLoop = () => {
+    if (resizeGuideRaf) cancelAnimationFrame(resizeGuideRaf);
+    resizeGuideRaf = null;
+  };
+
+  const startResizeGuideLoop = () => {
+    if (resizeGuideRaf) return;
+    const tick = () => {
+      if (!resizingComponent) {
+        resizeGuideRaf = null;
+        return;
+      }
+      syncCanvasPixelRulers(editor);
+      resizeGuideRaf = requestAnimationFrame(tick);
+    };
+    resizeGuideRaf = requestAnimationFrame(tick);
+  };
+
+  const onResizeStart = (payload) => {
+    const cmp = payload?.component || resolveEditorComponent(editor, payload);
+    if (!isGjsComponent(cmp) || cmp.get('type') === 'wrapper') return;
+    resizingComponent = cmp;
+    startResizeGuideLoop();
+    scheduleSync();
+  };
+
+  const onResizeEnd = () => {
+    resizingComponent = null;
+    stopResizeGuideLoop();
+    scheduleSync();
   };
 
   const attach = () => {
@@ -1535,6 +2652,8 @@ function setupCanvasPixelRulers(editor) {
     'component:styleUpdate',
     'component:selected',
     'component:deselected',
+    'component:resize:move',
+    'component:resize:update',
     'undo',
     'redo',
   ];
@@ -1555,6 +2674,8 @@ function setupCanvasPixelRulers(editor) {
     if (ev !== 'frame:load') editor.on(ev, scheduleSync);
   });
   editor.on('component:selected', onSelected);
+  editor.on('component:resize:start', onResizeStart);
+  editor.on('component:resize:end', onResizeEnd);
   window.addEventListener('resize', scheduleSync);
 
   let canvasScrollEl = null;
@@ -1580,6 +2701,8 @@ function setupCanvasPixelRulers(editor) {
 
   return () => {
     if (rafId) cancelAnimationFrame(rafId);
+    resizingComponent = null;
+    stopResizeGuideLoop();
     canvasScrollEl?.removeEventListener('scroll', onCanvasScroll);
     window.removeEventListener('resize', scheduleSync);
     rulerEvents.forEach((ev) => {
@@ -1587,6 +2710,8 @@ function setupCanvasPixelRulers(editor) {
     });
     editor.off('frame:load', onFrameLoad);
     editor.off('component:selected', onSelected);
+    editor.off('component:resize:start', onResizeStart);
+    editor.off('component:resize:end', onResizeEnd);
     resetRulerGeometryCache();
   };
 }
@@ -1667,7 +2792,18 @@ function shouldSnapComponentToCenter(cmp) {
 function getHorizontalOffset(cmp) {
   const target = resolveHorizontalDragTarget(cmp) || cmp;
   const style = target?.getStyle?.() || {};
-  return parseMarginPx(style['margin-left']);
+  const fromModel = parseMarginPx(style['margin-left']);
+  if (fromModel > 0) return fromModel;
+  const el = target?.getView?.()?.el;
+  if (el?.ownerDocument) {
+    try {
+      const computed = el.ownerDocument.defaultView?.getComputedStyle(el);
+      return parseMarginPx(computed?.marginLeft);
+    } catch {
+      /* frame not ready */
+    }
+  }
+  return fromModel;
 }
 
 function applyHorizontalOffset(cmp, px) {
@@ -1685,10 +2821,7 @@ function applyHorizontalOffset(cmp, px) {
       'max-width': '100%',
       'box-sizing': 'border-box',
     });
-    return;
-  }
-
-  if (target.is('image')) {
+  } else if (target.is('image')) {
     target.addStyle({
       display: 'block',
       'margin-top': '0',
@@ -1696,16 +2829,18 @@ function applyHorizontalOffset(cmp, px) {
       'margin-bottom': '0',
       'margin-left': `${offset}px`,
     });
-    return;
+  } else {
+    target.addStyle({
+      display: 'inline-block',
+      'margin-top': '0',
+      'margin-right': '0',
+      'margin-bottom': '0',
+      'margin-left': `${offset}px`,
+    });
   }
 
-  target.addStyle({
-    display: 'inline-block',
-    'margin-top': '0',
-    'margin-right': '0',
-    'margin-bottom': '0',
-    'margin-left': `${offset}px`,
-  });
+  const el = target.getView?.()?.el;
+  if (el) el.style.setProperty('margin-left', `${offset}px`, 'important');
 }
 
 function snapComponentToCenter(cmp, metrics) {
@@ -1893,8 +3028,9 @@ function setupCenterAlignGuides(editor) {
     const dx = e.clientX - hDrag.startX;
     const dy = e.clientY - hDrag.startY;
     if (!hDrag.moved) {
-      if (Math.abs(dx) < 4 && Math.abs(dy) < 4) return;
-      const horizontalIntent = e.altKey || Math.abs(dx) > Math.abs(dy);
+      if (Math.abs(dx) < 3 && Math.abs(dy) < 3) return;
+      const isTextOrImage = isHorizontallyMovable(hDrag.cmp);
+      const horizontalIntent = e.altKey || Math.abs(dx) >= Math.abs(dy) || (isTextOrImage && Math.abs(dx) >= 3);
       if (!horizontalIntent) {
         detachWindowDragListeners();
         hDrag = null;
@@ -1961,16 +3097,19 @@ function setupCenterAlignGuides(editor) {
 
   const onFrameMouseDown = (e) => {
     if (e.button !== 0) return;
+    if (editor.RichTextEditor?.isActive?.()) return;
+    if (e.target?.closest?.('.gjs-resizer-h, .gjs-resizer-c, .gjs-resizer')) return;
+
     const selected = editor.getSelected();
     if (!selected || selected.get('type') === 'wrapper') return;
     const viewEl = selected.getView?.()?.el;
     if (!viewEl?.contains(e.target)) return;
-    if (e.altKey) {
-      e.preventDefault();
-      e.stopPropagation();
-    }
+
     const dragTarget = resolveHorizontalDragTarget(selected);
     if (dragTarget) {
+      e.preventDefault();
+      e.stopPropagation();
+      cancelCanvasSorterDrag();
       beginHorizontalDrag(selected, e.clientX, e.clientY);
       return;
     }
@@ -2026,10 +3165,33 @@ function setupCenterAlignGuides(editor) {
     }
   };
 
+  const onResizeMove = (payload) => {
+    const cmp = payload?.component || resolveEditorComponent(editor, payload);
+    if (!isGjsComponent(cmp)) return;
+    scheduleSyncCanvasGuides(editor, cmp);
+  };
+
+  const onResizeEnd = () => {
+    scheduleSyncCanvasGuides(editor, editor.getSelected());
+  };
+
+  function scheduleSyncCanvasGuides(ed, cmp) {
+    requestAnimationFrame(() => {
+      syncCanvasPixelRulers(ed);
+      if (isHorizontallyMovable(cmp)) {
+        ensureAlignLayer();
+        renderCenterAlignGuide(getAlignLayer(), getComponentAlignMetrics(ed, cmp));
+      }
+    });
+  }
+
   dragStarts.forEach((ev) => editor.on(ev, onDragStart));
   dragEnds.forEach((ev) => editor.on(ev, onDragEnd));
   dragMoves.forEach((ev) => editor.on(ev, onDragMove));
   editor.on('component:styleUpdate', onStyleUpdate);
+  editor.on('component:resize:move', onResizeMove);
+  editor.on('component:resize:update', onResizeMove);
+  editor.on('component:resize:end', onResizeEnd);
   editor.on('frame:load', attachFrameListeners);
 
   const cleanup = () => {
@@ -2045,6 +3207,9 @@ function setupCenterAlignGuides(editor) {
     dragEnds.forEach((ev) => editor.off(ev, onDragEnd));
     dragMoves.forEach((ev) => editor.off(ev, onDragMove));
     editor.off('component:styleUpdate', onStyleUpdate);
+    editor.off('component:resize:move', onResizeMove);
+    editor.off('component:resize:update', onResizeMove);
+    editor.off('component:resize:end', onResizeEnd);
     editor.off('frame:load', attachFrameListeners);
     detachWindowDragListeners();
     detachFrameListeners();
@@ -2258,14 +3423,12 @@ const TEMPLATES = [
     description: 'Start from scratch',
     color: '#374151',
     html: `${RESPONSIVE_CSS}
-<table class="em-wrap" width="100%" cellpadding="0" cellspacing="0" style="font-family:Arial,sans-serif;background:#f9f9f9;padding:40px 8px;">
+<table class="em-wrap" width="100%" cellpadding="0" cellspacing="0" style="font-family:Arial,sans-serif;background-color:#ffffff;padding:40px 8px;">
   <tr><td align="center">
-    <table width="100%" cellpadding="0" cellspacing="0" style="max-width:600px;background:#ffffff;border-radius:8px;">
-      <tbody>
-        <tr><td class="em-body" style="padding:40px;">
+    <table width="100%" cellpadding="0" cellspacing="0" style="max-width:600px;background-color:#ffffff;border-radius:8px;overflow:hidden;">
+      <tr><td class="em-body" style="padding:40px;">
           ${emTextSlotHtml('Write your email content here.')}
-        </td></tr>${UNSUBSCRIBE_FOOTER_ROW}
-      </tbody>
+      </td></tr>${UNSUBSCRIBE_FOOTER_ROW}
     </table>
   </td></tr>
 </table>`,
@@ -2276,10 +3439,10 @@ const TEMPLATES = [
     description: 'Clean newsletter layout',
     color: '#1d4ed8',
     html: `${RESPONSIVE_CSS}
-<table class="em-wrap" width="100%" cellpadding="0" cellspacing="0" style="font-family:Arial,sans-serif;background:#f3f4f6;padding:32px 16px;">
+<table class="em-wrap" width="100%" cellpadding="0" cellspacing="0" style="font-family:Arial,sans-serif;background-color:#f3f4f6;padding:32px 16px;">
   <tr><td align="center">
-    <table width="100%" cellpadding="0" cellspacing="0" style="max-width:600px;background:#ffffff;border-radius:8px;overflow:hidden;">
-      <tr><td class="em-head" style="background:#1d4ed8;padding:24px 40px;text-align:center;">
+    <table width="100%" cellpadding="0" cellspacing="0" style="max-width:600px;background-color:#ffffff;border-radius:8px;overflow:hidden;">
+      <tr><td class="em-head" style="background-color:#1d4ed8;padding:24px 40px;text-align:center;">
         <h1 class="em-title" style="margin:0;color:#ffffff;font-size:26px;font-weight:700;">Your Company</h1>
       </td></tr>
       <tr><td class="em-body" style="padding:40px;">
@@ -2290,7 +3453,7 @@ const TEMPLATES = [
           <a class="em-btn" href="#" style="display:inline-block;background:#1d4ed8;color:#ffffff;text-decoration:none;padding:13px 32px;border-radius:6px;font-size:15px;font-weight:600;">Read More →</a>
         </td></tr></table>
       </td></tr>
-      <tr><td class="em-foot" style="background:#f9fafb;padding:20px 40px;text-align:center;border-top:1px solid #e5e7eb;">
+      <tr><td class="em-foot" style="background-color:#f9fafb;padding:20px 40px;text-align:center;border-top:1px solid #e5e7eb;">
         <p style="margin:0;color:#9ca3af;font-size:12px;">You received this because you signed up for our newsletter.<br><a href="{{unsubscribe_url}}" style="color:#6b7280;text-decoration:underline;">Unsubscribe</a></p>
       </td></tr>
     </table>
@@ -2303,10 +3466,10 @@ const TEMPLATES = [
     description: 'Bold offer with CTA',
     color: '#d97706',
     html: `${RESPONSIVE_CSS}
-<table class="em-wrap" width="100%" cellpadding="0" cellspacing="0" style="font-family:Arial,sans-serif;background:#fffbeb;padding:32px 16px;">
+<table class="em-wrap" width="100%" cellpadding="0" cellspacing="0" style="font-family:Arial,sans-serif;background-color:#fffbeb;padding:32px 16px;">
   <tr><td align="center">
-    <table width="100%" cellpadding="0" cellspacing="0" style="max-width:600px;background:#ffffff;border-radius:8px;overflow:hidden;">
-      <tr><td class="em-head" style="background:#f59e0b;background:linear-gradient(135deg,#f59e0b,#d97706);padding:48px 40px;text-align:center;">
+    <table width="100%" cellpadding="0" cellspacing="0" style="max-width:600px;background-color:#ffffff;border-radius:8px;overflow:hidden;">
+      <tr><td class="em-head" style="background-color:#f59e0b;background-image:linear-gradient(135deg,#f59e0b,#d97706);padding:48px 40px;text-align:center;">
         <p style="margin:0 0 8px;color:#fffbeb;font-size:14px;font-weight:600;text-transform:uppercase;letter-spacing:2px;">Limited Time Offer</p>
         <h1 class="em-title" style="margin:0 0 12px;color:#ffffff;font-size:48px;font-weight:800;line-height:1;">50% OFF</h1>
         <p style="margin:0;color:#fef3c7;font-size:17px;">Everything in our store — this weekend only</p>
@@ -2319,7 +3482,7 @@ const TEMPLATES = [
         </div><br>
         <a class="em-btn" href="#" style="display:inline-block;background:#d97706;color:#ffffff;text-decoration:none;padding:14px 40px;border-radius:6px;font-size:16px;font-weight:700;">Shop Now →</a>
       </td></tr>
-      <tr><td class="em-foot" style="background:#f9fafb;padding:20px 40px;text-align:center;border-top:1px solid #e5e7eb;">
+      <tr><td class="em-foot" style="background-color:#f9fafb;padding:20px 40px;text-align:center;border-top:1px solid #e5e7eb;">
         <p style="margin:0;color:#9ca3af;font-size:12px;">You are receiving this promotional email from us.<br><a href="{{unsubscribe_url}}" style="color:#6b7280;text-decoration:underline;">Unsubscribe</a></p>
       </td></tr>
     </table>
@@ -2332,10 +3495,10 @@ const TEMPLATES = [
     description: 'Onboarding email',
     color: '#059669',
     html: `${RESPONSIVE_CSS}
-<table class="em-wrap" width="100%" cellpadding="0" cellspacing="0" style="font-family:Arial,sans-serif;background:#f0fdf4;padding:32px 16px;">
+<table class="em-wrap" width="100%" cellpadding="0" cellspacing="0" style="font-family:Arial,sans-serif;background-color:#f0fdf4;padding:32px 16px;">
   <tr><td align="center">
-    <table width="100%" cellpadding="0" cellspacing="0" style="max-width:600px;background:#ffffff;border-radius:8px;overflow:hidden;">
-      <tr><td class="em-head" style="background:#059669;padding:36px 40px;text-align:center;">
+    <table width="100%" cellpadding="0" cellspacing="0" style="max-width:600px;background-color:#ffffff;border-radius:8px;overflow:hidden;">
+      <tr><td class="em-head" style="background-color:#059669;padding:36px 40px;text-align:center;">
         <div style="width:64px;height:64px;background:#ffffff;border-radius:50%;display:inline-block;line-height:64px;margin-bottom:16px;font-size:28px;">👋</div>
         <h1 class="em-title" style="margin:0;color:#ffffff;font-size:26px;font-weight:700;">Welcome aboard!</h1>
       </td></tr>
@@ -2366,7 +3529,7 @@ const TEMPLATES = [
           <a class="em-btn" href="#" style="display:inline-block;background:#059669;color:#ffffff;text-decoration:none;padding:13px 36px;border-radius:6px;font-size:15px;font-weight:600;">Get Started →</a>
         </div>
       </td></tr>
-      <tr><td class="em-foot" style="background:#f9fafb;padding:20px 40px;text-align:center;border-top:1px solid #e5e7eb;">
+      <tr><td class="em-foot" style="background-color:#f9fafb;padding:20px 40px;text-align:center;border-top:1px solid #e5e7eb;">
         <p style="margin:0;color:#9ca3af;font-size:12px;">You are receiving this email because you signed up for our list.<br><a href="{{unsubscribe_url}}" style="color:#6b7280;text-decoration:underline;">Unsubscribe</a></p>
       </td></tr>
     </table>
@@ -2379,15 +3542,15 @@ const TEMPLATES = [
     description: 'Product or news update',
     color: '#7c3aed',
     html: `${RESPONSIVE_CSS}
-<table class="em-wrap" width="100%" cellpadding="0" cellspacing="0" style="font-family:Arial,sans-serif;background:#faf5ff;padding:32px 16px;">
+<table class="em-wrap" width="100%" cellpadding="0" cellspacing="0" style="font-family:Arial,sans-serif;background-color:#faf5ff;padding:32px 16px;">
   <tr><td align="center">
-    <table width="100%" cellpadding="0" cellspacing="0" style="max-width:600px;background:#ffffff;border-radius:8px;overflow:hidden;">
+    <table width="100%" cellpadding="0" cellspacing="0" style="max-width:600px;background-color:#ffffff;border-radius:8px;overflow:hidden;">
       <tr><td class="em-body" style="padding:40px 40px 0;text-align:center;">
         <span style="display:inline-block;background:#ede9fe;color:#7c3aed;font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:2px;padding:6px 16px;border-radius:20px;">Announcement</span>
         <h1 class="em-title" style="margin:20px 0 16px;color:#111827;font-size:28px;font-weight:800;line-height:1.3;">We're launching something big</h1>
         <p style="margin:0 0 32px;color:#6b7280;font-size:16px;line-height:1.7;">Hi {{name}}, after months of hard work, we're excited to share what we've been building.</p>
       </td></tr>
-      <tr><td class="em-badge" style="background:#f5f3ff;padding:28px 40px;text-align:center;">
+      <tr><td class="em-badge" style="background-color:#f5f3ff;padding:28px 40px;text-align:center;">
         <p style="margin:0 0 8px;color:#5b21b6;font-size:14px;font-weight:600;">KEY HIGHLIGHTS</p>
         <p style="margin:0;color:#374151;font-size:15px;line-height:1.8;">✦ Feature one — describe it briefly<br>✦ Feature two — describe it briefly<br>✦ Feature three — describe it briefly</p>
       </td></tr>
@@ -2395,7 +3558,7 @@ const TEMPLATES = [
         <p style="margin:0 0 24px;color:#4b5563;font-size:15px;line-height:1.7;">Ready to experience it? Click below to be among the first to try it.</p>
         <a class="em-btn" href="#" style="display:inline-block;background:#7c3aed;color:#ffffff;text-decoration:none;padding:13px 36px;border-radius:6px;font-size:15px;font-weight:600;">Learn More →</a>
       </td></tr>
-      <tr><td class="em-foot" style="background:#f9fafb;padding:20px 40px;text-align:center;border-top:1px solid #e5e7eb;">
+      <tr><td class="em-foot" style="background-color:#f9fafb;padding:20px 40px;text-align:center;border-top:1px solid #e5e7eb;">
             <p style="margin:0;color:#9ca3af;font-size:12px;">You are receiving this email because you subscribed to our list.<br><a href="{{unsubscribe_url}}" style="color:#6b7280;text-decoration:underline;">Unsubscribe</a></p>
           </td></tr>
         </table>
@@ -2426,7 +3589,18 @@ function readStoredPanelWidth(key) {
 }
 
 // ─── GrapesJS Editor Component ───────────────────────────────────────────────
-function EmailEditor({ initialHtml, initialJson, onSave, onSaveTemplate, saveLabel = 'Save Design', workspaceId }) {
+function EmailEditor({
+  initialHtml,
+  initialJson,
+  onSave,
+  onSaveTemplate,
+  saveLabel = 'Save Design',
+  workspaceId,
+  onBack,
+  backLabel = '← Back',
+  toolbarTitle,
+  backDisabled = false,
+}) {
   const containerRef = useRef(null);
   const editorRef    = useRef(null);
   const panelWidthsRef = useRef({ left: SIDE_PANEL_DEFAULT_WIDTH, right: SIDE_PANEL_DEFAULT_WIDTH });
@@ -2541,6 +3715,8 @@ function EmailEditor({ initialHtml, initialJson, onSave, onSaveTemplate, saveLab
       height: '100%',
       width: 'auto',
       storageManager: false,
+      avoidInlineStyle: false,
+      canvasCss: 'body { background-color: #ffffff; } table[data-gjs-highlightable] { background-color: #ffffff; }',
       plugins: [gjsNewsletter],
       pluginsOpts: {
         [gjsNewsletter]: {
@@ -2560,14 +3736,18 @@ function EmailEditor({ initialHtml, initialJson, onSave, onSaveTemplate, saveLab
       },
       panels: { defaults: [] },
       blockManager: { appendTo: '#gjs-blocks-panel' },
-      styleManager: { appendTo: '#gjs-styles-panel' },
-      layerManager: { appendTo: '#gjs-layers-panel' },
+      styleManager: {
+        appendTo: '#gjs-styles-panel',
+        sectors: EMAIL_STYLE_MANAGER_SECTORS,
+      },
+      layerManager: buildEmailLayerManagerConfig(),
       traitManager: { appendTo: '#gjs-traits-panel' },
       ...uploadConfig,
     });
 
     registerMergeTagBlocks(editor);
     registerEmTextComponents(editor, { isContentReady: () => contentReady });
+    registerEmailSectionComponents(editor);
     registerTextLayoutBlocks(editor);
     setupCanvasResize(editor);
     setupCanvasAutoHeight(editor);
@@ -2595,6 +3775,7 @@ function EmailEditor({ initialHtml, initialJson, onSave, onSaveTemplate, saveLab
 
     const removeSelectionConfig = setupSelectionConfigToolbar(editor);
     const removeLayerTreeReveal = setupLayerTreeRevealOnSelect(editor);
+    const removeLayerPanelEnhancements = setupLayerPanelEnhancements(editor);
 
     if (hasUsableProjectJson(initialJson)) {
       try { editor.loadProjectData(JSON.parse(initialJson)); } catch {}
@@ -2683,6 +3864,7 @@ function EmailEditor({ initialHtml, initialJson, onSave, onSaveTemplate, saveLab
         removeCenterAlignGuides();
         removeSelectionConfig();
         removeLayerTreeReveal();
+        removeLayerPanelEnhancements();
         if (editorRef.current) {
           editorRef.current.destroy();
           editorRef.current = null;
@@ -2698,6 +3880,7 @@ function EmailEditor({ initialHtml, initialJson, onSave, onSaveTemplate, saveLab
       removeCenterAlignGuides();
       removeSelectionConfig();
       removeLayerTreeReveal();
+      removeLayerPanelEnhancements();
       if (editorRef.current) {
         editorRef.current.destroy();
         editorRef.current = null;
@@ -2707,7 +3890,7 @@ function EmailEditor({ initialHtml, initialJson, onSave, onSaveTemplate, saveLab
 
   const buildHtmlFromEditor = () => {
     const e = editorRef.current;
-    const css  = EMAIL_BASE_CSS + e.getCss({ onlyMatched: false });
+    const css = EMAIL_BASE_CSS.trim() + e.getCss({ onlyMatched: false });
     const body = normalizeEmailImages(
       stripMergeTagWrappers(
         ensureUnsubscribeLinksInHtml(
@@ -2728,16 +3911,57 @@ function EmailEditor({ initialHtml, initialJson, onSave, onSaveTemplate, saveLab
     const html = editorRef.current.getHtml();
     if (html.includes('{{unsubscribe_url}}')) return;
     editorRef.current.addComponents(UNSUBSCRIBE_FOOTER_BLOCK);
+    requestAnimationFrame(() => normalizeUnsubscribeFooters(editorRef.current));
   };
+
+  const selectPageBackground = () => {
+    const editor = editorRef.current;
+    if (!editor) return;
+    normalizeEmailWrapTables(editor);
+    const wrap = findPageBackgroundTable(editor);
+    if (!wrap) {
+      window.alert('No page background layer found.');
+      return;
+    }
+    setRightPanelOpen(true);
+    editor.select(wrap);
+    wrap.view?.el?.scrollIntoView?.({ behavior: 'smooth', block: 'nearest' });
+  };
+
+  const handleExpandAllLayers = () => setAllLayersOpen(editorRef.current, true);
+  const handleCollapseAllLayers = () => setAllLayersOpen(editorRef.current, false);
 
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', height: '100%' }}>
       {/* Editor toolbar */}
       <div className="gjs-toolbar-bar">
-        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+          {onBack && (
+            <button
+              type="button"
+              className="btn btn--secondary btn--sm"
+              onClick={onBack}
+              disabled={backDisabled}
+            >
+              {backLabel}
+            </button>
+          )}
+          {toolbarTitle && (
+            <span style={{ color: 'var(--text-muted)', fontSize: 14, marginRight: 4 }}>
+              {toolbarTitle}
+            </span>
+          )}
           <button type="button" className="gjs-merge-btn" onClick={appendUnsubscribeFooter} title="Add footer with {{unsubscribe_url}}">
             + Unsubscribe footer
+          </button>
+          <button
+            type="button"
+            className="gjs-merge-btn"
+            onClick={selectPageBackground}
+            title="Select page background and edit color in Styles panel"
+          >
+            Page background
           </button>
           {workspaceId && (
             <button
@@ -2845,7 +4069,30 @@ function EmailEditor({ initialHtml, initialJson, onSave, onSaveTemplate, saveLab
                 <FiChevronRight size={16} />
               </button>
             </div>
-            <div id="gjs-layers-panel" style={{ borderBottom: '1px solid rgba(255,255,255,0.06)', paddingBottom: 8, marginBottom: 8 }} />
+            <div className="gjs-layers-section">
+              <div className="gjs-layers-section__head">
+                <div className="gjs-side-panel__subtitle gjs-layers-section__title">Layers</div>
+                <div className="gjs-layers-toolbar">
+                  <button
+                    type="button"
+                    className="gjs-layers-toolbar__btn"
+                    onClick={handleExpandAllLayers}
+                    title="Expand all layers"
+                  >
+                    Expand all
+                  </button>
+                  <button
+                    type="button"
+                    className="gjs-layers-toolbar__btn"
+                    onClick={handleCollapseAllLayers}
+                    title="Collapse all layers"
+                  >
+                    Collapse all
+                  </button>
+                </div>
+              </div>
+              <div id="gjs-layers-panel" className="gjs-layers-panel" />
+            </div>
             <div className="gjs-side-panel__subtitle">Styles</div>
             <div id="gjs-styles-panel" style={{ overflow: 'auto', flex: 1 }} />
             <div id="gjs-traits-panel" />
@@ -3222,12 +4469,6 @@ export default function CampaignEditor() {
   if (editorMode) {
     return (
       <div style={{ position: 'fixed', inset: 0, zIndex: 1000, background: '#1a1a2e', display: 'flex', flexDirection: 'column' }}>
-        <div className="gjs-topbar">
-          <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-            <button className="btn btn--secondary btn--sm" onClick={() => setEditorMode(false)}>← Back</button>
-            <span style={{ color: 'var(--text-muted)', fontSize: 14 }}>{details.name}</span>
-          </div>
-        </div>
         <div style={{ flex: 1, overflow: 'hidden' }}>
           <EmailEditor
             initialHtml={savedHtml || selectedTemplateHtml}
@@ -3235,6 +4476,9 @@ export default function CampaignEditor() {
             onSave={handleDesignSave}
             onSaveTemplate={handleSaveTemplate}
             workspaceId={workspaceId}
+            onBack={() => setEditorMode(false)}
+            backLabel="← Back"
+            toolbarTitle={details.name}
           />
         </div>
 

@@ -201,16 +201,6 @@ export default function EmailTemplates() {
     return (
       <>
         <div style={{ position: 'fixed', inset: 0, zIndex: 1000, background: '#1a1a2e', display: 'flex', flexDirection: 'column' }}>
-          <div className="gjs-topbar">
-            <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-              <button type="button" className="btn btn--secondary btn--sm" onClick={() => setEditing(null)} disabled={saving}>
-                ← Back to templates
-              </button>
-              <span style={{ color: 'var(--text-muted)', fontSize: 14 }}>
-                {editing.id ? `Editing: ${editing.name}` : 'New template'}
-              </span>
-            </div>
-          </div>
           {error && (
             <div className="import-error-msg" style={{ margin: '8px 16px 0' }}>{error}</div>
           )}
@@ -222,6 +212,10 @@ export default function EmailTemplates() {
               onSave={requestSave}
               saveLabel="Save template"
               workspaceId={workspaceId}
+              onBack={() => setEditing(null)}
+              backLabel="← Back to templates"
+              toolbarTitle={editing.id ? `Editing: ${editing.name}` : 'New template'}
+              backDisabled={saving}
             />
           </div>
         </div>

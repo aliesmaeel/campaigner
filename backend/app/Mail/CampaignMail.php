@@ -41,7 +41,7 @@ class CampaignMail extends Mailable
     public static function mergeTagsForHtml(Contact $contact): array
     {
         return array_map(
-            static fn (string $value): string => htmlspecialchars($value, ENT_QUOTES, 'UTF-8'),
+            static fn(string $value): string => htmlspecialchars($value, ENT_QUOTES, 'UTF-8'),
             self::mergeTags($contact),
         );
     }
@@ -127,7 +127,7 @@ class CampaignMail extends Mailable
     private function defaultUnsubscribeFooter(string $href): string
     {
         return '<table width="100%" cellpadding="0" cellspacing="0" style="max-width:600px;margin:24px auto 0;font-family:Arial,sans-serif;">'
-            . '<tr><td style="padding:20px 40px;text-align:center;border-top:1px solid #e5e7eb;background:#f9fafb;">'
+            . '<tr><td style="padding:20px 40px;text-align:center;border-top:1px solid #e5e7eb;background:white;">'
             . '<p style="margin:0;font-size:12px;color:#9ca3af;">You are receiving this email because you subscribed to our list.<br>'
             . '<a href="' . $href . '" target="_blank" style="color:#6b7280;text-decoration:underline;">Unsubscribe</a></p>'
             . '</td></tr></table>';
@@ -155,7 +155,7 @@ class CampaignMail extends Mailable
 
         return preg_replace_callback(
             '/\{\{\s*(name|email|first_name|last_name)\s*\}\}/i',
-            static fn (array $m): string => '{{' . strtolower($m[1]) . '}}',
+            static fn(array $m): string => '{{' . strtolower($m[1]) . '}}',
             $html,
         ) ?? $html;
     }

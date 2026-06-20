@@ -176,6 +176,39 @@ class EmailHtml
             || str_contains($html, 'em-foot');
     }
 
+    /** Append mobile layout rules when older saved templates omitted them. */
+    public static function appendResponsiveStylesToHead(string $head): string
+    {
+        if (preg_match('/@media\s+only\s+screen\s+and\s+\(\s*max-width\s*:\s*600px\s*\)/i', $head)) {
+            return $head;
+        }
+
+        return $head . '<style type="text/css">' . self::responsiveMediaCss() . '</style>';
+    }
+
+    private static function responsiveMediaCss(): string
+    {
+        return '@media only screen and (max-width:600px){'
+            . '.em-wrap{padding:16px 8px!important}'
+            . '.em-head{padding:20px!important}'
+            . '.em-body{padding:24px 20px!important}'
+            . '.em-foot{padding:16px 20px!important}'
+            . '.em-title{font-size:20px!important;line-height:1.3!important}'
+            . '.em-btn{display:block!important;width:100%!important;box-sizing:border-box!important;text-align:center!important}'
+            . '.em-code{padding:12px 20px!important}'
+            . '.em-step-num{width:28px!important;height:28px!important;font-size:12px!important}'
+            . '.em-badge{padding:16px 20px!important}'
+            . '.em-text-row__col{display:block!important;width:100%!important;}'
+            . '.em-text-body.em-text-half{display:block!important;width:100%!important;}'
+            . '.em-text-body{display:block!important;width:100%!important;max-width:100%!important;margin-left:0!important;margin-right:0!important;}'
+            . '.em-text-slot{width:100%!important;}'
+            . 'table{max-width:100%!important;}'
+            . 'table[width]{width:100%!important;max-width:100%!important;}'
+            . '.em-wrap table{width:100%!important;max-width:100%!important;}'
+            . 'img,.em-img{max-width:100%!important;height:auto!important;}'
+            . '}';
+    }
+
     /**
      * Rebuild a single valid HTML document; optionally append footer inside <body>.
      */
@@ -194,6 +227,7 @@ class EmailHtml
                 $head = $extracted;
             }
         }
+        $head = self::appendResponsiveStylesToHead($head);
 
         if (preg_match('/<body[^>]*>(.*)<\/body>/is', $html, $m)) {
             $body = $m[1];

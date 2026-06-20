@@ -1,0 +1,6 @@
+# Local development helpers (machine-specific, do not commit)
+.dev-logs/
+start-project
+stop-project
+scripts/dev-start.sh
+scripts/dev-stop.sh
