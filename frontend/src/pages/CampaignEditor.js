@@ -2,7 +2,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import { API_BASE } from '../config';
 import axios from 'axios';
 import { useParams, useNavigate } from 'react-router-dom';
-import { FiX } from 'react-icons/fi';
+import { FiX, FiChevronLeft, FiChevronRight, FiGrid, FiLayers } from 'react-icons/fi';
 import grapesjs from 'grapesjs';
 import gjsNewsletter from 'grapesjs-preset-newsletter';
 import 'grapesjs/dist/css/grapes.min.css';
@@ -210,6 +210,58 @@ function anchorCanvasViewTop(editor) {
   }
 }
 
+/** Collapse the layer tree on canvas select; open only the selected node if it has children. */
+function syncLayerTreeOnCanvasSelect(editor, component) {
+  const lm = editor.LayerManager;
+  if (!lm || !isGjsComponent(component)) return;
+
+  const opened = lm.model?.get?.('opened');
+  if (opened) {
+    Object.keys(opened).forEach((cid) => {
+      opened[cid].set('open', false);
+      delete opened[cid];
+    });
+  }
+
+  const collapseAll = (cmp) => {
+    if (!isGjsComponent(cmp)) return;
+    if (lm.getComponents(cmp).length) {
+      lm.setOpen(cmp, false);
+    }
+    cmp.components().forEach(collapseAll);
+  };
+
+  const root = editor.getWrapper();
+  if (root) collapseAll(root);
+
+  if (lm.getComponents(component).length) {
+    lm.setOpen(component, true);
+    if (opened) opened[component.cid] = component;
+  }
+
+  const scrollLayers = lm.getConfig?.()?.scrollLayers;
+  const layerEl = component.viewLayer?.el;
+  if (layerEl && scrollLayers) {
+    layerEl.scrollIntoView(scrollLayers);
+  }
+}
+
+/** Canvas clicks sync the body tree: collapse unrelated nodes and ancestors. */
+function setupLayerTreeRevealOnSelect(editor) {
+  const onSelected = (cmp, opts) => {
+    if (opts?.fromLayers) return;
+    requestAnimationFrame(() => {
+      requestAnimationFrame(() => {
+        const selected = editor.getSelected() || cmp;
+        if (selected) syncLayerTreeOnCanvasSelect(editor, selected);
+      });
+    });
+  };
+
+  editor.on('component:selected', onSelected);
+  return () => editor.off('component:selected', onSelected);
+}
+
 /** Styles/layers live in our side panels — drop GrapesJS's built-in 15% right rail. */
 function setupGrapesEditorLayout(editor) {
   const apply = () => {
@@ -331,242 +383,7 @@ function stripMergeTagWrappers(html) {
 
 const MERGE_TAG_LINK_ICON = '<svg viewBox="0 0 24 24"><path fill="currentColor" d="M3.9,12C3.9,10.29 5.29,8.9 7,8.9H11V7H7A5,5 0 0,0 2,12A5,5 0 0,0 7,17H11V15.1H7C5.29,15.1 3.9,13.71 3.9,12M8,13H16V11H8V13M17,7H13V8.9H17C18.71,8.9 20.1,10.29 20.1,12C20.1,13.71 18.71,15.1 17,15.1H13V17H17A5,5 0 0,0 22,12A5,5 0 0,0 17,7Z"/></svg>';
 
-const MERGE_TAG_TOKENS = {
-  'merge-name': '{{name}}',
-  'merge-email': '{{email}}',
-};
-
-/** Last text block the user edited — kept when merge-tag click steals selection. */
-let lastTextInsertTarget = null;
-
-function isEphemeralMergeParagraph(cmp) {
-  if (!cmp?.get || !isEmTextBody(cmp)) return false;
-  const html = (cmp.get('content') || '').trim();
-  if (!html) return false;
-  const withoutMerge = html
-    .replace(/<span[^>]*class="[^"]*em-merge-tag[^"]*"[^>]*>[\s\S]*?<\/span>/gi, '')
-    .replace(/<br\s*\/?>/gi, '')
-    .trim();
-  return !withoutMerge;
-}
-
-function rememberTextInsertTarget(cmp) {
-  if (!isGjsComponent(cmp)) return;
-  if (isEphemeralMergeParagraph(cmp)) return;
-  const body = getEmTextBody(cmp);
-  if (body) {
-    lastTextInsertTarget = body;
-    return;
-  }
-  if (cmp.is?.('text') && cmp.get('type') !== 'wrapper') {
-    lastTextInsertTarget = cmp;
-  }
-}
-
-function syncActiveTextContent(editor, target) {
-  if (!target?.get) return;
-  const rte = editor.RichTextEditor;
-  if (rte?.isActive?.()) {
-    const live = typeof rte.getContent === 'function' ? rte.getContent() : null;
-    if (live != null) {
-      target.set('content', live);
-    }
-    rte.disable();
-    return;
-  }
-  const el = target.getView?.()?.el;
-  if (!el) return;
-  const domContent = el.innerHTML;
-  const modelContent = target.get('content') || '';
-  if (domContent && domContent !== modelContent) {
-    target.set('content', domContent);
-  }
-}
-
-function resolveMergeInsertTarget(editor) {
-  const selected = editor.getSelected?.();
-  const fromSelected = getEmTextBody(selected);
-  if (fromSelected?.get?.()) return fromSelected;
-  if (selected?.is?.('text') && selected.get('type') !== 'wrapper') return selected;
-  if (lastTextInsertTarget?.get?.()) return lastTextInsertTarget;
-  return null;
-}
-
-function mergeTagAlreadyInHtml(html, tag) {
-  if (!html || !tag) return false;
-  return html.includes(tag) || html.includes(mergeTagSpanHtml(tag));
-}
-
-function mergeTagSpanHtml(tag) {
-  return `<span class="em-merge-tag" data-merge="${tag}" contenteditable="false">${tag}</span>`;
-}
-
-function getSelectedTextTarget(editor) {
-  const selected = editor.getSelected?.();
-  if (!isGjsComponent(selected)) return null;
-  const body = getEmTextBody(selected);
-  if (isGjsComponent(body)) return body;
-  if (selected.is('text')) return selected;
-  return null;
-}
-
-function insertMergeTagIntoSelection(editor, tag) {
-  const target = resolveMergeInsertTarget(editor);
-  if (!target) return false;
-
-  syncActiveTextContent(editor, target);
-
-  const html = target.get('content') || '';
-  if (mergeTagAlreadyInHtml(html, tag)) {
-    editor.select(target);
-    return true;
-  }
-
-  const token = mergeTagSpanHtml(tag);
-  const rte = editor.RichTextEditor;
-  const spacer = html && !/\s$/.test(html) && !html.endsWith('>') ? ' ' : '';
-  const nextContent = `${html}${spacer}${token}`;
-
-  editor.select(target);
-  target.set('content', nextContent);
-  editor.select(target);
-  target.getView?.()?.render?.();
-
-  if (rte) {
-    requestAnimationFrame(() => {
-      editor.select(target);
-      target.getView?.()?.onActive?.({});
-    });
-  }
-
-  return true;
-}
-
-function insertMergeTagByBlockId(editor, blockId) {
-  const tag = MERGE_TAG_TOKENS[blockId];
-  if (!tag || !editor) return false;
-  return insertMergeTagIntoSelection(editor, tag);
-}
-
-function insertUnsubscribeLinkIntoSelection(editor) {
-  const target = getSelectedTextTarget(editor);
-  const link = '<a href="{{unsubscribe_url}}" style="color:#6b7280;text-decoration:underline;">Unsubscribe</a>';
-  if (!target) {
-    editor.addComponents(link);
-    return true;
-  }
-  const html = target.get('content') || '';
-  const spacer = html && !/\s$/.test(html) ? ' ' : '';
-  target.set('content', `${html}${spacer}${link}`);
-  editor.select(target);
-  return true;
-}
-
-function appendMergeTagToTextBody(body, tag) {
-  if (!body?.get) return false;
-  const html = body.get('content') || '';
-  if (mergeTagAlreadyInHtml(html, tag)) return true;
-  const token = mergeTagSpanHtml(tag);
-  const spacer = html && !/\s$/.test(html) && !html.endsWith('>') ? ' ' : '';
-  body.set('content', `${html}${spacer}${token}`);
-  body.getView?.()?.render?.();
-  return true;
-}
-
-function normalizeDroppedMergeTag(editor, dropped, tag) {
-  if (isEmTextBody(dropped)) return;
-  const parent = dropped.parent?.();
-  if (!parent) return;
-  const index = typeof dropped.index === 'function' ? dropped.index() : parent.components().length;
-  const inner = (dropped.get('content') || '').includes('{{')
-    ? dropped.get('content')
-    : mergeTagSpanHtml(tag);
-  dropped.remove();
-  parent.components().add(emTextSlotHtml(inner), { at: index });
-}
-
-function handleMergeTagBlockDrop(editor, components, block) {
-  const id = block?.get?.('id') || block?.id;
-  const tag = MERGE_TAG_TOKENS[id];
-  if (!tag) return;
-
-  const dropped = Array.isArray(components) ? components[0] : components;
-  if (!isGjsComponent(dropped)) return;
-
-  requestAnimationFrame(() => {
-    const target = resolveMergeInsertTarget(editor);
-
-    if (target?.get?.()) {
-      syncActiveTextContent(editor, target);
-      if (dropped.get?.() && dropped !== target) {
-        dropped.remove();
-      }
-      appendMergeTagToTextBody(target, tag);
-      editor.select(target);
-      target.getView?.()?.render?.();
-      return;
-    }
-
-    if (dropped.get?.()) {
-      normalizeDroppedMergeTag(editor, dropped, tag);
-    }
-  });
-}
-
-function setupMergeTagInsertion(editor) {
-  editor.on('component:selected', rememberTextInsertTarget);
-  editor.on('rte:enable', () => rememberTextInsertTarget(editor.getSelected?.()));
-
-  editor.on('block:click', (block) => {
-    const id = block.get?.('id') || block.id;
-    const tag = MERGE_TAG_TOKENS[id];
-    if (tag) {
-      if (!insertMergeTagByBlockId(editor, id)) {
-        window.alert('Click a text paragraph first, type your text, then click Name or Email to insert the merge tag.');
-      }
-      return;
-    }
-    if (id === 'merge-unsubscribe') {
-      insertUnsubscribeLinkIntoSelection(editor);
-    }
-  });
-
-  editor.on('block:drag:stop', (components, block) => {
-    handleMergeTagBlockDrop(editor, components, block);
-  });
-}
-
-const EMAIL_CANVAS_RESIZE = {
-  tl: 1, tc: 1, tr: 1,
-  cl: 1, cr: 1,
-  bl: 1, bc: 1, br: 1,
-  minDim: 20,
-};
-
-const EMAIL_TEXT_RESIZE = { ...EMAIL_CANVAS_RESIZE, ratioDefault: 0 };
-const EMAIL_IMAGE_RESIZE = { ...EMAIL_CANVAS_RESIZE, ratioDefault: 1 };
-
-const TEXT_RESIZE_TAGS = new Set(['p', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'blockquote']);
-
 function registerMergeTagBlocks(editor) {
-  editor.BlockManager.add('merge-name', {
-    label: 'Name',
-    category: 'Merge Tags',
-    media: MERGE_TAG_LINK_ICON,
-    activate: false,
-    select: false,
-    content: emTextSlotHtml(mergeTagSpanHtml('{{name}}')),
-  });
-
-  editor.BlockManager.add('merge-email', {
-    label: 'Email',
-    category: 'Merge Tags',
-    media: MERGE_TAG_LINK_ICON,
-    activate: false,
-    select: false,
-    content: emTextSlotHtml(mergeTagSpanHtml('{{email}}')),
-  });
-
   editor.BlockManager.add('merge-unsubscribe', {
     label: 'Unsubscribe link',
     category: 'Merge Tags',
@@ -584,6 +401,18 @@ function registerMergeTagBlocks(editor) {
     },
   });
 }
+
+const EMAIL_CANVAS_RESIZE = {
+  tl: 1, tc: 1, tr: 1,
+  cl: 1, cr: 1,
+  bl: 1, bc: 1, br: 1,
+  minDim: 20,
+};
+
+const EMAIL_TEXT_RESIZE = { ...EMAIL_CANVAS_RESIZE, ratioDefault: 0 };
+const EMAIL_IMAGE_RESIZE = { ...EMAIL_CANVAS_RESIZE, ratioDefault: 1 };
+
+const TEXT_RESIZE_TAGS = new Set(['p', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'blockquote']);
 
 function shouldEnableCanvasResize(component) {
   if (!component?.get) return false;
@@ -2577,10 +2406,105 @@ const TEMPLATES = [
 
 // ─── Merge tag blocks use GrapesJS BlockManager (same drag-drop as Link block) ─
 
+const SIDE_PANEL_MIN_WIDTH = 160;
+const SIDE_PANEL_MAX_WIDTH = 480;
+const SIDE_PANEL_DEFAULT_WIDTH = 200;
+
+function clampSidePanelWidth(width) {
+  return Math.min(SIDE_PANEL_MAX_WIDTH, Math.max(SIDE_PANEL_MIN_WIDTH, width));
+}
+
+function readStoredPanelWidth(key) {
+  try {
+    const raw = localStorage.getItem(key);
+    if (!raw) return SIDE_PANEL_DEFAULT_WIDTH;
+    const parsed = Number(raw);
+    return Number.isFinite(parsed) ? clampSidePanelWidth(parsed) : SIDE_PANEL_DEFAULT_WIDTH;
+  } catch {
+    return SIDE_PANEL_DEFAULT_WIDTH;
+  }
+}
+
 // ─── GrapesJS Editor Component ───────────────────────────────────────────────
 function EmailEditor({ initialHtml, initialJson, onSave, onSaveTemplate, saveLabel = 'Save Design', workspaceId }) {
   const containerRef = useRef(null);
   const editorRef    = useRef(null);
+  const panelWidthsRef = useRef({ left: SIDE_PANEL_DEFAULT_WIDTH, right: SIDE_PANEL_DEFAULT_WIDTH });
+  const resizeSessionRef = useRef(null);
+  const [leftPanelOpen, setLeftPanelOpen] = useState(true);
+  const [rightPanelOpen, setRightPanelOpen] = useState(true);
+  const [leftPanelWidth, setLeftPanelWidth] = useState(() => readStoredPanelWidth('gjs-left-panel-width'));
+  const [rightPanelWidth, setRightPanelWidth] = useState(() => readStoredPanelWidth('gjs-right-panel-width'));
+  const [resizingPanel, setResizingPanel] = useState(null);
+
+  panelWidthsRef.current = { left: leftPanelWidth, right: rightPanelWidth };
+
+  useEffect(() => {
+    const editor = editorRef.current;
+    if (!editor) return undefined;
+    const timer = setTimeout(() => {
+      editor.refresh?.();
+      window.dispatchEvent(new Event('resize'));
+    }, resizingPanel ? 0 : 280);
+    return () => clearTimeout(timer);
+  }, [leftPanelOpen, rightPanelOpen, leftPanelWidth, rightPanelWidth, resizingPanel]);
+
+  const startPanelResize = (side, event) => {
+    event.preventDefault();
+    resizeSessionRef.current = {
+      side,
+      startX: event.clientX,
+      startWidth: side === 'left' ? leftPanelWidth : rightPanelWidth,
+    };
+    setResizingPanel(side);
+  };
+
+  useEffect(() => {
+    if (!resizingPanel) return undefined;
+
+    let rafId = null;
+    const onMove = (event) => {
+      const session = resizeSessionRef.current;
+      if (!session) return;
+      const delta = event.clientX - session.startX;
+      const nextWidth = clampSidePanelWidth(
+        session.side === 'left'
+          ? session.startWidth + delta
+          : session.startWidth - delta,
+      );
+      if (session.side === 'left') {
+        setLeftPanelWidth(nextWidth);
+      } else {
+        setRightPanelWidth(nextWidth);
+      }
+      if (rafId) cancelAnimationFrame(rafId);
+      rafId = requestAnimationFrame(() => window.dispatchEvent(new Event('resize')));
+    };
+
+    const onUp = () => {
+      const session = resizeSessionRef.current;
+      if (session?.side === 'left') {
+        localStorage.setItem('gjs-left-panel-width', String(panelWidthsRef.current.left));
+      } else if (session?.side === 'right') {
+        localStorage.setItem('gjs-right-panel-width', String(panelWidthsRef.current.right));
+      }
+      resizeSessionRef.current = null;
+      setResizingPanel(null);
+    };
+
+    document.body.style.cursor = 'col-resize';
+    document.body.style.userSelect = 'none';
+    window.addEventListener('mousemove', onMove);
+    window.addEventListener('mouseup', onUp);
+
+    return () => {
+      if (rafId) cancelAnimationFrame(rafId);
+      document.body.style.cursor = '';
+      document.body.style.userSelect = '';
+      window.removeEventListener('mousemove', onMove);
+      window.removeEventListener('mouseup', onUp);
+    };
+  }, [resizingPanel]);
 
   useEffect(() => {
     if (!containerRef.current || editorRef.current) return;
@@ -2643,7 +2567,6 @@ function EmailEditor({ initialHtml, initialJson, onSave, onSaveTemplate, saveLab
     });
 
     registerMergeTagBlocks(editor);
-    setupMergeTagInsertion(editor);
     registerEmTextComponents(editor, { isContentReady: () => contentReady });
     registerTextLayoutBlocks(editor);
     setupCanvasResize(editor);
@@ -2671,6 +2594,7 @@ function EmailEditor({ initialHtml, initialJson, onSave, onSaveTemplate, saveLab
     });
 
     const removeSelectionConfig = setupSelectionConfigToolbar(editor);
+    const removeLayerTreeReveal = setupLayerTreeRevealOnSelect(editor);
 
     if (hasUsableProjectJson(initialJson)) {
       try { editor.loadProjectData(JSON.parse(initialJson)); } catch {}
@@ -2758,6 +2682,7 @@ function EmailEditor({ initialHtml, initialJson, onSave, onSaveTemplate, saveLab
         removePixelRulers();
         removeCenterAlignGuides();
         removeSelectionConfig();
+        removeLayerTreeReveal();
         if (editorRef.current) {
           editorRef.current.destroy();
           editorRef.current = null;
@@ -2772,6 +2697,7 @@ function EmailEditor({ initialHtml, initialJson, onSave, onSaveTemplate, saveLab
       removePixelRulers();
       removeCenterAlignGuides();
       removeSelectionConfig();
+      removeLayerTreeReveal();
       if (editorRef.current) {
         editorRef.current.destroy();
         editorRef.current = null;
@@ -2804,26 +2730,12 @@ function EmailEditor({ initialHtml, initialJson, onSave, onSaveTemplate, saveLab
     editorRef.current.addComponents(UNSUBSCRIBE_FOOTER_BLOCK);
   };
 
-  const insertMergeTag = (blockId) => {
-    if (!editorRef.current) return;
-    if (!insertMergeTagByBlockId(editorRef.current, blockId)) {
-      window.alert('Click a text paragraph first, type your text, then click Name or Email to insert the merge tag.');
-    }
-  };
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', height: '100%' }}>
       {/* Editor toolbar */}
       <div className="gjs-toolbar-bar">
         <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-          <span style={{ fontSize: 12, color: 'var(--text-muted)', fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.06em' }}>Merge Tags:</span>
-          <span style={{ fontSize: 11, color: '#6b7280' }} title="Click text, then click a tag to insert inline">(click text → click tag)</span>
-          <button type="button" className="gjs-merge-btn" onClick={() => insertMergeTag('merge-name')} title="Insert {{name}} into selected text">
-            Name
-          </button>
-          <button type="button" className="gjs-merge-btn" onClick={() => insertMergeTag('merge-email')} title="Insert {{email}} into selected text">
-            Email
-          </button>
           <button type="button" className="gjs-merge-btn" onClick={appendUnsubscribeFooter} title="Add footer with {{unsubscribe_url}}">
             + Unsubscribe footer
           </button>
@@ -2854,11 +2766,51 @@ function EmailEditor({ initialHtml, initialJson, onSave, onSaveTemplate, saveLab
       </div>
 
       {/* Editor layout */}
-      <div className="gjs-editor-layout">
+      <div className={`gjs-editor-layout${resizingPanel ? ' gjs-editor-layout--resizing' : ''}`}>
+        {!leftPanelOpen && (
+          <div className="gjs-side-panel-rail">
+            <button
+              type="button"
+              className="gjs-side-panel-rail__btn"
+              onClick={() => setLeftPanelOpen(true)}
+              title="Show blocks"
+              aria-label="Show blocks panel"
+            >
+              <FiGrid size={16} />
+              <span>Blocks</span>
+            </button>
+          </div>
+        )}
+
         {/* Blocks sidebar */}
-        <div className="gjs-side-panel">
-          <div className="gjs-side-panel__title">Blocks</div>
-          <div id="gjs-blocks-panel" style={{ overflow: 'auto', flex: 1 }} />
+        <div
+          className={`gjs-side-panel-wrap gjs-side-panel-wrap--left${leftPanelOpen ? '' : ' gjs-side-panel-wrap--collapsed'}`}
+          style={leftPanelOpen ? { width: leftPanelWidth } : undefined}
+        >
+          <div className="gjs-side-panel">
+            <div className="gjs-side-panel__head">
+              <div className="gjs-side-panel__title">Blocks</div>
+              <button
+                type="button"
+                className="gjs-side-panel__toggle"
+                onClick={() => setLeftPanelOpen(false)}
+                title="Hide blocks"
+                aria-label="Hide blocks panel"
+              >
+                <FiChevronLeft size={16} />
+              </button>
+            </div>
+            <div id="gjs-blocks-panel" style={{ overflow: 'auto', flex: 1 }} />
+          </div>
+          {leftPanelOpen && (
+            <div
+              role="separator"
+              aria-orientation="vertical"
+              aria-label="Resize blocks panel"
+              className="gjs-panel-resizer gjs-panel-resizer--left"
+              onMouseDown={(event) => startPanelResize('left', event)}
+            />
+          )}
         </div>
 
         {/* Canvas + pixel rulers (host must not clip overflow) */}
@@ -2867,12 +2819,53 @@ function EmailEditor({ initialHtml, initialJson, onSave, onSaveTemplate, saveLab
         </div>
 
         {/* Right panels */}
-        <div className="gjs-side-panel gjs-side-panel--right">
-          <div id="gjs-layers-panel" style={{ borderBottom: '1px solid rgba(255,255,255,0.06)', paddingBottom: 8, marginBottom: 8 }} />
-          <div className="gjs-side-panel__title">Styles</div>
-          <div id="gjs-styles-panel" style={{ overflow: 'auto', flex: 1 }} />
-          <div id="gjs-traits-panel" />
+        <div
+          className={`gjs-side-panel-wrap gjs-side-panel-wrap--right${rightPanelOpen ? '' : ' gjs-side-panel-wrap--collapsed'}`}
+          style={rightPanelOpen ? { width: rightPanelWidth } : undefined}
+        >
+          {rightPanelOpen && (
+            <div
+              role="separator"
+              aria-orientation="vertical"
+              aria-label="Resize layers panel"
+              className="gjs-panel-resizer gjs-panel-resizer--right"
+              onMouseDown={(event) => startPanelResize('right', event)}
+            />
+          )}
+          <div className="gjs-side-panel gjs-side-panel--right">
+            <div className="gjs-side-panel__head">
+              <div className="gjs-side-panel__title">Layers &amp; Styles</div>
+              <button
+                type="button"
+                className="gjs-side-panel__toggle"
+                onClick={() => setRightPanelOpen(false)}
+                title="Hide layers and styles"
+                aria-label="Hide layers and styles panel"
+              >
+                <FiChevronRight size={16} />
+              </button>
+            </div>
+            <div id="gjs-layers-panel" style={{ borderBottom: '1px solid rgba(255,255,255,0.06)', paddingBottom: 8, marginBottom: 8 }} />
+            <div className="gjs-side-panel__subtitle">Styles</div>
+            <div id="gjs-styles-panel" style={{ overflow: 'auto', flex: 1 }} />
+            <div id="gjs-traits-panel" />
+          </div>
         </div>
+
+        {!rightPanelOpen && (
+          <div className="gjs-side-panel-rail gjs-side-panel-rail--right">
+            <button
+              type="button"
+              className="gjs-side-panel-rail__btn"
+              onClick={() => setRightPanelOpen(true)}
+              title="Show layers and styles"
+              aria-label="Show layers and styles panel"
+            >
+              <FiLayers size={16} />
+              <span>Layers</span>
+            </button>
+          </div>
+        )}
       </div>
     </div>
   );
