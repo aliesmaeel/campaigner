@@ -14,6 +14,16 @@ import { suggestedFromEmail } from '../utils/suggestedFromEmail';
 const EMAIL_BASE_CSS = `
 img{display:block!important;max-width:100%!important;height:auto!important;border:0;}
 .em-img{width:100%!important;max-width:600px!important;height:auto!important;}
+.em-text-body{display:inline-block!important;max-width:100%!important;box-sizing:border-box!important;margin:0!important;vertical-align:top!important;}
+.em-text-body.em-text-half{display:inline-block!important;width:50%!important;vertical-align:top!important;box-sizing:border-box!important;}
+.em-text-slot{width:100%!important;}
+.em-merge-tag{display:inline!important;background:rgba(99,102,241,0.12)!important;border:1px dashed #6366f1!important;border-radius:3px!important;padding:0 3px!important;font-family:Consolas,Monaco,monospace!important;font-size:0.92em!important;color:#4338ca!important;white-space:nowrap!important;}
+.em-foot,.em-foot *{visibility:visible!important;}
+.em-foot{background:#f9fafb!important;min-height:72px!important;}
+@media only screen and (max-width:600px){
+  .em-text-row__col{display:block!important;width:100%!important;}
+  .em-text-body.em-text-half{display:block!important;width:100%!important;}
+}
 `;
 
 const RESPONSIVE_CSS = `<style type="text/css">
@@ -29,6 +39,8 @@ const RESPONSIVE_CSS = `<style type="text/css">
     .em-code{padding:12px 20px!important}
     .em-step-num{width:28px!important;height:28px!important;font-size:12px!important}
     .em-badge{padding:16px 20px!important}
+    .em-text-row__col{display:block!important;width:100%!important;}
+    .em-text-body.em-text-half{display:block!important;width:100%!important;}
   }
 </style>`;
 
@@ -59,6 +71,216 @@ function stripDocumentWrapper(html) {
   return out;
 }
 
+/** Strip saved document / template preamble before GrapesJS setComponents. */
+function prepareHtmlForEditor(html) {
+  if (!html) return '';
+  let out = html.trim().replace(/^<!DOCTYPE[^>]*>/i, '');
+  out = stripDocumentWrapper(out);
+  out = out.replace(/<head\b[^>]*>[\s\S]*?<\/head>/gi, '').trim();
+  out = out.replace(/<style\b[^>]*>[\s\S]*?<\/style>/gi, '').trim();
+  return out;
+}
+
+function injectEmailCanvasStyles(editor) {
+  const css = EMAIL_BASE_CSS.trim();
+  const attach = () => {
+    try {
+      const frame = editor.Canvas?.getFrameEl?.();
+      const doc = frame?.contentDocument;
+      if (!doc || doc.getElementById('em-editor-base-css')) return;
+      const style = doc.createElement('style');
+      style.id = 'em-editor-base-css';
+      style.textContent = css;
+      doc.head.appendChild(style);
+    } catch {
+      /* frame not ready */
+    }
+  };
+  editor.on('frame:load', attach);
+  editor.onReady(attach);
+}
+
+function hasUsableProjectJson(json) {
+  if (!json || json === 'null' || json === 'undefined') return false;
+  try {
+    const data = typeof json === 'string' ? JSON.parse(json) : json;
+    const children = data?.pages?.[0]?.frames?.[0]?.component?.components;
+    return Array.isArray(children) && children.length > 0;
+  } catch {
+    return false;
+  }
+}
+
+function editorHtmlHasUnsubscribeFooter(html) {
+  return html.includes('{{unsubscribe_url}}') || html.includes('em-foot');
+}
+
+function findEmailCardTable(wrapper) {
+  if (!wrapper?.onAll) return null;
+  let cardTable = null;
+  wrapper.onAll((cmp) => {
+    if (cardTable) return;
+    const cls = cmp.getAttributes?.()?.class || '';
+    if (!cls.includes('em-body')) return;
+    let node = cmp;
+    while (node?.get) {
+      if (node.get('tagName') === 'table') {
+        cardTable = node;
+        break;
+      }
+      node = node.parent?.();
+    }
+  });
+  return cardTable;
+}
+
+function ensureEditorUnsubscribeFooter(editor) {
+  try {
+    const wrapper = getEditorWrapper(editor);
+    if (!wrapper) return;
+    if (editorHtmlHasUnsubscribeFooter(editor.getHtml())) return;
+
+    const cardTable = findEmailCardTable(wrapper);
+    if (cardTable) {
+      cardTable.append(UNSUBSCRIBE_FOOTER_ROW);
+      return;
+    }
+    wrapper.append(UNSUBSCRIBE_FOOTER_BLOCK);
+  } catch {
+    /* editor not ready */
+  }
+}
+
+const CANVAS_FRAME_TOP_GAP = 16;
+
+function syncCanvasFrameHeight(editor) {
+  try {
+    const frame = editor.Canvas?.getFrameEl?.();
+    const doc = frame?.contentDocument;
+    if (!frame || !doc?.body) return;
+
+    const height = Math.ceil(Math.max(
+      doc.body.scrollHeight,
+      doc.documentElement.scrollHeight,
+      480,
+    ));
+    frame.style.height = `${height}px`;
+    const frameWrap = frame.closest?.('.gjs-frame-wrapper');
+    if (frameWrap) frameWrap.style.height = `${height}px`;
+
+    const framesEl = editor.Canvas?.getElement?.()?.querySelector('.gjs-cv-canvas__frames');
+    if (framesEl) {
+      framesEl.style.minHeight = `${height + CANVAS_FRAME_TOP_GAP}px`;
+    }
+  } catch {
+    /* ignore */
+  } finally {
+    syncCanvasPixelRulers(editor);
+  }
+}
+
+/** Keep email preview anchored to the top and horizontally centered on desktop. */
+function anchorCanvasViewTop(editor) {
+  try {
+    const canvasEl = editor.Canvas?.getElement?.()?.querySelector('.gjs-cv-canvas');
+    if (canvasEl) {
+      canvasEl.scrollTop = 0;
+      canvasEl.scrollLeft = 0;
+    }
+
+    const frameModel = editor.getCurrentFrameModel?.();
+    if (frameModel && frameModel.get('y') !== 0) {
+      frameModel.set('y', 0, { silent: true });
+    }
+
+    const frameWrap = editor.Canvas?.getElement?.()?.querySelector('.gjs-frame-wrapper');
+    if (frameWrap) {
+      frameWrap.style.top = `${CANVAS_FRAME_TOP_GAP}px`;
+      // GrapesJS sets left:0px inline — clear it so CSS margin:auto can center the frame.
+      frameWrap.style.removeProperty('left');
+      frameWrap.style.right = '0';
+    }
+
+    const coords = editor.Canvas?.getCoords?.();
+    if (coords && (coords.y !== 0 || coords.x !== 0)) {
+      editor.Canvas.setCoords(0, 0);
+    }
+  } catch {
+    /* ignore */
+  }
+}
+
+/** Styles/layers live in our side panels — drop GrapesJS's built-in 15% right rail. */
+function setupGrapesEditorLayout(editor) {
+  const apply = () => {
+    try {
+      const mount = editor.getContainer?.()?.closest?.('.gjs-canvas-mount') || editor.getContainer?.();
+      const editorCont = mount?.querySelector?.('.gjs-editor-cont');
+      if (editorCont) {
+        editorCont.style.setProperty('--gjs-left-width', '0px');
+      }
+      mount?.querySelectorAll?.('.gjs-pn-views, .gjs-pn-views-container').forEach((el) => {
+        el.style.display = 'none';
+      });
+      anchorCanvasViewTop(editor);
+    } catch {
+      /* ignore */
+    }
+  };
+
+  const onDeviceChange = () => requestAnimationFrame(apply);
+
+  editor.onReady(apply);
+  editor.on('change:device', onDeviceChange);
+  setTimeout(apply, 300);
+
+  return () => {
+    editor.off('change:device', onDeviceChange);
+  };
+}
+
+function setupCanvasDeviceSwitchStabilizer(editor) {
+  let timerId = null;
+  const stabilize = () => {
+    anchorCanvasViewTop(editor);
+    syncCanvasFrameHeight(editor);
+    requestAnimationFrame(() => syncCanvasPixelRulers(editor));
+  };
+
+  const scheduleStabilize = () => {
+    if (timerId) clearTimeout(timerId);
+    requestAnimationFrame(stabilize);
+    // GrapesJS animates frame width/height for ~350ms on device change.
+    timerId = setTimeout(stabilize, 380);
+  };
+
+  editor.on('change:device', scheduleStabilize);
+
+  return () => {
+    if (timerId) clearTimeout(timerId);
+    editor.off('change:device', scheduleStabilize);
+  };
+}
+
+function setupCanvasAutoHeight(editor) {
+  const sync = () => requestAnimationFrame(() => syncCanvasFrameHeight(editor));
+  editor.on('load', sync);
+  editor.onReady(sync);
+  editor.on('frame:load', sync);
+  editor.on('component:add', sync);
+  editor.on('component:remove', sync);
+  editor.on('component:update', sync);
+  editor.on('component:styleUpdate', sync);
+  return sync;
+}
+
+function finalizeEditorContent(editor) {
+  ensureEditorUnsubscribeFooter(editor);
+  migrateEditorTextToSlots(editor);
+  anchorCanvasViewTop(editor);
+  syncCanvasFrameHeight(editor);
+}
+
 /** Append standard footer when design has no unsubscribe link. */
 function ensureUnsubscribeFooterInHtml(html) {
   if (!html) return html;
@@ -85,6 +307,1974 @@ function ensureUnsubscribeLinksInHtml(html) {
     return `<a${prefix} href="${placeholder}" style="color:#6b7280;text-decoration:underline;">Unsubscribe</a>`;
   });
   return out;
+}
+
+/** Restore plain merge tags for save/send (legacy wrapped tags). */
+function stripMergeTagWrappers(html) {
+  if (!html) return html;
+  let out = html;
+  out = out.replace(
+    /<span[^>]*class="[^"]*em-merge-tag[^"]*"[^>]*data-merge="(\{\{[^}]+\}\})"[^>]*>\s*\1\s*<\/span>/gi,
+    '$1',
+  );
+  out = out.replace(
+    /<span[^>]*class="[^"]*em-merge-tag[^"]*"[^>]*>(\{\{(?:name|email|first_name|last_name)\}\})<\/span>/gi,
+    '$1',
+  );
+  out = out.replace(
+    /<a\b[^>]*>\s*(\{\{(?:name|email)\}\})\s*<\/a>/gi,
+    '$1',
+  );
+  out = out.replace(/\{\{\s*(name|email|first_name|last_name)\s*\}\}/gi, (_, key) => `{{${key.toLowerCase()}}}`);
+  return out;
+}
+
+const MERGE_TAG_LINK_ICON = '<svg viewBox="0 0 24 24"><path fill="currentColor" d="M3.9,12C3.9,10.29 5.29,8.9 7,8.9H11V7H7A5,5 0 0,0 2,12A5,5 0 0,0 7,17H11V15.1H7C5.29,15.1 3.9,13.71 3.9,12M8,13H16V11H8V13M17,7H13V8.9H17C18.71,8.9 20.1,10.29 20.1,12C20.1,13.71 18.71,15.1 17,15.1H13V17H17A5,5 0 0,0 22,12A5,5 0 0,0 17,7Z"/></svg>';
+
+const MERGE_TAG_TOKENS = {
+  'merge-name': '{{name}}',
+  'merge-email': '{{email}}',
+};
+
+/** Last text block the user edited — kept when merge-tag click steals selection. */
+let lastTextInsertTarget = null;
+
+function isEphemeralMergeParagraph(cmp) {
+  if (!cmp?.get || !isEmTextBody(cmp)) return false;
+  const html = (cmp.get('content') || '').trim();
+  if (!html) return false;
+  const withoutMerge = html
+    .replace(/<span[^>]*class="[^"]*em-merge-tag[^"]*"[^>]*>[\s\S]*?<\/span>/gi, '')
+    .replace(/<br\s*\/?>/gi, '')
+    .trim();
+  return !withoutMerge;
+}
+
+function rememberTextInsertTarget(cmp) {
+  if (!isGjsComponent(cmp)) return;
+  if (isEphemeralMergeParagraph(cmp)) return;
+  const body = getEmTextBody(cmp);
+  if (body) {
+    lastTextInsertTarget = body;
+    return;
+  }
+  if (cmp.is?.('text') && cmp.get('type') !== 'wrapper') {
+    lastTextInsertTarget = cmp;
+  }
+}
+
+function syncActiveTextContent(editor, target) {
+  if (!target?.get) return;
+  const rte = editor.RichTextEditor;
+  if (rte?.isActive?.()) {
+    const live = typeof rte.getContent === 'function' ? rte.getContent() : null;
+    if (live != null) {
+      target.set('content', live);
+    }
+    rte.disable();
+    return;
+  }
+  const el = target.getView?.()?.el;
+  if (!el) return;
+  const domContent = el.innerHTML;
+  const modelContent = target.get('content') || '';
+  if (domContent && domContent !== modelContent) {
+    target.set('content', domContent);
+  }
+}
+
+function resolveMergeInsertTarget(editor) {
+  const selected = editor.getSelected?.();
+  const fromSelected = getEmTextBody(selected);
+  if (fromSelected?.get?.()) return fromSelected;
+  if (selected?.is?.('text') && selected.get('type') !== 'wrapper') return selected;
+  if (lastTextInsertTarget?.get?.()) return lastTextInsertTarget;
+  return null;
+}
+
+function mergeTagAlreadyInHtml(html, tag) {
+  if (!html || !tag) return false;
+  return html.includes(tag) || html.includes(mergeTagSpanHtml(tag));
+}
+
+function mergeTagSpanHtml(tag) {
+  return `<span class="em-merge-tag" data-merge="${tag}" contenteditable="false">${tag}</span>`;
+}
+
+function getSelectedTextTarget(editor) {
+  const selected = editor.getSelected?.();
+  if (!isGjsComponent(selected)) return null;
+  const body = getEmTextBody(selected);
+  if (isGjsComponent(body)) return body;
+  if (selected.is('text')) return selected;
+  return null;
+}
+
+function insertMergeTagIntoSelection(editor, tag) {
+  const target = resolveMergeInsertTarget(editor);
+  if (!target) return false;
+
+  syncActiveTextContent(editor, target);
+
+  const html = target.get('content') || '';
+  if (mergeTagAlreadyInHtml(html, tag)) {
+    editor.select(target);
+    return true;
+  }
+
+  const token = mergeTagSpanHtml(tag);
+  const rte = editor.RichTextEditor;
+  const spacer = html && !/\s$/.test(html) && !html.endsWith('>') ? ' ' : '';
+  const nextContent = `${html}${spacer}${token}`;
+
+  editor.select(target);
+  target.set('content', nextContent);
+  editor.select(target);
+  target.getView?.()?.render?.();
+
+  if (rte) {
+    requestAnimationFrame(() => {
+      editor.select(target);
+      target.getView?.()?.onActive?.({});
+    });
+  }
+
+  return true;
+}
+
+function insertMergeTagByBlockId(editor, blockId) {
+  const tag = MERGE_TAG_TOKENS[blockId];
+  if (!tag || !editor) return false;
+  return insertMergeTagIntoSelection(editor, tag);
+}
+
+function insertUnsubscribeLinkIntoSelection(editor) {
+  const target = getSelectedTextTarget(editor);
+  const link = '<a href="{{unsubscribe_url}}" style="color:#6b7280;text-decoration:underline;">Unsubscribe</a>';
+  if (!target) {
+    editor.addComponents(link);
+    return true;
+  }
+  const html = target.get('content') || '';
+  const spacer = html && !/\s$/.test(html) ? ' ' : '';
+  target.set('content', `${html}${spacer}${link}`);
+  editor.select(target);
+  return true;
+}
+
+function appendMergeTagToTextBody(body, tag) {
+  if (!body?.get) return false;
+  const html = body.get('content') || '';
+  if (mergeTagAlreadyInHtml(html, tag)) return true;
+  const token = mergeTagSpanHtml(tag);
+  const spacer = html && !/\s$/.test(html) && !html.endsWith('>') ? ' ' : '';
+  body.set('content', `${html}${spacer}${token}`);
+  body.getView?.()?.render?.();
+  return true;
+}
+
+function normalizeDroppedMergeTag(editor, dropped, tag) {
+  if (isEmTextBody(dropped)) return;
+  const parent = dropped.parent?.();
+  if (!parent) return;
+  const index = typeof dropped.index === 'function' ? dropped.index() : parent.components().length;
+  const inner = (dropped.get('content') || '').includes('{{')
+    ? dropped.get('content')
+    : mergeTagSpanHtml(tag);
+  dropped.remove();
+  parent.components().add(emTextSlotHtml(inner), { at: index });
+}
+
+function handleMergeTagBlockDrop(editor, components, block) {
+  const id = block?.get?.('id') || block?.id;
+  const tag = MERGE_TAG_TOKENS[id];
+  if (!tag) return;
+
+  const dropped = Array.isArray(components) ? components[0] : components;
+  if (!isGjsComponent(dropped)) return;
+
+  requestAnimationFrame(() => {
+    const target = resolveMergeInsertTarget(editor);
+
+    if (target?.get?.()) {
+      syncActiveTextContent(editor, target);
+      if (dropped.get?.() && dropped !== target) {
+        dropped.remove();
+      }
+      appendMergeTagToTextBody(target, tag);
+      editor.select(target);
+      target.getView?.()?.render?.();
+      return;
+    }
+
+    if (dropped.get?.()) {
+      normalizeDroppedMergeTag(editor, dropped, tag);
+    }
+  });
+}
+
+function setupMergeTagInsertion(editor) {
+  editor.on('component:selected', rememberTextInsertTarget);
+  editor.on('rte:enable', () => rememberTextInsertTarget(editor.getSelected?.()));
+
+  editor.on('block:click', (block) => {
+    const id = block.get?.('id') || block.id;
+    const tag = MERGE_TAG_TOKENS[id];
+    if (tag) {
+      if (!insertMergeTagByBlockId(editor, id)) {
+        window.alert('Click a text paragraph first, type your text, then click Name or Email to insert the merge tag.');
+      }
+      return;
+    }
+    if (id === 'merge-unsubscribe') {
+      insertUnsubscribeLinkIntoSelection(editor);
+    }
+  });
+
+  editor.on('block:drag:stop', (components, block) => {
+    handleMergeTagBlockDrop(editor, components, block);
+  });
+}
+
+const EMAIL_CANVAS_RESIZE = {
+  tl: 1, tc: 1, tr: 1,
+  cl: 1, cr: 1,
+  bl: 1, bc: 1, br: 1,
+  minDim: 20,
+};
+
+const EMAIL_TEXT_RESIZE = { ...EMAIL_CANVAS_RESIZE, ratioDefault: 0 };
+const EMAIL_IMAGE_RESIZE = { ...EMAIL_CANVAS_RESIZE, ratioDefault: 1 };
+
+const TEXT_RESIZE_TAGS = new Set(['p', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'blockquote']);
+
+function registerMergeTagBlocks(editor) {
+  editor.BlockManager.add('merge-name', {
+    label: 'Name',
+    category: 'Merge Tags',
+    media: MERGE_TAG_LINK_ICON,
+    activate: false,
+    select: false,
+    content: emTextSlotHtml(mergeTagSpanHtml('{{name}}')),
+  });
+
+  editor.BlockManager.add('merge-email', {
+    label: 'Email',
+    category: 'Merge Tags',
+    media: MERGE_TAG_LINK_ICON,
+    activate: false,
+    select: false,
+    content: emTextSlotHtml(mergeTagSpanHtml('{{email}}')),
+  });
+
+  editor.BlockManager.add('merge-unsubscribe', {
+    label: 'Unsubscribe link',
+    category: 'Merge Tags',
+    media: MERGE_TAG_LINK_ICON,
+    activate: false,
+    content: {
+      type: 'link',
+      content: 'Unsubscribe',
+      attributes: { href: '{{unsubscribe_url}}' },
+      style: {
+        color: '#6b7280',
+        'text-decoration': 'underline',
+        display: 'inline',
+      },
+    },
+  });
+}
+
+function shouldEnableCanvasResize(component) {
+  if (!component?.get) return false;
+  if (isEmTextSlot(component)) return false;
+  if (isEmTextBody(component)) return true;
+  const type = component.get('type');
+  if (type === 'wrapper' || type === 'table' || type === 'row' || type === 'cell' || type === 'tbody' || type === 'thead') {
+    return false;
+  }
+  if (type === 'text' || type === 'link' || type === 'image') return true;
+  return TEXT_RESIZE_TAGS.has((component.get('tagName') || '').toLowerCase());
+}
+
+function applyCanvasResizeToComponent(component) {
+  if (!shouldEnableCanvasResize(component)) return;
+  const resize = component.is('image') ? EMAIL_IMAGE_RESIZE : EMAIL_TEXT_RESIZE;
+  component.set('resizable', resize);
+}
+
+function setupCanvasResize(editor) {
+  ['text', 'link'].forEach((typeName) => {
+    editor.DomComponents.addType(typeName, {
+      extend: typeName,
+      model: {
+        defaults: {
+          resizable: EMAIL_TEXT_RESIZE,
+        },
+      },
+    });
+  });
+
+  editor.on('component:add', applyCanvasResizeToComponent);
+
+  const scanAll = () => {
+    const wrapper = editor.getWrapper?.();
+    if (!wrapper) return;
+    const walk = (cmp) => {
+      applyCanvasResizeToComponent(cmp);
+      cmp.components?.().forEach(walk);
+    };
+    walk(wrapper);
+  };
+
+  editor.on('load', scanAll);
+  editor.onReady(scanAll);
+}
+
+const CONFIG_TOOLBAR_ICON = '<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path fill="currentColor" d="M12,15.5A3.5,3.5 0 0,1 8.5,12A3.5,3.5 0 0,1 12,8.5A3.5,3.5 0 0,1 15.5,12A3.5,3.5 0 0,1 12,15.5M19.43,12.97C19.47,12.65 19.5,12.33 19.5,12C19.5,11.67 19.47,11.34 19.43,11L21.54,9.37C21.73,9.22 21.78,8.95 21.66,8.73L19.66,5.27C19.54,5.05 19.27,4.96 19.05,5.05L16.56,6.05C16.04,5.66 15.5,5.32 14.87,5.07L14.5,2.42C14.46,2.18 14.25,2 14,2H10C9.75,2 9.54,2.18 9.5,2.42L9.13,5.07C8.5,5.32 7.96,5.66 7.44,6.05L4.95,5.05C4.73,4.96 4.46,5.05 4.34,5.27L2.34,8.73C2.21,8.95 2.27,9.22 2.46,9.37L4.57,11C4.53,11.34 4.5,11.67 4.5,12C4.5,12.33 4.53,12.65 4.57,12.97L2.46,14.63C2.27,14.78 2.21,15.05 2.34,15.27L4.34,18.73C4.46,18.95 4.73,19.03 4.95,18.95L7.44,17.94C7.96,18.34 8.5,18.68 9.13,18.93L9.5,21.58C9.54,21.82 9.75,22 10,22H14C14.25,22 14.46,21.82 14.5,21.58L14.87,18.93C15.5,18.67 16.04,18.34 16.56,17.94L19.05,18.95C19.27,19.03 19.54,18.95 19.66,18.73L21.66,15.27C21.78,15.05 21.73,14.78 21.54,14.63L19.43,12.97Z"/></svg>';
+
+const TOOLBAR_MOVE_ICON = '<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path fill="currentColor" d="M13,6V11H18V7.75L22.25,12L18,16.25V13H13V18H16.25L12,22.25L7.75,18H11V13H6V16.25L1.75,12L6,7.75V11H11V6H7.75L12,1.75L16.25,6H13Z"/></svg>';
+
+const TOOLBAR_COPY_ICON = '<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path fill="currentColor" d="M19,21H8V7H19M19,5H8A2,2 0 0,0 6,7V21A2,2 0 0,0 8,23H19A2,2 0 0,0 21,21V7A2,2 0 0,0 19,5M16,1H4A2,2 0 0,0 2,3V17H4V3H16V1Z"/></svg>';
+
+const TOOLBAR_DELETE_ICON = '<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path fill="currentColor" d="M19,4H15.5L14.5,3H9.5L8.5,4H5V6H19M6,19A2,2 0 0,0 8,21H16A2,2 0 0,0 18,19V7H6V19Z"/></svg>';
+
+const STANDARD_TOOLBAR_ITEMS = [
+  {
+    attributes: { class: 'gjs-no-touch-actions', draggable: true, title: 'Drag to move' },
+    command: 'tlb-move',
+    label: TOOLBAR_MOVE_ICON,
+  },
+  {
+    attributes: { title: 'Copy' },
+    command: 'tlb-clone',
+    label: TOOLBAR_COPY_ICON,
+  },
+  {
+    attributes: { title: 'Delete' },
+    command: 'tlb-delete',
+    label: TOOLBAR_DELETE_ICON,
+  },
+];
+
+const CONFIG_TOOLBAR_ITEM = {
+  attributes: { class: 'em-tlb-config', title: 'Style options' },
+  label: CONFIG_TOOLBAR_ICON,
+  command: 'em-open-config',
+};
+
+function buildComponentToolbar(existingToolbar) {
+  const items = Array.isArray(existingToolbar) ? [...existingToolbar] : [];
+  const hasCoreActions = items.some((item) => (
+    item?.command === 'tlb-move' || item?.command === 'tlb-clone' || item?.command === 'tlb-delete'
+  ));
+  const base = hasCoreActions
+    ? items.filter((item) => item?.command !== 'em-open-config')
+    : [...STANDARD_TOOLBAR_ITEMS];
+  if (!base.some((item) => item?.command === 'em-open-config')) {
+    base.push(CONFIG_TOOLBAR_ITEM);
+  }
+  return base;
+}
+
+function getTypeModelDefaults(editor, typeName) {
+  return { ...(editor.DomComponents.getType(typeName)?.model?.prototype?.defaults || {}) };
+}
+
+function getConfigStyleTarget(cmp) {
+  if (!isGjsComponent(cmp)) return null;
+  if (cmp.is('image')) return cmp;
+  const body = getEmTextBody(cmp);
+  if (isGjsComponent(body)) return body;
+  if (cmp.is('text') || cmp.is('link')) return cmp;
+  return null;
+}
+
+function isConfigSupported(cmp) {
+  return !!getConfigStyleTarget(cmp);
+}
+
+function readStyleValue(cmp, prop) {
+  const style = cmp?.getStyle?.() || {};
+  const val = style[prop];
+  return val == null ? '' : String(val);
+}
+
+function normalizeCssSize(value) {
+  const raw = String(value || '').trim();
+  if (!raw) return '';
+  if (/^\d+$/.test(raw)) return `${raw}px`;
+  return raw;
+}
+
+function parseStylePxNumber(value) {
+  if (value == null || value === '' || value === 'auto') return '';
+  const m = String(value).trim().match(/^([\d.]+)\s*px$/i);
+  if (m) return m[1];
+  const n = parseFloat(String(value).replace(/px$/i, ''));
+  return Number.isFinite(n) ? String(Math.round(n)) : '';
+}
+
+function applyStylePx(target, prop, pxValue) {
+  if (!target?.addStyle) return;
+  const n = String(pxValue ?? '').trim();
+  target.addStyle({ [prop]: n ? `${n}px` : '' });
+}
+
+function applyTextAlign(target, align) {
+  if (!target?.addStyle) return;
+  const slot = getEmTextSlot(target);
+
+  if (target.is('image')) {
+    target.addStyle({
+      display: 'block',
+      'margin-left': align === 'center' ? 'auto' : '0',
+      'margin-right': align === 'center' ? 'auto' : '0',
+    });
+    return;
+  }
+
+  if (isEmTextBody(target) && slot) {
+    slot.addStyle({ 'text-align': align });
+    target.addStyle({
+      display: 'inline-block',
+      'text-align': align,
+      'margin-left': '0',
+      'margin-right': '0',
+    });
+    return;
+  }
+
+  const style = {
+    'text-align': align,
+    display: 'block',
+    width: '100%',
+    'margin-left': '0',
+    'margin-right': '0',
+  };
+  if (align === 'center') {
+    style['margin-left'] = 'auto';
+    style['margin-right'] = 'auto';
+  } else if (align === 'right') {
+    style['margin-left'] = 'auto';
+    style['margin-right'] = '0';
+  }
+  target.addStyle(style);
+}
+
+function readTextAlign(target) {
+  if (!target?.getStyle) return 'left';
+  if (target.is('image')) {
+    const ml = readStyleValue(target, 'margin-left');
+    const mr = readStyleValue(target, 'margin-right');
+    if (ml === 'auto' && mr === 'auto') return 'center';
+    return 'left';
+  }
+  const slot = getEmTextSlot(target);
+  const align = readStyleValue(slot || target, 'text-align') || readStyleValue(target, 'text-align');
+  return align || 'left';
+}
+
+function setupSelectionConfigToolbar(editor) {
+  let panel = null;
+  let activeTarget = null;
+  let fields = null;
+  let suppressConfigStop = false;
+  let suppressStyleRefresh = false;
+
+  const hidePanelUi = () => {
+    if (panel) panel.hidden = true;
+    activeTarget = null;
+  };
+
+  const closeConfigPanel = () => {
+    hidePanelUi();
+    if (suppressConfigStop) return;
+    if (editor.Commands.isActive?.('em-open-config')) {
+      suppressConfigStop = true;
+      try {
+        editor.Commands.stop('em-open-config');
+      } finally {
+        suppressConfigStop = false;
+      }
+    }
+  };
+
+  const positionPanel = () => {
+    if (!panel || panel.hidden) return;
+    const host = document.getElementById('gjs-canvas-ruler-host');
+    const rect = getSelectionBoxRect(editor);
+    if (!host || !rect) return;
+    const hostRect = host.getBoundingClientRect();
+    const left = Math.min(
+      Math.max(8, rect.left - hostRect.left),
+      hostRect.width - panel.offsetWidth - 8,
+    );
+    const top = Math.min(
+      Math.max(8, rect.bottom - hostRect.top + 8),
+      hostRect.height - panel.offsetHeight - 8,
+    );
+    panel.style.left = `${left}px`;
+    panel.style.top = `${top}px`;
+  };
+
+  const refreshPanel = (cmp) => {
+    if (!fields || !cmp) return;
+    const target = getConfigStyleTarget(cmp);
+    if (!target) return;
+    activeTarget = target;
+
+    const align = readTextAlign(target);
+    fields.alignBtns.forEach((btn) => {
+      btn.classList.toggle('is-active', btn.dataset.align === align);
+    });
+    fields.widthInput.value = parseStylePxNumber(readStyleValue(target, 'width'));
+    const heightRaw = target.is('image')
+      ? readStyleValue(target, 'height')
+      : readStyleValue(target, 'min-height') || readStyleValue(target, 'line-height');
+    fields.heightInput.value = parseStylePxNumber(heightRaw);
+    fields.colorInput.value = toColorInputValue(readStyleValue(target, 'color'));
+    fields.heightRow.style.display = target.is('link') ? 'none' : '';
+    positionPanel();
+  };
+
+  const ensurePanel = () => {
+    const host = document.getElementById('gjs-canvas-ruler-host');
+    if (!host) return null;
+    if (panel) return panel;
+
+    panel = document.createElement('div');
+    panel.id = 'gjs-selection-config';
+    panel.className = 'gjs-selection-config';
+    panel.hidden = true;
+    panel.innerHTML = `
+      <div class="gjs-selection-config__head">
+        <span>Style</span>
+        <button type="button" class="gjs-selection-config__close" aria-label="Close">×</button>
+      </div>
+      <div class="gjs-selection-config__body">
+        <label class="gjs-selection-config__row">
+          <span>Align</span>
+          <span class="gjs-selection-config__align-group">
+            <button type="button" class="gjs-selection-config__align" data-align="left" title="Align left">L</button>
+            <button type="button" class="gjs-selection-config__align" data-align="center" title="Center">C</button>
+            <button type="button" class="gjs-selection-config__align" data-align="right" title="Align right">R</button>
+          </span>
+        </label>
+        <label class="gjs-selection-config__row">
+          <span>Width</span>
+          <span class="gjs-selection-config__number-wrap">
+            <input type="number" min="0" step="1" class="gjs-selection-config__input gjs-selection-config__input--number" data-field="width" placeholder="auto" />
+            <span class="gjs-selection-config__unit">px</span>
+          </span>
+        </label>
+        <label class="gjs-selection-config__row gjs-selection-config__row--height">
+          <span>Height</span>
+          <span class="gjs-selection-config__number-wrap">
+            <input type="number" min="0" step="1" class="gjs-selection-config__input gjs-selection-config__input--number" data-field="height" placeholder="auto" />
+            <span class="gjs-selection-config__unit">px</span>
+          </span>
+        </label>
+        <label class="gjs-selection-config__row">
+          <span>Color</span>
+          <input type="color" class="gjs-selection-config__color" data-field="color" />
+        </label>
+      </div>
+    `;
+    host.appendChild(panel);
+
+    const alignBtns = [...panel.querySelectorAll('.gjs-selection-config__align')];
+    const widthInput = panel.querySelector('[data-field="width"]');
+    const heightInput = panel.querySelector('[data-field="height"]');
+    const colorInput = panel.querySelector('[data-field="color"]');
+    const heightRow = panel.querySelector('.gjs-selection-config__row--height');
+
+    fields = { alignBtns, widthInput, heightInput, colorInput, heightRow };
+
+    panel.querySelector('.gjs-selection-config__close')?.addEventListener('click', closeConfigPanel);
+
+    alignBtns.forEach((btn) => {
+      btn.addEventListener('click', () => {
+        if (!activeTarget) return;
+        suppressStyleRefresh = true;
+        try {
+          applyTextAlign(activeTarget, btn.dataset.align);
+        } finally {
+          suppressStyleRefresh = false;
+        }
+        refreshPanel(editor.getSelected());
+      });
+    });
+
+    widthInput.addEventListener('change', () => {
+      if (!activeTarget) return;
+      suppressStyleRefresh = true;
+      try {
+        applyStylePx(activeTarget, 'width', widthInput.value);
+      } finally {
+        suppressStyleRefresh = false;
+      }
+    });
+
+    heightInput.addEventListener('change', () => {
+      if (!activeTarget) return;
+      suppressStyleRefresh = true;
+      try {
+        if (activeTarget.is('image')) {
+          applyStylePx(activeTarget, 'height', heightInput.value);
+        } else {
+          applyStylePx(activeTarget, 'min-height', heightInput.value);
+          if (heightInput.value) {
+            activeTarget.addStyle({ 'line-height': `${heightInput.value}px` });
+          } else {
+            activeTarget.addStyle({ 'line-height': '' });
+          }
+        }
+      } finally {
+        suppressStyleRefresh = false;
+      }
+    });
+
+    colorInput.addEventListener('input', () => {
+      if (!activeTarget) return;
+      suppressStyleRefresh = true;
+      try {
+        activeTarget.addStyle({ color: colorInput.value });
+      } finally {
+        suppressStyleRefresh = false;
+      }
+    });
+
+    return panel;
+  };
+
+  const showPanel = (cmp) => {
+    if (!isConfigSupported(cmp)) return;
+    ensurePanel();
+    if (!panel) return;
+    panel.hidden = false;
+    refreshPanel(cmp);
+  };
+
+  editor.Commands.add('em-open-config', {
+    run(ed) {
+      const cmp = ed.getSelected();
+      if (!isConfigSupported(cmp)) return;
+      if (!panel?.hidden && activeTarget && getConfigStyleTarget(cmp) === activeTarget) {
+        closeConfigPanel();
+        return;
+      }
+      showPanel(cmp);
+    },
+    stop() {
+      hidePanelUi();
+    },
+  });
+
+  ['text', 'link', 'image'].forEach((typeName) => {
+    const current = getTypeModelDefaults(editor, typeName);
+    editor.DomComponents.addType(typeName, {
+      extend: typeName,
+      model: {
+        defaults: {
+          ...current,
+          copyable: current.copyable !== false,
+          removable: current.removable !== false,
+          draggable: current.draggable !== false,
+          toolbar: buildComponentToolbar(current.toolbar),
+        },
+      },
+    });
+  });
+
+  const ensureComponentToolbar = (cmp) => {
+    if (!isGjsComponent(cmp)) return;
+    if (!cmp.is('text') && !cmp.is('link') && !cmp.is('image')) return;
+    const raw = cmp.get('toolbar');
+    let items = [];
+    if (raw?.models) {
+      items = raw.models.map((m) => m.toJSON?.() || m.attributes || m);
+    } else if (Array.isArray(raw)) {
+      items = raw;
+    }
+    const hasCore = items.some((item) => (
+      item?.command === 'tlb-move' || item?.command === 'tlb-clone' || item?.command === 'tlb-delete'
+    ));
+    if (!hasCore) {
+      cmp.set('toolbar', buildComponentToolbar(items));
+    }
+  };
+
+  editor.on('component:selected', (cmp) => {
+    ensureComponentToolbar(cmp);
+    if (!panel || panel.hidden) return;
+    if (isConfigSupported(cmp)) refreshPanel(cmp);
+    else closeConfigPanel();
+  });
+  editor.on('component:deselected', closeConfigPanel);
+  editor.on('component:styleUpdate', () => {
+    if (suppressStyleRefresh || !panel || panel.hidden || !activeTarget) return;
+    refreshPanel(editor.getSelected());
+  });
+  editor.on('change:canvasOffset', positionPanel);
+  window.addEventListener('resize', positionPanel);
+
+  return () => {
+    hidePanelUi();
+    window.removeEventListener('resize', positionPanel);
+    panel?.remove();
+    panel = null;
+    fields = null;
+    editor.Commands.remove?.('em-open-config');
+  };
+}
+
+function toColorInputValue(cssColor) {
+  if (!cssColor) return '#374151';
+  if (/^#[0-9a-f]{3,8}$/i.test(cssColor)) {
+    if (cssColor.length === 4) {
+      return `#${cssColor[1]}${cssColor[1]}${cssColor[2]}${cssColor[2]}${cssColor[3]}${cssColor[3]}`;
+    }
+    return cssColor.slice(0, 7);
+  }
+  return '#374151';
+}
+
+const EM_TEXT_BODY_STYLE = {
+  display: 'inline-block',
+  'max-width': '100%',
+  margin: '0',
+  color: '#374151',
+  'font-size': '16px',
+  'line-height': '1.7',
+  'text-align': 'left',
+};
+
+function cssPropsToInline(props) {
+  return Object.entries(props)
+    .filter(([, value]) => value != null && value !== '')
+    .map(([key, value]) => `${key}:${value}`)
+    .join(';');
+}
+
+/** Single paragraph text block — no div/span wrapper. */
+function emTextSlotHtml(text, {
+  slotClass = '',
+  slotStyle = {},
+  bodyStyle = {},
+} = {}) {
+  const classes = ['em-text-body', slotClass].filter(Boolean).join(' ');
+  const inline = cssPropsToInline({ ...EM_TEXT_BODY_STYLE, ...slotStyle, ...bodyStyle });
+  return `<p class="${classes}" style="${inline}">${text}</p>`;
+}
+
+function isLegacyEmTextSlot(cmp) {
+  return cmp?.get?.('tagName') === 'div' && cmp?.getClasses?.()?.includes('em-text-slot');
+}
+
+function isEmTextSlot(cmp) {
+  return isLegacyEmTextSlot(cmp) || cmp?.get?.('type') === 'em-text-slot';
+}
+
+function isEmTextBody(cmp) {
+  if (!cmp?.get) return false;
+  if (cmp.getClasses?.()?.includes('em-text-body')) return true;
+  return cmp.get('tagName') === 'span' && isLegacyEmTextSlot(cmp.parent?.());
+}
+
+function getEmTextSlot(cmp) {
+  if (!cmp?.get) return null;
+  if (isEmTextSlot(cmp)) return cmp;
+  if (isEmTextBody(cmp)) return cmp;
+  let parent = cmp.parent?.();
+  while (parent?.get) {
+    if (isEmTextSlot(parent) || isEmTextBody(parent)) return parent;
+    parent = parent.parent?.();
+  }
+  return null;
+}
+
+function getEmTextBody(cmp) {
+  if (!cmp?.get) return null;
+  if (isEmTextBody(cmp)) return cmp;
+  if (isLegacyEmTextSlot(cmp)) {
+    return cmp.find?.('.em-text-body')?.[0] || cmp.components?.()?.at(0) || null;
+  }
+  const slot = getEmTextSlot(cmp);
+  return slot && isEmTextBody(slot) ? slot : null;
+}
+
+function isInsideEmFoot(cmp) {
+  let parent = cmp?.parent?.();
+  while (parent?.get) {
+    const cls = parent.getAttributes?.()?.class || '';
+    if (cls.includes('em-foot')) return true;
+    if (parent.get('type') === 'wrapper') break;
+    parent = parent.parent?.();
+  }
+  return false;
+}
+
+function shouldWrapAsEmText(cmp) {
+  if (!cmp?.get || isEmTextBody(cmp) || getEmTextSlot(cmp) || isInsideEmFoot(cmp)) return false;
+  const tag = (cmp.get('tagName') || '').toLowerCase();
+  if (cmp.is('link')) return false;
+  if (tag === 'h1' || tag === 'h2' || tag === 'h3' || tag === 'h4' || tag === 'h5' || tag === 'h6') return false;
+  if (tag === 'p' && (cmp.is('text') || cmp.get('type') === 'text')) return true;
+  return cmp.is('text') && tag === 'span' && !isEmTextBody(cmp);
+}
+
+function wrapComponentInTextSlot(cmp) {
+  if (!shouldWrapAsEmText(cmp)) return cmp;
+  const parent = cmp.parent?.();
+  if (!parent) return cmp;
+
+  const index = cmp.index();
+  const oldStyle = { ...(cmp.getStyle?.() || {}) };
+  const bodyStyle = {
+    ...EM_TEXT_BODY_STYLE,
+    color: oldStyle.color || EM_TEXT_BODY_STYLE.color,
+    'font-size': oldStyle['font-size'] || EM_TEXT_BODY_STYLE['font-size'],
+    'line-height': oldStyle['line-height'] || EM_TEXT_BODY_STYLE['line-height'],
+    'margin-left': oldStyle['margin-left'] || '0',
+    display: 'inline-block',
+  };
+
+  const added = parent.components().add(
+    emTextSlotHtml(cmp.get('content') || '', { bodyStyle }),
+    { at: index },
+  );
+  cmp.remove();
+  const slot = Array.isArray(added) ? added[0] : added;
+  const body = slot?.find?.('.em-text-body')?.[0] || slot?.components?.()?.at(0);
+  return body || slot || cmp;
+}
+
+function getEditorWrapper(editor) {
+  if (!editor) return null;
+  try {
+    return editor.getWrapper?.() || editor.DomComponents?.getWrapper?.() || null;
+  } catch {
+    return null;
+  }
+}
+
+function migrateLegacyDivTextSlots(editor) {
+  const wrapper = getEditorWrapper(editor);
+  if (!wrapper) return;
+
+  const legacySlots = [];
+  const walk = (cmp) => {
+    if (isLegacyEmTextSlot(cmp)) legacySlots.push(cmp);
+    cmp.components?.().forEach(walk);
+  };
+  walk(wrapper);
+
+  legacySlots.forEach((slot) => {
+    if (!slot?.get) return;
+    const body = getEmTextBody(slot);
+    const parent = slot.parent?.();
+    if (!parent || !body) return;
+
+    const index = slot.index();
+    const content = body.get('content') || '';
+    const extraClasses = [
+      ...(slot.getClasses?.() || []),
+      ...(body.getClasses?.() || []),
+    ].filter((cls) => cls !== 'em-text-slot' && cls !== 'em-text-body');
+    const bodyStyle = { ...(slot.getStyle?.() || {}), ...(body.getStyle?.() || {}) };
+
+    slot.remove();
+    parent.components().add(
+      emTextSlotHtml(content, { slotClass: extraClasses.join(' '), bodyStyle }),
+      { at: index },
+    );
+  });
+}
+
+function migrateEditorTextToSlots(editor) {
+  migrateLegacyDivTextSlots(editor);
+  const wrapper = getEditorWrapper(editor);
+  if (!wrapper) return;
+  const candidates = [];
+  const walk = (cmp) => {
+    if (shouldWrapAsEmText(cmp)) candidates.push(cmp);
+    cmp.components?.().forEach(walk);
+  };
+  walk(wrapper);
+  candidates.forEach((cmp) => {
+    if (cmp?.get && shouldWrapAsEmText(cmp)) wrapComponentInTextSlot(cmp);
+  });
+}
+
+function scheduleTextSlotMigration(editor) {
+  let done = false;
+  const run = () => {
+    if (done) return;
+    const wrapper = getEditorWrapper(editor);
+    if (!wrapper) return;
+    done = true;
+    finalizeEditorContent(editor);
+  };
+  editor.onReady(run);
+  editor.on('load', run);
+}
+
+function registerEmTextComponents(editor, { isContentReady = () => true } = {}) {
+  editor.DomComponents.addType('em-text-body', {
+    extend: 'text',
+    model: {
+      defaults: {
+        tagName: 'p',
+        classes: ['em-text-body'],
+        resizable: EMAIL_TEXT_RESIZE,
+        draggable: true,
+        droppable: false,
+        editable: true,
+      },
+    },
+  });
+
+  const ensureTextBodyResize = (cmp) => {
+    if (!isEmTextBody(cmp)) return;
+    cmp.set({
+      resizable: EMAIL_TEXT_RESIZE,
+      droppable: false,
+      editable: true,
+    });
+  };
+
+  editor.on('component:add', (cmp) => {
+    if (isLegacyEmTextSlot(cmp)) {
+      cmp.set({ droppable: false, resizable: false, highlightable: true });
+    }
+    ensureTextBodyResize(cmp);
+    if (isEmTextBody(cmp)) return;
+    if (!isContentReady()) return;
+    if (shouldWrapAsEmText(cmp)) {
+      requestAnimationFrame(() => {
+        if (cmp?.get && shouldWrapAsEmText(cmp)) wrapComponentInTextSlot(cmp);
+      });
+    }
+  });
+
+  editor.on('component:selected', (cmp) => {
+    ensureTextBodyResize(cmp);
+    if (isLegacyEmTextSlot(cmp)) {
+      const body = getEmTextBody(cmp);
+      if (body && editor.getSelected() === cmp) {
+        requestAnimationFrame(() => editor.select(body));
+      }
+    }
+  });
+}
+
+function resolveHorizontalDragTarget(cmp) {
+  if (!isGjsComponent(cmp)) return null;
+  if (cmp.is('image')) return cmp;
+  const body = getEmTextBody(cmp);
+  if (isGjsComponent(body)) return body;
+  if (cmp.is('text') || cmp.is('link')) return cmp;
+  return null;
+}
+
+const CANVAS_RULER_SIZE = 22;
+const CANVAS_RULER_STEP = 50;
+const CANVAS_RULER_LABEL_EVERY = 100;
+const ALIGN_SNAP_THRESHOLD = 6;
+const ALIGN_GUIDE_SHOW_THRESHOLD = 28;
+
+/** Invalidates in-flight drag-guide animation loops when a drag ends. */
+let dragGuideSession = 0;
+
+/** Component currently being dragged — crosshairs render from ruler sync while set. */
+let dragCrosshairComponent = null;
+let dragCrosshairRaf = null;
+
+/** Locked ruler anchor — left ruler stays fixed; bottom ruler width/left lock on first layout. */
+let cachedRulerGeometry = null;
+
+const FIXED_RULER_LEFT = 0;
+
+function resetRulerGeometryCache() {
+  cachedRulerGeometry = null;
+}
+
+function lockRulerGeometryFromLayout(layout) {
+  if (!layout || layout.frameWidth < 200) return null;
+  cachedRulerGeometry = {
+    frameLeft: layout.frameLeft,
+    frameTop: layout.frameTop,
+    frameWidth: layout.frameWidth,
+    frameHeight: layout.frameHeight,
+    rulerLeft: FIXED_RULER_LEFT,
+    rulerBottom: layout.rulerBottom,
+  };
+  return cachedRulerGeometry;
+}
+
+function resolveStaticRulerGeometry(editor, layout) {
+  if (!layout) return null;
+  if (!cachedRulerGeometry) {
+    return lockRulerGeometryFromLayout(layout);
+  }
+  // Left ruler stays fixed; bottom ruler tracks the live frame position/width.
+  cachedRulerGeometry.rulerLeft = FIXED_RULER_LEFT;
+  cachedRulerGeometry.rulerBottom = layout.rulerBottom;
+  cachedRulerGeometry.frameTop = layout.frameTop;
+  cachedRulerGeometry.frameLeft = layout.frameLeft;
+  cachedRulerGeometry.frameWidth = layout.frameWidth;
+  cachedRulerGeometry.frameHeight = Math.max(
+    0,
+    layout.rulerBottom - cachedRulerGeometry.frameTop,
+  );
+  return cachedRulerGeometry;
+}
+
+function getStaticFrameViewportRect(layout, staticR) {
+  const { hostRect } = layout;
+  return {
+    left: hostRect.left + staticR.frameLeft,
+    top: hostRect.top + staticR.frameTop,
+    right: hostRect.left + staticR.frameLeft + staticR.frameWidth,
+    bottom: hostRect.top + staticR.frameTop + staticR.frameHeight,
+  };
+}
+
+function buildCanvasRulerTicks(lengthPx, vertical) {
+  const parts = [];
+  for (let px = 0; px <= lengthPx; px += 10) {
+    const major = px % CANVAS_RULER_LABEL_EVERY === 0;
+    const medium = !major && px % CANVAS_RULER_STEP === 0;
+    const kind = major ? 'major' : medium ? 'medium' : 'minor';
+    const label = major ? `<span class="gjs-ruler-label">${px}</span>` : '';
+    const pos = vertical ? `top:${px}px` : `left:${px}px`;
+    parts.push(`<div class="gjs-ruler-mark gjs-ruler-mark--${kind}" style="${pos}">${label}</div>`);
+  }
+  return parts.join('');
+}
+
+function getRulerLayout(editor) {
+  const host = document.getElementById('gjs-canvas-ruler-host');
+  const canvasRoot = editor.Canvas?.getElement?.();
+  const frameWrap = canvasRoot?.querySelector('.gjs-frame-wrapper');
+  const canvasEl = canvasRoot?.querySelector('.gjs-cv-canvas');
+  if (!host || !frameWrap) return null;
+
+  const hostRect = host.getBoundingClientRect();
+  const frameRect = frameWrap.getBoundingClientRect();
+  const frameWidth = Math.max(0, Math.round(frameWrap.offsetWidth));
+  const frameLeft = frameRect.left - hostRect.left;
+  const frameTop = frameRect.top - hostRect.top;
+
+  // Anchor bottom ruler to the host's bottom strip (padding) — always visible, no zoom needed.
+  const rulerBottom = host.clientHeight - CANVAS_RULER_SIZE;
+  const frameHeight = Math.max(0, Math.round(rulerBottom - frameTop));
+
+  return {
+    host,
+    hostRect,
+    frameWrap,
+    frameRect,
+    canvasEl,
+    frameLeft,
+    frameTop,
+    frameWidth,
+    frameHeight,
+    rulerLeft: FIXED_RULER_LEFT,
+    rulerBottom,
+  };
+}
+
+function syncCanvasPixelRulers(editor) {
+  const layout = getRulerLayout(editor);
+  const rulers = layout?.host.querySelector('.gjs-pixel-rulers');
+  const staticR = resolveStaticRulerGeometry(editor, layout);
+  if (!layout || !rulers || !staticR) return;
+
+  const {
+    frameLeft: staticFrameLeft,
+    frameTop: staticFrameTop,
+    frameWidth: staticFrameWidth,
+    frameHeight: staticFrameHeight,
+    rulerLeft,
+    rulerBottom,
+  } = staticR;
+
+  const setBox = (el, box) => {
+    if (!el) return;
+    el.style.left = `${box.left}px`;
+    el.style.top = `${box.top}px`;
+    el.style.width = `${box.width}px`;
+    el.style.height = `${box.height}px`;
+  };
+
+  setBox(rulers.querySelector('.gjs-ruler-corner--bl'), {
+    left: rulerLeft,
+    top: rulerBottom,
+    width: CANVAS_RULER_SIZE,
+    height: CANVAS_RULER_SIZE,
+  });
+  setBox(rulers.querySelector('.gjs-ruler--left'), {
+    left: rulerLeft,
+    top: staticFrameTop,
+    width: CANVAS_RULER_SIZE,
+    height: staticFrameHeight,
+  });
+  setBox(rulers.querySelector('.gjs-ruler--bottom'), {
+    left: staticFrameLeft,
+    top: rulerBottom,
+    width: staticFrameWidth,
+    height: CANVAS_RULER_SIZE,
+  });
+
+  const bottomTrack = rulers.querySelector('.gjs-ruler-track--bottom');
+  const leftTrack = rulers.querySelector('.gjs-ruler-track--left');
+
+  if (bottomTrack && bottomTrack.dataset.len !== String(staticFrameWidth)) {
+    bottomTrack.dataset.len = staticFrameWidth;
+    bottomTrack.innerHTML = buildCanvasRulerTicks(staticFrameWidth, false);
+  }
+  if (leftTrack && leftTrack.dataset.len !== String(staticFrameHeight)) {
+    leftTrack.dataset.len = staticFrameHeight;
+    leftTrack.innerHTML = buildCanvasRulerTicks(staticFrameHeight, true);
+  }
+
+  syncSelectionGuides(editor, layout, staticR, rulers);
+}
+
+function paintDragCrosshairs(editor, cmp) {
+  const component = resolveEditorComponent(editor, cmp);
+  if (!component || component.get('type') === 'wrapper') return false;
+
+  dragCrosshairComponent = component;
+  const layout = getRulerLayout(editor);
+  const rulers = layout?.host?.querySelector('.gjs-pixel-rulers')
+    || document.getElementById('gjs-canvas-ruler-host')?.querySelector('.gjs-pixel-rulers');
+  const staticR = resolveStaticRulerGeometry(editor, layout);
+  const metrics = getElementCrosshairMetrics(editor, component);
+  if (!rulers || !metrics || !staticR) return false;
+
+  renderDragCrosshairGuides(rulers, metrics, staticR);
+  return true;
+}
+
+function hideDragCrosshairs() {
+  dragCrosshairComponent = null;
+  clearDragCrosshairGuides();
+}
+
+function getSelectionBoxRect(editor) {
+  const canvasRoot = editor.Canvas?.getElement?.();
+  const resizer = canvasRoot?.querySelector('.gjs-resizer-c');
+  if (resizer && resizer.offsetWidth > 0 && resizer.offsetHeight > 0) {
+    return resizer.getBoundingClientRect();
+  }
+  const selected = editor.getSelected();
+  const viewEl = selected?.getView?.()?.el;
+  return viewEl?.getBoundingClientRect?.() || null;
+}
+
+function getSelectionMetrics(editor, layout, staticR) {
+  const selected = editor.getSelected();
+  if (!selected || selected.get('type') === 'wrapper' || !layout || !staticR) return null;
+
+  const elRect = getSelectionBoxRect(editor);
+  if (!elRect || elRect.width <= 0 || elRect.height <= 0) return null;
+
+  const frameRect = getStaticFrameViewportRect(layout, staticR);
+  const clipLeft = Math.max(elRect.left, frameRect.left);
+  const clipTop = Math.max(elRect.top, frameRect.top);
+  const clipRight = Math.min(elRect.right, frameRect.right);
+  const clipBottom = Math.min(elRect.bottom, frameRect.bottom);
+  if (clipRight <= clipLeft || clipBottom <= clipTop) return null;
+
+  const { hostRect } = layout;
+  const left = clipLeft - hostRect.left;
+  const top = clipTop - hostRect.top;
+  const right = clipRight - hostRect.left;
+  const bottom = clipBottom - hostRect.top;
+
+  return {
+    left,
+    top,
+    right,
+    bottom,
+    width: Math.round(clipRight - clipLeft),
+    height: Math.round(clipBottom - clipTop),
+    relLeft: Math.round(clipLeft - frameRect.left),
+    relTop: Math.round(clipTop - frameRect.top),
+  };
+}
+
+function syncSelectionGuides(editor, layout, staticR, rulers) {
+  let guides = rulers.querySelector('.gjs-dev-guides');
+  if (!guides) {
+    guides = document.createElement('div');
+    guides.className = 'gjs-dev-guides';
+    rulers.appendChild(guides);
+  }
+
+  if (dragCrosshairComponent) {
+    guides.innerHTML = '';
+    return;
+  }
+
+  const metrics = getSelectionMetrics(editor, layout, staticR);
+  if (!metrics) {
+    guides.innerHTML = '';
+    return;
+  }
+
+  const {
+    left, top, right, bottom, width, height, relLeft, relTop,
+  } = metrics;
+  const {
+    rulerLeft, rulerBottom,
+  } = staticR;
+  const bottomRulerMid = rulerBottom + CANVAS_RULER_SIZE / 2;
+  const leftRulerMid = rulerLeft + CANVAS_RULER_SIZE / 2;
+  const toRulerLeft = Math.max(1, left - rulerLeft);
+  const toBottomRuler = Math.max(1, bottomRulerMid - bottom);
+
+  guides.innerHTML = `
+    <div class="gjs-dev-line gjs-dev-line--h" style="left:${rulerLeft}px;top:${top}px;width:${toRulerLeft}px"></div>
+    <div class="gjs-dev-line gjs-dev-line--h" style="left:${rulerLeft}px;top:${bottom}px;width:${toRulerLeft}px"></div>
+    <div class="gjs-dev-line gjs-dev-line--v" style="left:${left}px;top:${bottom}px;height:${toBottomRuler}px"></div>
+    <div class="gjs-dev-line gjs-dev-line--v" style="left:${right}px;top:${bottom}px;height:${toBottomRuler}px"></div>
+    <div class="gjs-dev-highlight gjs-dev-highlight--left" style="left:${rulerLeft}px;top:${top}px;height:${Math.max(1, bottom - top)}px"></div>
+    <div class="gjs-dev-highlight gjs-dev-highlight--bottom" style="left:${left}px;top:${rulerBottom}px;width:${Math.max(1, right - left)}px"></div>
+    <span class="gjs-dev-label gjs-dev-label--left" style="left:${leftRulerMid}px;top:${(top + bottom) / 2}px">${height}px</span>
+    <span class="gjs-dev-label gjs-dev-label--bottom" style="left:${(left + right) / 2}px;top:${bottomRulerMid}px">${width}px</span>
+    <span class="gjs-dev-label gjs-dev-label--pos" style="left:${left}px;top:${Math.max(4, top - 16)}px">${relLeft}, ${relTop}</span>
+  `;
+}
+
+function getElementCrosshairMetrics(editor, cmp) {
+  const component = resolveEditorComponent(editor, cmp);
+  if (!component || component.get('type') === 'wrapper') return null;
+
+  const dragTarget = resolveHorizontalDragTarget(component) || component;
+  const layout = getRulerLayout(editor);
+  const staticR = resolveStaticRulerGeometry(editor, layout);
+  if (!layout || !staticR) return null;
+
+  const viewEl = dragTarget.getView?.()?.el;
+  const canvasRoot = editor.Canvas?.getElement?.();
+  const candidates = [
+    getSelectionBoxRect(editor),
+    canvasRoot?.querySelector('.gjs-resizer-c')?.getBoundingClientRect?.(),
+    canvasRoot?.querySelector('.gjs-highlighter-sel')?.getBoundingClientRect?.(),
+    viewEl?.getBoundingClientRect?.(),
+  ].filter(Boolean);
+
+  let elRect = null;
+  for (const rect of candidates) {
+    if (rect.width > 0 && rect.height > 0) {
+      elRect = rect;
+      break;
+    }
+  }
+  if (!elRect) return null;
+
+  const frameRect = getStaticFrameViewportRect(layout, staticR);
+  const clipLeft = Math.max(elRect.left, frameRect.left);
+  const clipTop = Math.max(elRect.top, frameRect.top);
+  const clipRight = Math.min(elRect.right, frameRect.right);
+  const clipBottom = Math.min(elRect.bottom, frameRect.bottom);
+  if (clipRight <= clipLeft || clipBottom <= clipTop) return null;
+
+  const { hostRect } = layout;
+  const left = clipLeft - hostRect.left;
+  const top = clipTop - hostRect.top;
+  const right = clipRight - hostRect.left;
+  const bottom = clipBottom - hostRect.top;
+
+  return {
+    centerX: (left + right) / 2,
+    centerY: (top + bottom) / 2,
+    relCenterX: Math.round((clipLeft + clipRight) / 2 - frameRect.left),
+    relCenterY: Math.round((clipTop + clipBottom) / 2 - frameRect.top),
+  };
+}
+
+function getDragCrosshairLayer(rulers) {
+  if (!rulers) return null;
+  let layer = rulers.querySelector('.gjs-drag-crosshairs');
+  if (!layer) {
+    layer = document.createElement('div');
+    layer.className = 'gjs-drag-crosshairs';
+    rulers.appendChild(layer);
+  }
+  return layer;
+}
+
+function renderDragCrosshairGuides(rulers, metrics, staticR) {
+  if (!rulers || !metrics || !staticR) return;
+
+  const guides = getDragCrosshairLayer(rulers);
+  if (!guides) return;
+
+  const {
+    centerX, centerY, relCenterX, relCenterY,
+  } = metrics;
+  const { rulerLeft, rulerBottom, frameLeft, frameWidth } = staticR;
+  const frameRight = frameLeft + frameWidth;
+  const bottomRulerMid = rulerBottom + CANVAS_RULER_SIZE / 2;
+  const leftRulerMid = rulerLeft + CANVAS_RULER_SIZE / 2;
+  const hLineWidth = Math.max(1, frameRight - rulerLeft);
+  const vLineHeight = Math.max(1, bottomRulerMid - centerY);
+
+  guides.innerHTML = `
+    <div class="gjs-dev-line gjs-dev-line--h gjs-dev-line--center" style="left:${rulerLeft}px;top:${centerY}px;width:${hLineWidth}px"></div>
+    <div class="gjs-dev-line gjs-dev-line--v gjs-dev-line--center" style="left:${centerX}px;top:${centerY}px;height:${vLineHeight}px"></div>
+    <div class="gjs-dev-highlight gjs-dev-highlight--left" style="left:${rulerLeft}px;top:${centerY}px;width:${CANVAS_RULER_SIZE}px;height:2px;transform:translateY(-0.5px)"></div>
+    <div class="gjs-dev-highlight gjs-dev-highlight--bottom" style="left:${centerX}px;top:${rulerBottom}px;width:2px;height:${CANVAS_RULER_SIZE}px;transform:translateX(-0.5px)"></div>
+    <span class="gjs-dev-label gjs-dev-label--left" style="left:${leftRulerMid}px;top:${centerY}px">${relCenterY}px</span>
+    <span class="gjs-dev-label gjs-dev-label--bottom" style="left:${centerX}px;top:${bottomRulerMid}px">${relCenterX}px</span>
+  `;
+}
+
+function clearDragCrosshairGuides() {
+  const layer = document.getElementById('gjs-canvas-ruler-host')?.querySelector('.gjs-drag-crosshairs');
+  if (layer) layer.innerHTML = '';
+}
+
+function setDragCrosshairComponent(cmp) {
+  dragCrosshairComponent = isGjsComponent(cmp) ? cmp : null;
+}
+
+function clearDragCrosshairComponent() {
+  dragCrosshairComponent = null;
+}
+
+function startDragCrosshairLoop(editor, getTarget) {
+  if (dragCrosshairRaf) return;
+  const tick = () => {
+    const target = typeof getTarget === 'function' ? getTarget() : dragCrosshairComponent;
+    if (!target) {
+      dragCrosshairRaf = null;
+      return;
+    }
+    paintDragCrosshairs(editor, target);
+    dragCrosshairRaf = requestAnimationFrame(tick);
+  };
+  dragCrosshairRaf = requestAnimationFrame(tick);
+}
+
+function stopDragCrosshairLoop() {
+  if (dragCrosshairRaf) cancelAnimationFrame(dragCrosshairRaf);
+  dragCrosshairRaf = null;
+}
+
+function setupCanvasPixelRulers(editor) {
+  let rafId = null;
+  const scheduleSync = () => {
+    if (rafId) cancelAnimationFrame(rafId);
+    rafId = requestAnimationFrame(() => {
+      rafId = null;
+      syncCanvasPixelRulers(editor);
+    });
+  };
+
+  const attach = () => {
+    const host = document.getElementById('gjs-canvas-ruler-host');
+    if (!host || host.querySelector('.gjs-pixel-rulers')) return;
+
+    const rulers = document.createElement('div');
+    rulers.className = 'gjs-pixel-rulers';
+    rulers.innerHTML = `
+      <div class="gjs-ruler-corner gjs-ruler-corner--bl"></div>
+      <div class="gjs-ruler gjs-ruler--left"><div class="gjs-ruler-track gjs-ruler-track--v gjs-ruler-track--left"></div></div>
+      <div class="gjs-ruler gjs-ruler--bottom"><div class="gjs-ruler-track gjs-ruler-track--h gjs-ruler-track--bottom"></div></div>
+      <div class="gjs-dev-guides"></div>
+      <div class="gjs-drag-crosshairs"></div>
+      <div class="gjs-align-guides"></div>
+    `;
+    host.appendChild(rulers);
+    scheduleSync();
+  };
+
+  const rulerEvents = [
+    'canvas:scroll',
+    'change:canvasOffset',
+    'frame:load',
+    'change:device',
+    'component:add',
+    'component:remove',
+    'component:update',
+    'component:styleUpdate',
+    'component:selected',
+    'component:deselected',
+    'undo',
+    'redo',
+  ];
+  const onFrameLoad = () => {
+    const frameLayout = getRulerLayout(editor);
+    if (frameLayout && !cachedRulerGeometry) {
+      lockRulerGeometryFromLayout(frameLayout);
+    }
+    scheduleSync();
+  };
+  const onSelected = () => {
+    scheduleSync();
+    requestAnimationFrame(() => scheduleSync());
+  };
+
+  editor.on('frame:load', onFrameLoad);
+  rulerEvents.forEach((ev) => {
+    if (ev !== 'frame:load') editor.on(ev, scheduleSync);
+  });
+  editor.on('component:selected', onSelected);
+  window.addEventListener('resize', scheduleSync);
+
+  let canvasScrollEl = null;
+  const onCanvasScroll = () => scheduleSync();
+  const attachCanvasScroll = () => {
+    const next = editor.Canvas?.getElement?.()?.querySelector('.gjs-cv-canvas');
+    if (next === canvasScrollEl) return;
+    canvasScrollEl?.removeEventListener('scroll', onCanvasScroll);
+    canvasScrollEl = next;
+    canvasScrollEl?.addEventListener('scroll', onCanvasScroll, { passive: true });
+  };
+
+  editor.onReady(() => {
+    attach();
+    attachCanvasScroll();
+  });
+  editor.on('load', () => {
+    attach();
+    attachCanvasScroll();
+  });
+  editor.on('frame:load', attachCanvasScroll);
+  setTimeout(scheduleSync, 300);
+
+  return () => {
+    if (rafId) cancelAnimationFrame(rafId);
+    canvasScrollEl?.removeEventListener('scroll', onCanvasScroll);
+    window.removeEventListener('resize', scheduleSync);
+    rulerEvents.forEach((ev) => {
+      if (ev !== 'frame:load') editor.off(ev, scheduleSync);
+    });
+    editor.off('frame:load', onFrameLoad);
+    editor.off('component:selected', onSelected);
+    resetRulerGeometryCache();
+  };
+}
+
+function isGjsComponent(cmp) {
+  return !!(cmp && typeof cmp.get === 'function' && typeof cmp.is === 'function');
+}
+
+function resolveEditorComponent(editor, payload, ...extra) {
+  if (isGjsComponent(payload)) return payload;
+  if (isGjsComponent(extra[0])) return extra[0];
+  if (payload?.sourceModel && isGjsComponent(payload.sourceModel)) return payload.sourceModel;
+  if (payload?.srcModel && isGjsComponent(payload.srcModel)) return payload.srcModel;
+  if (payload?.modelToDrop && isGjsComponent(payload.modelToDrop)) return payload.modelToDrop;
+  if (payload?.targetModel && isGjsComponent(payload.targetModel)) return payload.targetModel;
+  if (payload?.model && isGjsComponent(payload.model)) return payload.model;
+  if (payload && typeof payload === 'object' && payload.tagName) {
+    const fromEl = editor?.getSelected?.();
+    if (isGjsComponent(fromEl)) return fromEl;
+  }
+  if (!payload) {
+    const selected = editor.getSelected?.();
+    return isGjsComponent(selected) ? selected : null;
+  }
+  const selected = editor.getSelected?.();
+  return isGjsComponent(selected) ? selected : null;
+}
+
+function parseMarginPx(value) {
+  if (value == null || value === '' || value === 'auto') return 0;
+  const n = parseFloat(String(value).replace('px', ''));
+  return Number.isFinite(n) ? n : 0;
+}
+
+function getComponentAlignMetrics(editor, cmp) {
+  const component = resolveEditorComponent(editor, cmp);
+  if (!component || typeof component.get !== 'function') return null;
+  if (component.get('type') === 'wrapper') return null;
+  const dragTarget = resolveHorizontalDragTarget(component) || component;
+  const layout = getRulerLayout(editor);
+  const staticR = resolveStaticRulerGeometry(editor, layout);
+  if (!layout || !staticR) return null;
+
+  const viewEl = dragTarget.getView?.()?.el;
+  if (!viewEl) return null;
+
+  const elRect = viewEl.getBoundingClientRect();
+  const frameRect = getStaticFrameViewportRect(layout, staticR);
+  const clipLeft = Math.max(elRect.left, frameRect.left);
+  const clipRight = Math.min(elRect.right, frameRect.right);
+  const clipTop = Math.max(elRect.top, frameRect.top);
+  const clipBottom = Math.min(elRect.bottom, frameRect.bottom);
+  if (clipRight <= clipLeft || clipBottom <= clipTop) return null;
+
+  const width = clipRight - clipLeft;
+  const relLeft = clipLeft - frameRect.left;
+  const relCenterX = relLeft + width / 2;
+  const frameCenterX = staticR.frameWidth / 2;
+
+  return {
+    component,
+    staticR,
+    width,
+    relCenterX,
+    frameCenterX,
+    delta: Math.abs(relCenterX - frameCenterX),
+  };
+}
+
+function isHorizontallyMovable(cmp) {
+  return !!resolveHorizontalDragTarget(cmp);
+}
+
+function shouldSnapComponentToCenter(cmp) {
+  return isHorizontallyMovable(cmp);
+}
+
+function getHorizontalOffset(cmp) {
+  const target = resolveHorizontalDragTarget(cmp) || cmp;
+  const style = target?.getStyle?.() || {};
+  return parseMarginPx(style['margin-left']);
+}
+
+function applyHorizontalOffset(cmp, px) {
+  const target = resolveHorizontalDragTarget(cmp);
+  if (!target?.addStyle) return;
+  const offset = Math.max(0, Math.round(px));
+
+  if (isEmTextBody(target)) {
+    target.addStyle({
+      display: 'inline-block',
+      'margin-top': '0',
+      'margin-right': '0',
+      'margin-bottom': '0',
+      'margin-left': `${offset}px`,
+      'max-width': '100%',
+      'box-sizing': 'border-box',
+    });
+    return;
+  }
+
+  if (target.is('image')) {
+    target.addStyle({
+      display: 'block',
+      'margin-top': '0',
+      'margin-right': 'auto',
+      'margin-bottom': '0',
+      'margin-left': `${offset}px`,
+    });
+    return;
+  }
+
+  target.addStyle({
+    display: 'inline-block',
+    'margin-top': '0',
+    'margin-right': '0',
+    'margin-bottom': '0',
+    'margin-left': `${offset}px`,
+  });
+}
+
+function snapComponentToCenter(cmp, metrics) {
+  if (!cmp?.get || !metrics) return;
+
+  const target = resolveHorizontalDragTarget(cmp) || cmp;
+  const slot = getEmTextSlot(target);
+  const { staticR, width } = metrics;
+  const isWide = width >= staticR.frameWidth * 0.85;
+
+  if (target.is('image')) {
+    target.addStyle({
+      display: 'block',
+      'margin-left': 'auto',
+      'margin-right': 'auto',
+      'margin-top': '0',
+      'margin-bottom': '0',
+    });
+    return;
+  }
+
+  if (isEmTextBody(target) && slot) {
+    if (isWide) {
+      slot.addStyle({ 'text-align': 'center' });
+      target.addStyle({
+        display: 'inline-block',
+        'margin-left': '0',
+        'margin-right': '0',
+      });
+      return;
+    }
+    slot.addStyle({ 'text-align': 'left' });
+    target.addStyle({
+      display: 'inline-block',
+      'margin-left': 'auto',
+      'margin-right': 'auto',
+    });
+    return;
+  }
+
+  if (target.is('text') || target.is('link')) {
+    if (isWide) {
+      target.addStyle({
+        display: 'block',
+        'text-align': 'center',
+        'margin-left': '0',
+        'margin-right': '0',
+      });
+      return;
+    }
+    target.addStyle({
+      display: 'inline-block',
+      'margin-left': 'auto',
+      'margin-right': 'auto',
+      'text-align': 'left',
+    });
+  }
+}
+
+function renderCenterAlignGuide(layer, metrics) {
+  if (!layer) return;
+  if (!metrics || metrics.delta > ALIGN_GUIDE_SHOW_THRESHOLD) {
+    layer.innerHTML = '';
+    return;
+  }
+
+  const { staticR, frameCenterX, delta } = metrics;
+  const centerX = staticR.frameLeft + frameCenterX;
+  const top = staticR.frameTop;
+  const height = staticR.rulerBottom + CANVAS_RULER_SIZE / 2 - top;
+  const snapped = delta <= ALIGN_SNAP_THRESHOLD;
+
+  layer.innerHTML = `
+    <div class="gjs-align-guide gjs-align-guide--center-v${snapped ? ' gjs-align-guide--snapped' : ''}" style="left:${centerX}px;top:${top}px;height:${height}px"></div>
+    ${snapped ? `<span class="gjs-align-guide-label" style="left:${centerX}px;top:${top + 6}px">center</span>` : ''}
+  `;
+}
+
+function setupCenterAlignGuides(editor) {
+  let dragActive = false;
+  let pointerDown = false;
+  let activeComponent = null;
+  let hDrag = null;
+  let frameListeners = null;
+  let windowDragListeners = false;
+  let sorterDragDepth = 0;
+
+  const getCrosshairTarget = () => (
+    isGjsComponent(activeComponent) ? activeComponent : dragCrosshairComponent
+  );
+
+  const getAlignLayer = () => {
+    const host = document.getElementById('gjs-canvas-ruler-host');
+    return host?.querySelector('.gjs-align-guides');
+  };
+
+  const ensureAlignLayer = () => {
+    const rulers = document.getElementById('gjs-canvas-ruler-host')?.querySelector('.gjs-pixel-rulers');
+    if (!rulers) return;
+    if (!rulers.querySelector('.gjs-align-guides')) {
+      const layer = document.createElement('div');
+      layer.className = 'gjs-align-guides';
+      rulers.appendChild(layer);
+    }
+  };
+
+  const clearGuide = () => {
+    const layer = getAlignLayer();
+    if (layer) layer.innerHTML = '';
+  };
+
+  const resolveTarget = (payload, ...extra) => {
+    const resolved = resolveEditorComponent(editor, payload, ...extra);
+    if (isGjsComponent(resolved)) {
+      activeComponent = resolved;
+      return resolved;
+    }
+    return isGjsComponent(activeComponent) ? activeComponent : null;
+  };
+
+  const updateGuide = (payload, ...extra) => {
+    if (!dragActive && !pointerDown && !dragCrosshairComponent) {
+      clearGuide();
+      return null;
+    }
+    const target = resolveTarget(payload, ...extra);
+    if (!target) {
+      clearGuide();
+      return null;
+    }
+
+    if (isHorizontallyMovable(target)) {
+      const metrics = getComponentAlignMetrics(editor, target);
+      ensureAlignLayer();
+      renderCenterAlignGuide(getAlignLayer(), metrics);
+      return metrics;
+    }
+
+    clearGuide();
+    return null;
+  };
+
+  const stopDragTrack = (payload, ...extra) => {
+    if (!dragActive && !pointerDown && !hDrag && !dragCrosshairComponent) return;
+
+    dragGuideSession += 1;
+    dragActive = false;
+
+    const target = resolveTarget(payload, ...extra) || resolveTarget(hDrag?.cmp);
+    const metrics = target && isHorizontallyMovable(target)
+      ? getComponentAlignMetrics(editor, target)
+      : null;
+    if (target && metrics && metrics.delta <= ALIGN_SNAP_THRESHOLD && shouldSnapComponentToCenter(target)) {
+      snapComponentToCenter(target, metrics);
+    }
+
+    hDrag = null;
+    activeComponent = null;
+    pointerDown = false;
+    clearGuide();
+    hideDragCrosshairs();
+    stopDragCrosshairLoop();
+    syncCanvasPixelRulers(editor);
+  };
+
+  const startDragTrack = (payload, ...extra) => {
+    const target = resolveTarget(payload, ...extra);
+    if (!target || target.get('type') === 'wrapper') return;
+    dragGuideSession += 1;
+    dragActive = true;
+    paintDragCrosshairs(editor, target);
+    startDragCrosshairLoop(editor, getCrosshairTarget);
+    updateGuide(target);
+  };
+
+  const detachWindowDragListeners = () => {
+    if (!windowDragListeners) return;
+    window.removeEventListener('mousemove', onWindowMouseMove, true);
+    window.removeEventListener('mouseup', onWindowMouseUp, true);
+    windowDragListeners = false;
+  };
+
+  const onWindowMouseMove = (e) => {
+    if (!hDrag) return;
+    const dx = e.clientX - hDrag.startX;
+    const dy = e.clientY - hDrag.startY;
+    if (!hDrag.moved) {
+      if (Math.abs(dx) < 4 && Math.abs(dy) < 4) return;
+      const horizontalIntent = e.altKey || Math.abs(dx) > Math.abs(dy);
+      if (!horizontalIntent) {
+        detachWindowDragListeners();
+        hDrag = null;
+        stopDragTrack();
+        return;
+      }
+      hDrag.moved = true;
+      pointerDown = true;
+      cancelCanvasSorterDrag();
+      paintDragCrosshairs(editor, hDrag.cmp);
+      updateGuide(hDrag.cmp);
+      e.preventDefault();
+    }
+
+    if (!hDrag.moved) return;
+
+    const layout = getRulerLayout(editor);
+    const staticR = resolveStaticRulerGeometry(editor, layout);
+    const maxMargin = staticR ? Math.max(0, staticR.frameWidth - 20) : 580;
+    const newOffset = Math.max(0, Math.min(maxMargin, hDrag.startOffset + dx));
+    applyHorizontalOffset(hDrag.cmp, newOffset);
+    paintDragCrosshairs(editor, hDrag.cmp);
+    updateGuide(hDrag.cmp);
+    e.preventDefault();
+  };
+
+  const onWindowMouseUp = () => {
+    detachWindowDragListeners();
+    if (hDrag) {
+      stopDragTrack(hDrag.cmp);
+      return;
+    }
+    if (pointerDown || dragActive) {
+      stopDragTrack();
+    }
+  };
+
+  const cancelCanvasSorterDrag = () => {
+    try {
+      const canvasView = editor.Canvas?.getCanvasView?.();
+      canvasView?.sorter?.cancelDrag?.();
+    } catch {
+      /* ignore */
+    }
+  };
+
+  const beginHorizontalDrag = (cmp, clientX, clientY) => {
+    const dragTarget = resolveHorizontalDragTarget(cmp);
+    if (!dragTarget) return;
+    hDrag = {
+      cmp: dragTarget,
+      startX: clientX,
+      startY: clientY,
+      startOffset: getHorizontalOffset(dragTarget),
+      moved: false,
+    };
+    activeComponent = dragTarget;
+    startDragTrack(dragTarget);
+    detachWindowDragListeners();
+    window.addEventListener('mousemove', onWindowMouseMove, true);
+    window.addEventListener('mouseup', onWindowMouseUp, true);
+    windowDragListeners = true;
+  };
+
+  const onFrameMouseDown = (e) => {
+    if (e.button !== 0) return;
+    const selected = editor.getSelected();
+    if (!selected || selected.get('type') === 'wrapper') return;
+    const viewEl = selected.getView?.()?.el;
+    if (!viewEl?.contains(e.target)) return;
+    if (e.altKey) {
+      e.preventDefault();
+      e.stopPropagation();
+    }
+    const dragTarget = resolveHorizontalDragTarget(selected);
+    if (dragTarget) {
+      beginHorizontalDrag(selected, e.clientX, e.clientY);
+      return;
+    }
+    startDragTrack(selected);
+    const onUp = () => {
+      window.removeEventListener('mouseup', onUp, true);
+      if (sorterDragDepth === 0 && !pointerDown && !hDrag) {
+        stopDragTrack();
+      }
+    };
+    window.addEventListener('mouseup', onUp, true);
+  };
+
+  const attachFrameListeners = () => {
+    detachFrameListeners();
+    const frame = editor.Canvas?.getFrameEl?.();
+    const doc = frame?.contentDocument;
+    if (!doc) return;
+    doc.addEventListener('mousedown', onFrameMouseDown, true);
+    frameListeners = { doc };
+  };
+
+  const detachFrameListeners = () => {
+    if (!frameListeners?.doc) return;
+    frameListeners.doc.removeEventListener('mousedown', onFrameMouseDown, true);
+    frameListeners = null;
+  };
+
+  const dragStarts = ['sorter:drag:start'];
+  const dragEnds = ['sorter:drag:end'];
+  const dragMoves = ['sorter:drag'];
+
+  const onDragStart = (payload, model) => {
+    sorterDragDepth += 1;
+    startDragTrack(payload, model);
+  };
+  const onDragEnd = () => {
+    if (sorterDragDepth <= 0) return;
+    sorterDragDepth -= 1;
+    if (hDrag || pointerDown || sorterDragDepth > 0) return;
+    stopDragTrack();
+  };
+  const onDragMove = (payload, model) => {
+    const target = resolveTarget(payload, model);
+    if (target) paintDragCrosshairs(editor, target);
+    updateGuide(payload, model);
+  };
+  const onStyleUpdate = () => {
+    if (pointerDown || dragActive || dragCrosshairComponent) {
+      const target = getCrosshairTarget();
+      if (target) paintDragCrosshairs(editor, target);
+      updateGuide(activeComponent);
+    }
+  };
+
+  dragStarts.forEach((ev) => editor.on(ev, onDragStart));
+  dragEnds.forEach((ev) => editor.on(ev, onDragEnd));
+  dragMoves.forEach((ev) => editor.on(ev, onDragMove));
+  editor.on('component:styleUpdate', onStyleUpdate);
+  editor.on('frame:load', attachFrameListeners);
+
+  const cleanup = () => {
+    dragGuideSession += 1;
+    dragActive = false;
+    pointerDown = false;
+    activeComponent = null;
+    hDrag = null;
+    clearGuide();
+    hideDragCrosshairs();
+    stopDragCrosshairLoop();
+    dragStarts.forEach((ev) => editor.off(ev, onDragStart));
+    dragEnds.forEach((ev) => editor.off(ev, onDragEnd));
+    dragMoves.forEach((ev) => editor.off(ev, onDragMove));
+    editor.off('component:styleUpdate', onStyleUpdate);
+    editor.off('frame:load', attachFrameListeners);
+    detachWindowDragListeners();
+    detachFrameListeners();
+    clearGuide();
+    hideDragCrosshairs();
+    stopDragCrosshairLoop();
+  };
+
+  editor.onReady(() => {
+    ensureAlignLayer();
+    attachFrameListeners();
+  });
+  editor.on('load', () => {
+    ensureAlignLayer();
+    attachFrameListeners();
+  });
+
+  return cleanup;
+}
+
+const TEXT_BLOCK_ICON = '<svg viewBox="0 0 24 24"><path fill="currentColor" d="M18.5,4L19.66,8.35L18.7,8.61C18.25,7.74 17.79,6.87 17.26,6.43C16.73,6 16.11,6 15.5,6H13V16.5C13,17 13,17.5 13.33,17.75C13.67,18 14.33,18 15,18V19H9V18C9.67,18 10.33,18 10.67,17.75C11,17.5 11,17 11,16.5V6H8.5C7.89,6 7.27,6 6.74,6.43C6.21,6.87 5.75,7.74 5.3,8.61L4.34,8.35L5.5,4H18.5Z"/></svg>';
+
+const TEXT_ROW_2_ICON = '<svg viewBox="0 0 24 24"><path fill="currentColor" d="M3,11H11V3H3M13,11H21V3H13M3,21H11V13H3M13,21H21V13H13"/></svg>';
+
+const TEXT_ROW_2_BLOCK = `
+<table class="em-text-row" width="100%" cellpadding="0" cellspacing="0" role="presentation" style="width:100%;">
+  <tr>
+    <td class="em-text-row__col" style="width:50%;vertical-align:top;padding:10px;">
+      ${emTextSlotHtml('Text left')}
+    </td>
+    <td class="em-text-row__col" style="width:50%;vertical-align:top;padding:10px;">
+      ${emTextSlotHtml('Text right')}
+    </td>
+  </tr>
+</table>
+`;
+
+function registerTextLayoutBlocks(editor) {
+  editor.BlockManager.add('text-row-2', {
+    label: '2 texts side by side',
+    media: TEXT_ROW_2_ICON,
+    content: TEXT_ROW_2_BLOCK,
+  });
+
+  editor.BlockManager.add('text-half', {
+    label: 'Half-width text',
+    media: TEXT_BLOCK_ICON,
+    content: emTextSlotHtml('Text here', {
+      slotClass: 'em-text-half',
+      bodyStyle: { padding: '10px' },
+    }),
+  });
+
+  const textBlock = editor.BlockManager.get('text');
+  if (textBlock) {
+    textBlock.set('content', emTextSlotHtml('Write your email content here.'));
+  }
+
+  editor.BlockManager.render();
 }
 
 const FLUID_IMG_STYLE = 'display:block;width:100%;max-width:100%;height:auto;border:0;';
@@ -154,6 +2344,63 @@ async function uploadEmailImageFile(file, workspaceId) {
   return res.data?.data?.[0] || null;
 }
 
+async function fetchEmailGalleryAssets(workspaceId) {
+  const token = localStorage.getItem('token');
+  const res = await axios.get(
+    `${API_BASE}/workspaces/${workspaceId}/email-assets`,
+    { headers: { Authorization: `Bearer ${token}` } },
+  );
+  return res.data?.data || [];
+}
+
+async function deleteEmailGalleryAsset(workspaceId, assetId) {
+  const token = localStorage.getItem('token');
+  await axios.delete(
+    `${API_BASE}/workspaces/${workspaceId}/email-assets/${encodeURIComponent(assetId)}`,
+    { headers: { Authorization: `Bearer ${token}` } },
+  );
+}
+
+function syncGalleryAssets(editor, workspaceId) {
+  if (!editor || !workspaceId) return Promise.resolve();
+
+  return fetchEmailGalleryAssets(workspaceId)
+    .then((assets) => {
+      const am = editor.AssetManager;
+      const existing = new Set(
+        am.getAll().map((asset) => asset.getSrc?.() || asset.get?.('src')),
+      );
+
+      assets.forEach((asset) => {
+        if (asset?.src && !existing.has(asset.src)) {
+          am.add(asset);
+          existing.add(asset.src);
+        }
+      });
+
+      if (am.isOpen?.()) {
+        am.render();
+      }
+    })
+    .catch((err) => {
+      console.error('Failed to load image gallery', err);
+    });
+}
+
+function openImageGallery(editor, workspaceId) {
+  if (!editor || !workspaceId) return;
+
+  syncGalleryAssets(editor, workspaceId).finally(() => {
+    editor.AssetManager.open({
+      types: ['image'],
+      select(asset, complete) {
+        applyImageToCanvas(editor, asset.getSrc());
+        if (complete) editor.AssetManager.close();
+      },
+    });
+  });
+}
+
 function applyImageToCanvas(editor, src) {
   if (!editor || !src) return;
   const selected = editor.getSelected();
@@ -182,12 +2429,14 @@ const TEMPLATES = [
     description: 'Start from scratch',
     color: '#374151',
     html: `${RESPONSIVE_CSS}
-<table class="em-wrap" width="100%" cellpadding="0" cellspacing="0" style="font-family:Arial,sans-serif;background:#f9f9f9;padding:40px 16px;">
+<table class="em-wrap" width="100%" cellpadding="0" cellspacing="0" style="font-family:Arial,sans-serif;background:#f9f9f9;padding:40px 8px;">
   <tr><td align="center">
-    <table width="100%" cellpadding="0" cellspacing="0" style="max-width:600px;background:#ffffff;border-radius:8px;overflow:hidden;">
-      <tr><td class="em-body" style="padding:40px;">
-        <p style="margin:0;color:#374151;font-size:16px;line-height:1.7;">Write your email content here.</p>
-      </td></tr>${UNSUBSCRIBE_FOOTER_ROW}
+    <table width="100%" cellpadding="0" cellspacing="0" style="max-width:600px;background:#ffffff;border-radius:8px;">
+      <tbody>
+        <tr><td class="em-body" style="padding:40px;">
+          ${emTextSlotHtml('Write your email content here.')}
+        </td></tr>${UNSUBSCRIBE_FOOTER_ROW}
+      </tbody>
     </table>
   </td></tr>
 </table>`,
@@ -205,7 +2454,7 @@ const TEMPLATES = [
         <h1 class="em-title" style="margin:0;color:#ffffff;font-size:26px;font-weight:700;">Your Company</h1>
       </td></tr>
       <tr><td class="em-body" style="padding:40px;">
-        <h2 style="margin:0 0 16px;color:#111827;font-size:22px;">Hello {{first_name}} 👋</h2>
+        <h2 style="margin:0 0 16px;color:#111827;font-size:22px;">Hello {{name}} 👋</h2>
         <p style="margin:0 0 20px;color:#4b5563;font-size:15px;line-height:1.7;">Welcome to our latest newsletter. Here's what we've been working on this month and some exciting updates we want to share with you.</p>
         <p style="margin:0 0 28px;color:#4b5563;font-size:15px;line-height:1.7;">We're thrilled to announce some major improvements to our platform that will make your experience even better.</p>
         <table width="100%" cellpadding="0" cellspacing="0"><tr><td align="center">
@@ -234,7 +2483,7 @@ const TEMPLATES = [
         <p style="margin:0;color:#fef3c7;font-size:17px;">Everything in our store — this weekend only</p>
       </td></tr>
       <tr><td class="em-body" style="padding:40px;text-align:center;">
-        <p style="margin:0 0 8px;color:#374151;font-size:16px;">Hi {{first_name}},</p>
+        <p style="margin:0 0 8px;color:#374151;font-size:16px;">Hi {{name}},</p>
         <p style="margin:0 0 28px;color:#6b7280;font-size:15px;line-height:1.7;">Don't miss out on our biggest sale of the year. Use the code below at checkout to claim your discount.</p>
         <div class="em-code" style="background:#fffbeb;border:2px dashed #f59e0b;border-radius:8px;padding:16px 32px;display:inline-block;margin-bottom:28px;">
           <span style="color:#d97706;font-size:22px;font-weight:800;letter-spacing:4px;">SAVE50</span>
@@ -262,7 +2511,7 @@ const TEMPLATES = [
         <h1 class="em-title" style="margin:0;color:#ffffff;font-size:26px;font-weight:700;">Welcome aboard!</h1>
       </td></tr>
       <tr><td class="em-body" style="padding:40px;">
-        <p style="margin:0 0 20px;color:#111827;font-size:17px;font-weight:600;">Hi {{first_name}}, we're so glad you're here.</p>
+        <p style="margin:0 0 20px;color:#111827;font-size:17px;font-weight:600;">Hi {{name}}, we're so glad you're here.</p>
         <p style="margin:0 0 24px;color:#4b5563;font-size:15px;line-height:1.7;">Your account is ready. Here's how to get started:</p>
         <table width="100%" cellpadding="0" cellspacing="0">
           <tr><td style="padding:12px 0;border-bottom:1px solid #f3f4f6;">
@@ -307,7 +2556,7 @@ const TEMPLATES = [
       <tr><td class="em-body" style="padding:40px 40px 0;text-align:center;">
         <span style="display:inline-block;background:#ede9fe;color:#7c3aed;font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:2px;padding:6px 16px;border-radius:20px;">Announcement</span>
         <h1 class="em-title" style="margin:20px 0 16px;color:#111827;font-size:28px;font-weight:800;line-height:1.3;">We're launching something big</h1>
-        <p style="margin:0 0 32px;color:#6b7280;font-size:16px;line-height:1.7;">Hi {{first_name}}, after months of hard work, we're excited to share what we've been building.</p>
+        <p style="margin:0 0 32px;color:#6b7280;font-size:16px;line-height:1.7;">Hi {{name}}, after months of hard work, we're excited to share what we've been building.</p>
       </td></tr>
       <tr><td class="em-badge" style="background:#f5f3ff;padding:28px 40px;text-align:center;">
         <p style="margin:0 0 8px;color:#5b21b6;font-size:14px;font-weight:600;">KEY HIGHLIGHTS</p>
@@ -326,13 +2575,7 @@ const TEMPLATES = [
   },
 ];
 
-// ─── Merge tag list ───────��─────────────────────────────────────────────────
-const MERGE_TAGS = [
-  { tag: '{{first_name}}',     label: 'First Name' },
-  { tag: '{{last_name}}',      label: 'Last Name' },
-  { tag: '{{email}}',          label: 'Email' },
-  { tag: '{{unsubscribe_url}}', label: 'Unsubscribe link' },
-];
+// ─── Merge tag blocks use GrapesJS BlockManager (same drag-drop as Link block) ─
 
 // ─── GrapesJS Editor Component ───────────────────────────────────────────────
 function EmailEditor({ initialHtml, initialJson, onSave, onSaveTemplate, saveLabel = 'Save Design', workspaceId }) {
@@ -345,16 +2588,19 @@ function EmailEditor({ initialHtml, initialJson, onSave, onSaveTemplate, saveLab
     const uploadConfig = workspaceId ? {
       assetManager: {
         autoAdd: 1,
-        multiUpload: false,
+        multiUpload: true,
+        uploadText: 'Drop images here or click to upload to your gallery',
         uploadFile: (ev) => {
           const files = ev.dataTransfer ? ev.dataTransfer.files : ev.target.files;
           if (!files?.length) return;
-          return uploadEmailImageFile(files[0], workspaceId)
-            .then((asset) => {
-              if (!asset?.src) throw new Error('Upload returned no image URL');
-              editor.AssetManager.add(asset);
-              applyImageToCanvas(editor, asset.src);
-              return asset;
+          const uploads = Array.from(files).map((file) => uploadEmailImageFile(file, workspaceId));
+          return Promise.all(uploads)
+            .then((assets) => {
+              const valid = assets.filter((asset) => asset?.src);
+              if (!valid.length) throw new Error('Upload returned no image URLs');
+              valid.forEach((asset) => editor.AssetManager.add(asset));
+              applyImageToCanvas(editor, valid[0].src);
+              return valid;
             })
             .catch((err) => {
               console.error('Image upload failed', err);
@@ -364,6 +2610,8 @@ function EmailEditor({ initialHtml, initialJson, onSave, onSaveTemplate, saveLab
       },
     } : {};
 
+    let contentReady = false;
+
     const editor = grapesjs.init({
       container: containerRef.current,
       height: '100%',
@@ -372,7 +2620,11 @@ function EmailEditor({ initialHtml, initialJson, onSave, onSaveTemplate, saveLab
       plugins: [gjsNewsletter],
       pluginsOpts: {
         [gjsNewsletter]: {
-          block: (id) => (id === 'image' ? { content: IMAGE_BLOCK_CONTENT } : {}),
+          block: (id) => {
+            if (id === 'image') return { content: IMAGE_BLOCK_CONTENT };
+            if (id === 'text') return { content: emTextSlotHtml('Write your email content here.') };
+            return {};
+          },
         },
       },
       deviceManager: {
@@ -390,11 +2642,23 @@ function EmailEditor({ initialHtml, initialJson, onSave, onSaveTemplate, saveLab
       ...uploadConfig,
     });
 
+    registerMergeTagBlocks(editor);
+    setupMergeTagInsertion(editor);
+    registerEmTextComponents(editor, { isContentReady: () => contentReady });
+    registerTextLayoutBlocks(editor);
+    setupCanvasResize(editor);
+    setupCanvasAutoHeight(editor);
+    const removeGrapesLayout = setupGrapesEditorLayout(editor);
+    const removeDeviceSwitchStabilizer = setupCanvasDeviceSwitchStabilizer(editor);
+    const removePixelRulers = setupCanvasPixelRulers(editor);
+    const removeCenterAlignGuides = setupCenterAlignGuides(editor);
+
     editor.DomComponents.addType('image', {
       extend: 'image',
       model: {
         defaults: {
           attributes: { class: 'em-img', alt: '' },
+          resizable: EMAIL_IMAGE_RESIZE,
           style: {
             width: '100%',
             'max-width': '100%',
@@ -406,11 +2670,18 @@ function EmailEditor({ initialHtml, initialJson, onSave, onSaveTemplate, saveLab
       },
     });
 
-    if (initialJson) {
+    const removeSelectionConfig = setupSelectionConfigToolbar(editor);
+
+    if (hasUsableProjectJson(initialJson)) {
       try { editor.loadProjectData(JSON.parse(initialJson)); } catch {}
     } else if (initialHtml) {
-      editor.setComponents(initialHtml);
+      editor.setComponents(prepareHtmlForEditor(initialHtml));
     }
+
+    contentReady = true;
+    scheduleTextSlotMigration(editor);
+    injectEmailCanvasStyles(editor);
+    requestAnimationFrame(() => finalizeEditorContent(editor));
 
     editor.BlockManager.add('unsubscribe-footer', {
       label: 'Unsubscribe footer',
@@ -453,6 +2724,14 @@ function EmailEditor({ initialHtml, initialJson, onSave, onSaveTemplate, saveLab
 
       editor.on('component:add', hostImageComponent);
       editor.on('component:update:attributes', hostImageComponent);
+      editor.on('asset:open', () => syncGalleryAssets(editor, workspaceId));
+      editor.on('asset:remove', (asset) => {
+        const id = asset.get?.('id');
+        if (!id) return;
+        deleteEmailGalleryAsset(workspaceId, id).catch((err) => {
+          console.error('Failed to delete gallery image', err);
+        });
+      });
       editor.on('asset:add', (asset) => {
         const src = asset?.get?.('src') || asset?.src;
         if (!src) return;
@@ -464,13 +2743,21 @@ function EmailEditor({ initialHtml, initialJson, onSave, onSaveTemplate, saveLab
           }
         }
       });
-      editor.onReady(scanExistingImages);
+      editor.onReady(() => {
+        scanExistingImages();
+        syncGalleryAssets(editor, workspaceId);
+      });
 
       const scanTimer = setTimeout(scanExistingImages, 500);
 
       editorRef.current = editor;
       return () => {
         clearTimeout(scanTimer);
+        removeGrapesLayout();
+        removeDeviceSwitchStabilizer();
+        removePixelRulers();
+        removeCenterAlignGuides();
+        removeSelectionConfig();
         if (editorRef.current) {
           editorRef.current.destroy();
           editorRef.current = null;
@@ -480,19 +2767,26 @@ function EmailEditor({ initialHtml, initialJson, onSave, onSaveTemplate, saveLab
 
     editorRef.current = editor;
     return () => {
+      removeGrapesLayout();
+      removeDeviceSwitchStabilizer();
+      removePixelRulers();
+      removeCenterAlignGuides();
+      removeSelectionConfig();
       if (editorRef.current) {
         editorRef.current.destroy();
         editorRef.current = null;
       }
     };
-  }, [workspaceId]);
+  }, [workspaceId, initialHtml, initialJson]);
 
   const buildHtmlFromEditor = () => {
     const e = editorRef.current;
     const css  = EMAIL_BASE_CSS + e.getCss({ onlyMatched: false });
     const body = normalizeEmailImages(
-      ensureUnsubscribeLinksInHtml(
-        ensureUnsubscribeFooterInHtml(stripDocumentWrapper(e.getHtml())),
+      stripMergeTagWrappers(
+        ensureUnsubscribeLinksInHtml(
+          ensureUnsubscribeFooterInHtml(stripDocumentWrapper(e.getHtml())),
+        ),
       ),
     );
     return `<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><style>${css}</style></head><body>${body}</body></html>`;
@@ -503,44 +2797,18 @@ function EmailEditor({ initialHtml, initialJson, onSave, onSaveTemplate, saveLab
     onSave({ html: buildHtmlFromEditor(), json: JSON.stringify(editorRef.current.getProjectData()) });
   };
 
-  const insertMergeTag = (tag) => {
-    if (!editorRef.current) return;
-    const editor = editorRef.current;
-    const selected = editor.getSelected();
-
-    // Never insert unsubscribe URL as visible text — always as a link (GrapesJS drops href easily).
-    if (tag === '{{unsubscribe_url}}') {
-      const linkHtml =
-        '<a href="{{unsubscribe_url}}" style="color:#6b7280;text-decoration:underline;">Unsubscribe</a>';
-      if (selected?.is('link')) {
-        selected.addAttributes({ href: '{{unsubscribe_url}}' });
-        if (!selected.get('content')?.trim()) {
-          selected.set('content', 'Unsubscribe');
-        }
-        return;
-      }
-      if (selected) {
-        const parent = selected.parent();
-        if (parent) {
-          parent.append(linkHtml);
-          return;
-        }
-      }
-      editor.addComponents(linkHtml);
-      return;
-    }
-
-    if (selected) {
-      const current = selected.get('content') || '';
-      selected.set('content', current + tag);
-    }
-  };
-
   const appendUnsubscribeFooter = () => {
     if (!editorRef.current) return;
     const html = editorRef.current.getHtml();
     if (html.includes('{{unsubscribe_url}}')) return;
     editorRef.current.addComponents(UNSUBSCRIBE_FOOTER_BLOCK);
+  };
+
+  const insertMergeTag = (blockId) => {
+    if (!editorRef.current) return;
+    if (!insertMergeTagByBlockId(editorRef.current, blockId)) {
+      window.alert('Click a text paragraph first, type your text, then click Name or Email to insert the merge tag.');
+    }
   };
 
   return (
@@ -549,14 +2817,26 @@ function EmailEditor({ initialHtml, initialJson, onSave, onSaveTemplate, saveLab
       <div className="gjs-toolbar-bar">
         <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
           <span style={{ fontSize: 12, color: 'var(--text-muted)', fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.06em' }}>Merge Tags:</span>
-          {MERGE_TAGS.map(m => (
-            <button key={m.tag} className="gjs-merge-btn" onClick={() => insertMergeTag(m.tag)} title={m.tag}>
-              {m.label}
-            </button>
-          ))}
+          <span style={{ fontSize: 11, color: '#6b7280' }} title="Click text, then click a tag to insert inline">(click text → click tag)</span>
+          <button type="button" className="gjs-merge-btn" onClick={() => insertMergeTag('merge-name')} title="Insert {{name}} into selected text">
+            Name
+          </button>
+          <button type="button" className="gjs-merge-btn" onClick={() => insertMergeTag('merge-email')} title="Insert {{email}} into selected text">
+            Email
+          </button>
           <button type="button" className="gjs-merge-btn" onClick={appendUnsubscribeFooter} title="Add footer with {{unsubscribe_url}}">
             + Unsubscribe footer
           </button>
+          {workspaceId && (
+            <button
+              type="button"
+              className="gjs-merge-btn gjs-gallery-btn"
+              onClick={() => openImageGallery(editorRef.current, workspaceId)}
+              title="Open image gallery"
+            >
+              Image Gallery
+            </button>
+          )}
         </div>
         <div style={{ display: 'flex', gap: 8 }}>
           {onSaveTemplate && (
@@ -574,15 +2854,17 @@ function EmailEditor({ initialHtml, initialJson, onSave, onSaveTemplate, saveLab
       </div>
 
       {/* Editor layout */}
-      <div style={{ display: 'flex', flex: 1, overflow: 'hidden' }}>
+      <div className="gjs-editor-layout">
         {/* Blocks sidebar */}
         <div className="gjs-side-panel">
           <div className="gjs-side-panel__title">Blocks</div>
           <div id="gjs-blocks-panel" style={{ overflow: 'auto', flex: 1 }} />
         </div>
 
-        {/* Canvas */}
-        <div ref={containerRef} style={{ flex: 1, height: '100%' }} />
+        {/* Canvas + pixel rulers (host must not clip overflow) */}
+        <div id="gjs-canvas-ruler-host" className="gjs-canvas-ruler-host">
+          <div ref={containerRef} className="gjs-canvas-mount" />
+        </div>
 
         {/* Right panels */}
         <div className="gjs-side-panel gjs-side-panel--right">
@@ -1045,7 +3327,7 @@ export default function CampaignEditor() {
           </div>
           <div className="luxury-modal-field">
             <label className="luxury-modal-label">Email Subject *</label>
-            <input className="luxury-modal-input" value={details.subject} onChange={e => setDetails({ ...details, subject: e.target.value })} placeholder="Use {{first_name}} for personalisation" readOnly={isSent} />
+            <input className="luxury-modal-input" value={details.subject} onChange={e => setDetails({ ...details, subject: e.target.value })} placeholder="Use {{name}} or {{email}} for personalisation" readOnly={isSent} />
           </div>
           <div className="luxury-modal-field">
             <label className="luxury-modal-label">From Name *</label>

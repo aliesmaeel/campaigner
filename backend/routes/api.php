@@ -162,7 +162,9 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::put('workspaces/{workspace}/email-templates/{emailTemplate}', [EmailTemplateController::class, 'update']);
     Route::delete('workspaces/{workspace}/email-templates/{emailTemplate}', [EmailTemplateController::class, 'destroy']);
 
+    Route::get('workspaces/{workspace}/email-assets', [EmailAssetController::class, 'index']);
     Route::post('workspaces/{workspace}/email-assets', [EmailAssetController::class, 'store']);
+    Route::delete('workspaces/{workspace}/email-assets/{assetId}', [EmailAssetController::class, 'destroy']);
 
     // Contact Tag Routes
     Route::apiResource('workspaces.tags', ContactTagController::class)->parameters([

@@ -239,10 +239,9 @@ class CampaignController extends Controller
             'html'           => $html,
             'subject'        => $campaign->subject,
             'preview_contact' => [
-                'id'         => $contact->id,
-                'email'      => $contact->email,
-                'first_name' => $contact->first_name,
-                'last_name'  => $contact->last_name,
+                'id'    => $contact->id,
+                'email' => $contact->email,
+                'name'  => CampaignMail::mergeTags($contact)['{{name}}'],
             ],
         ]);
     }

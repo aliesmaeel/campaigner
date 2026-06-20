@@ -107,7 +107,7 @@ const EditorView = () => (
       <div style={styles.emailWrap}>
         <div style={styles.emailHero}>Spring is here ☀️</div>
         <div style={styles.emailBody}>
-          Hi {'{{first_name}}'}, your favorite picks are back — and they're 25% off this week only.
+          Hi {'{{name}}'}, your favorite picks are back — and they're 25% off this week only.
         </div>
         <div style={styles.emailButton}>Shop the sale →</div>
         <div style={styles.emailFooter}>Unsubscribe · Manage preferences</div>

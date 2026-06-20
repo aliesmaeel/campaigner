@@ -21,6 +21,31 @@ class CampaignMail extends Mailable
         public Contact $contact,
     ) {}
 
+    /** @return array<string, string> */
+    public static function mergeTags(Contact $contact): array
+    {
+        $name = trim(($contact->first_name ?? '') . ' ' . ($contact->last_name ?? ''));
+        if ($name === '') {
+            $name = $contact->email ?? '';
+        }
+
+        return [
+            '{{name}}'       => $name,
+            '{{email}}'      => $contact->email ?? '',
+            '{{first_name}}' => $contact->first_name ?? '',
+            '{{last_name}}'  => $contact->last_name ?? '',
+        ];
+    }
+
+    /** HTML-safe merge tag values for email body. */
+    public static function mergeTagsForHtml(Contact $contact): array
+    {
+        return array_map(
+            static fn (string $value): string => htmlspecialchars($value, ENT_QUOTES, 'UTF-8'),
+            self::mergeTags($contact),
+        );
+    }
+
     /** HTML exactly as sent to a recipient (for preview / debug). */
     public static function renderForContact(Campaign $campaign, Contact $contact): string
     {
@@ -29,18 +54,14 @@ class CampaignMail extends Mailable
 
     public static function personalizedSubject(Campaign $campaign, Contact $contact): string
     {
-        return strtr($campaign->subject ?? '', [
-            '{{first_name}}' => $contact->first_name ?? '',
-            '{{last_name}}'  => $contact->last_name ?? '',
-            '{{email}}'      => $contact->email,
-        ]);
+        return strtr($campaign->subject ?? '', self::mergeTags($contact));
     }
 
     public function envelope(): Envelope
     {
         $envelope = new Envelope(
             from: new Address($this->campaign->from_email, $this->campaign->from_name),
-            subject: $this->renderPersonalization($this->campaign->subject),
+            subject: self::personalizedSubject($this->campaign, $this->contact),
         );
 
         if (!empty($this->campaign->reply_to)) {
@@ -71,22 +92,19 @@ class CampaignMail extends Mailable
             $template = '<p>' . htmlspecialchars($template, ENT_QUOTES, 'UTF-8') . '</p>';
         }
 
+        $template = self::normalizeMergeTagPlaceholders($template);
+
         $unsubscribeUrl = $this->unsubscribeUrl();
         $href           = htmlspecialchars($unsubscribeUrl, ENT_QUOTES, 'UTF-8');
+
+        $template = str_replace('{{unsubscribe_url}}', $unsubscribeUrl, $template);
+        $template = strtr($template, self::mergeTagsForHtml($this->contact));
 
         $footer = EmailHtml::hasUnsubscribeLink($template)
             ? null
             : $this->defaultUnsubscribeFooter($href);
 
         $html = EmailHtml::prepareForSend($template, $footer, $this->campaign->workspace_id);
-
-        $html = str_replace('{{unsubscribe_url}}', $unsubscribeUrl, $html);
-
-        $html = strtr($html, [
-            '{{first_name}}' => $this->contact->first_name ?? '',
-            '{{last_name}}'  => $this->contact->last_name ?? '',
-            '{{email}}'      => $this->contact->email,
-        ]);
 
         return EmailHtml::prepareForSend(
             $this->ensureUnsubscribeAnchors($html, $href),
@@ -122,6 +140,22 @@ class CampaignMail extends Mailable
         return preg_replace(
             '/<a\b[^>]*>\s*Unsubscribe\s*<\/a>/iu',
             $anchor,
+            $html,
+        ) ?? $html;
+    }
+
+    /** Strip editor wrappers and fix split placeholders before replacement. */
+    private static function normalizeMergeTagPlaceholders(string $html): string
+    {
+        $html = preg_replace(
+            '/<span[^>]*class="[^"]*em-merge-tag[^"]*"[^>]*data-merge="(\{\{[^}]+\}\})"[^>]*>\s*\1\s*<\/span>/i',
+            '$1',
+            $html,
+        ) ?? $html;
+
+        return preg_replace_callback(
+            '/\{\{\s*(name|email|first_name|last_name)\s*\}\}/i',
+            static fn (array $m): string => '{{' . strtolower($m[1]) . '}}',
             $html,
         ) ?? $html;
     }
