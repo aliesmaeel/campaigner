@@ -32,7 +32,7 @@ const EMAIL_MOBILE_MEDIA_CSS = `
   img,.em-img{max-width:100%!important;height:auto!important;}
 }`;
 
-const EMAIL_BASE_CSS = `
+const EMAIL_CORE_CSS = `
 body{background-color:#ffffff!important;}
 table[data-gjs-highlightable]{background-color:#ffffff;}
 img{display:block!important;max-width:100%!important;height:auto!important;border:0;}
@@ -43,7 +43,9 @@ img{display:block!important;max-width:100%!important;height:auto!important;borde
 .em-merge-tag{display:inline!important;background:rgba(99,102,241,0.12)!important;border:1px dashed #6366f1!important;border-radius:3px!important;padding:0 3px!important;font-family:Consolas,Monaco,monospace!important;font-size:0.92em!important;color:#4338ca!important;white-space:nowrap!important;}
 .em-foot,.em-foot *{visibility:visible!important;}
 .em-foot{min-height:72px!important;}
-${EMAIL_MOBILE_MEDIA_CSS}`;
+`;
+
+const EMAIL_BASE_CSS = `${EMAIL_CORE_CSS}${EMAIL_MOBILE_MEDIA_CSS}`;
 
 const RESPONSIVE_CSS = `<style type="text/css">
   img{display:block!important;max-width:100%!important;height:auto!important;border:0;}
@@ -88,13 +90,23 @@ function prepareHtmlForEditor(html) {
   return out;
 }
 
+/** Canvas CSS: mobile @media rules only in mobile device preview (600px desktop matches max-width:600px). */
+function getEmailCanvasCss(editor) {
+  const core = EMAIL_CORE_CSS.trim();
+  const deviceName = String(editor?.getDevice?.() || '').toLowerCase();
+  if (deviceName.includes('mobile')) {
+    return core + EMAIL_MOBILE_MEDIA_CSS;
+  }
+  return core;
+}
+
 function injectEmailCanvasStyles(editor) {
-  const css = EMAIL_BASE_CSS.trim();
   const attach = () => {
     try {
       const frame = editor.Canvas?.getFrameEl?.();
       const doc = frame?.contentDocument;
       if (!doc) return;
+      const css = getEmailCanvasCss(editor);
       let style = doc.getElementById('em-editor-base-css');
       if (!style) {
         style = doc.createElement('style');
@@ -1149,13 +1161,6 @@ function readStyleValue(cmp, prop) {
   return val == null ? '' : String(val);
 }
 
-function normalizeCssSize(value) {
-  const raw = String(value || '').trim();
-  if (!raw) return '';
-  if (/^\d+$/.test(raw)) return `${raw}px`;
-  return raw;
-}
-
 function parseStylePxNumber(value) {
   if (value == null || value === '' || value === 'auto') return '';
   const m = String(value).trim().match(/^([\d.]+)\s*px$/i);
@@ -2195,9 +2200,6 @@ const CANVAS_RULER_LABEL_EVERY = 100;
 const ALIGN_SNAP_THRESHOLD = 6;
 const ALIGN_GUIDE_SHOW_THRESHOLD = 28;
 
-/** Invalidates in-flight drag-guide animation loops when a drag ends. */
-let dragGuideSession = 0;
-
 /** Component currently being dragged — crosshairs render from ruler sync while set. */
 let dragCrosshairComponent = null;
 let dragCrosshairRaf = null;
@@ -2549,14 +2551,6 @@ function renderDragCrosshairGuides(rulers, metrics, staticR) {
 function clearDragCrosshairGuides() {
   const layer = document.getElementById('gjs-canvas-ruler-host')?.querySelector('.gjs-drag-crosshairs');
   if (layer) layer.innerHTML = '';
-}
-
-function setDragCrosshairComponent(cmp) {
-  dragCrosshairComponent = isGjsComponent(cmp) ? cmp : null;
-}
-
-function clearDragCrosshairComponent() {
-  dragCrosshairComponent = null;
 }
 
 function startDragCrosshairLoop(editor, getTarget) {
@@ -2986,7 +2980,6 @@ function setupCenterAlignGuides(editor) {
   const stopDragTrack = (payload, ...extra) => {
     if (!dragActive && !pointerDown && !hDrag && !dragCrosshairComponent) return;
 
-    dragGuideSession += 1;
     dragActive = false;
 
     const target = resolveTarget(payload, ...extra) || resolveTarget(hDrag?.cmp);
@@ -3009,7 +3002,6 @@ function setupCenterAlignGuides(editor) {
   const startDragTrack = (payload, ...extra) => {
     const target = resolveTarget(payload, ...extra);
     if (!target || target.get('type') === 'wrapper') return;
-    dragGuideSession += 1;
     dragActive = true;
     paintDragCrosshairs(editor, target);
     startDragCrosshairLoop(editor, getCrosshairTarget);
@@ -3023,6 +3015,11 @@ function setupCenterAlignGuides(editor) {
     windowDragListeners = false;
   };
 
+  const cancelPendingHorizontalDrag = () => {
+    detachWindowDragListeners();
+    hDrag = null;
+  };
+
   const onWindowMouseMove = (e) => {
     if (!hDrag) return;
     const dx = e.clientX - hDrag.startX;
@@ -3032,14 +3029,13 @@ function setupCenterAlignGuides(editor) {
       const isTextOrImage = isHorizontallyMovable(hDrag.cmp);
       const horizontalIntent = e.altKey || Math.abs(dx) >= Math.abs(dy) || (isTextOrImage && Math.abs(dx) >= 3);
       if (!horizontalIntent) {
-        detachWindowDragListeners();
-        hDrag = null;
-        stopDragTrack();
+        cancelPendingHorizontalDrag();
         return;
       }
       hDrag.moved = true;
       pointerDown = true;
       cancelCanvasSorterDrag();
+      startDragTrack(hDrag.cmp);
       paintDragCrosshairs(editor, hDrag.cmp);
       updateGuide(hDrag.cmp);
       e.preventDefault();
@@ -3060,7 +3056,10 @@ function setupCenterAlignGuides(editor) {
   const onWindowMouseUp = () => {
     detachWindowDragListeners();
     if (hDrag) {
-      stopDragTrack(hDrag.cmp);
+      if (hDrag.moved) {
+        stopDragTrack(hDrag.cmp);
+      }
+      hDrag = null;
       return;
     }
     if (pointerDown || dragActive) {
@@ -3088,7 +3087,6 @@ function setupCenterAlignGuides(editor) {
       moved: false,
     };
     activeComponent = dragTarget;
-    startDragTrack(dragTarget);
     detachWindowDragListeners();
     window.addEventListener('mousemove', onWindowMouseMove, true);
     window.addEventListener('mouseup', onWindowMouseUp, true);
@@ -3107,9 +3105,6 @@ function setupCenterAlignGuides(editor) {
 
     const dragTarget = resolveHorizontalDragTarget(selected);
     if (dragTarget) {
-      e.preventDefault();
-      e.stopPropagation();
-      cancelCanvasSorterDrag();
       beginHorizontalDrag(selected, e.clientX, e.clientY);
       return;
     }
@@ -3192,10 +3187,10 @@ function setupCenterAlignGuides(editor) {
   editor.on('component:resize:move', onResizeMove);
   editor.on('component:resize:update', onResizeMove);
   editor.on('component:resize:end', onResizeEnd);
+  editor.on('component:resize:start', cancelPendingHorizontalDrag);
   editor.on('frame:load', attachFrameListeners);
 
   const cleanup = () => {
-    dragGuideSession += 1;
     dragActive = false;
     pointerDown = false;
     activeComponent = null;
@@ -3210,6 +3205,7 @@ function setupCenterAlignGuides(editor) {
     editor.off('component:resize:move', onResizeMove);
     editor.off('component:resize:update', onResizeMove);
     editor.off('component:resize:end', onResizeEnd);
+    editor.off('component:resize:start', cancelPendingHorizontalDrag);
     editor.off('frame:load', attachFrameListeners);
     detachWindowDragListeners();
     detachFrameListeners();
