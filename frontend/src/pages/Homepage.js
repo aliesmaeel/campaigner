@@ -4,6 +4,7 @@ import axios from 'axios';
 import { Link, useNavigate } from 'react-router-dom';
 import { SITE_NAME, WHO_WE_ARE, APP_EXPLANATION } from '../constants/site';
 import PublicHeader from '../components/PublicHeader';
+import DesignShowcase from '../components/DesignShowcase';
 
 
 const Homepage = () => {
@@ -113,6 +114,8 @@ const Homepage = () => {
           ))}
         </div>
       </section>
+
+      <DesignShowcase />
 
       <section id="pricing" style={styles.section}>
         <h2 style={styles.h2}>Simple, transparent pricing</h2>
