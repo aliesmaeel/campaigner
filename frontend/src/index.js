@@ -5,12 +5,27 @@ import App from './App';
 import reportWebVitals from './reportWebVitals';
 import { hasAnalyticsConsent } from './components/CookieConsent';
 
+// Easy Email / Arco layout triggers benign ResizeObserver loop warnings in dev.
+if (typeof window !== 'undefined' && window.ResizeObserver) {
+  const NativeResizeObserver = window.ResizeObserver;
+  window.ResizeObserver = class ResizeObserver extends NativeResizeObserver {
+    constructor(callback) {
+      super((entries, observer) => {
+        window.requestAnimationFrame(() => callback(entries, observer));
+      });
+    }
+  };
+}
+
+window.addEventListener('error', (event) => {
+  if (event.message?.includes('ResizeObserver loop')) {
+    event.stopImmediatePropagation();
+  }
+});
+
 const root = ReactDOM.createRoot(document.getElementById('root'));
-root.render(
-  <React.StrictMode>
-    <App />
-  </React.StrictMode>
-);
+// StrictMode disabled: Easy Email / Arco use findDOMNode (deprecated in React 18+).
+root.render(<App />);
 
 if (hasAnalyticsConsent()) {
   reportWebVitals();

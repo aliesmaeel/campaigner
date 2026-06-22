@@ -5,7 +5,9 @@ import { useParams } from 'react-router-dom';
 import { FaPlus, FaEdit, FaTrash, FaPaintBrush } from 'react-icons/fa';
 import { FiX } from 'react-icons/fi';
 import Layout from '../components/Layout';
-import { TEMPLATES, EmailEditor } from './CampaignEditor';
+import EasyEmailEditor from '../components/EasyEmailEditor';
+import { TEMPLATES } from '../email-editor/emailStarters';
+import { loadProTemplateManifest, loadProTemplateData } from '../email-editor/proTemplates';
 
 export default function EmailTemplates() {
   const { workspaceId } = useParams();
@@ -15,6 +17,7 @@ export default function EmailTemplates() {
 
   const [pickerOpen, setPickerOpen] = useState(false);
   const [selectedStarter, setSelectedStarter] = useState(null);
+  const [selectedProId, setSelectedProId] = useState(null);
 
   const [editing, setEditing] = useState(null);
   const [editorHtml, setEditorHtml] = useState('');
@@ -27,10 +30,32 @@ export default function EmailTemplates() {
   const [metaDesc, setMetaDesc] = useState('');
   const [editorKey, setEditorKey] = useState(0);
 
+  const [proTemplates, setProTemplates] = useState([]);
+  const [proLoading, setProLoading] = useState(true);
+  const [openingProId, setOpeningProId] = useState(null);
+  const [proSearch, setProSearch] = useState('');
+
   const token = () => localStorage.getItem('token');
   const headers = () => ({ Authorization: `Bearer ${token()}` });
 
   useEffect(() => { loadTemplates(); }, [workspaceId]);
+
+  useEffect(() => {
+    let cancelled = false;
+    setProLoading(true);
+    loadProTemplateManifest()
+      .then((items) => { if (!cancelled) setProTemplates(items); })
+      .catch(() => { if (!cancelled) setProTemplates([]); })
+      .finally(() => { if (!cancelled) setProLoading(false); });
+    return () => { cancelled = true; };
+  }, []);
+
+  const filteredProTemplates = proSearch.trim()
+    ? proTemplates.filter((t) => {
+        const q = proSearch.trim().toLowerCase();
+        return t.name.toLowerCase().includes(q) || t.id.toLowerCase().includes(q);
+      })
+    : proTemplates;
 
   const loadTemplates = async () => {
     setLoading(true);
@@ -49,10 +74,18 @@ export default function EmailTemplates() {
 
   const openNewPicker = () => {
     setSelectedStarter(null);
+    setSelectedProId(null);
     setPickerOpen(true);
   };
 
-  const openEditorNew = () => {
+  const openEditorNew = async () => {
+    if (selectedProId) {
+      const meta = proTemplates.find((t) => t.id === selectedProId);
+      if (!meta) return;
+      setPickerOpen(false);
+      await openProTemplate(meta);
+      return;
+    }
     if (!selectedStarter) return;
     const starter = TEMPLATES.find(t => t.id === selectedStarter);
     openEditorFromStarter(starter);
@@ -62,9 +95,28 @@ export default function EmailTemplates() {
   const openEditorFromStarter = (starter) => {
     setEditorKey(k => k + 1);
     setEditing({ id: null, name: '', description: '' });
-    setEditorHtml(starter?.html || '');
-    setEditorJson('');
+    setEditorHtml('');
+    setEditorJson(starter?.data ? JSON.stringify(starter.data) : '');
     setError(null);
+  };
+
+  const openProTemplate = async (meta) => {
+    setOpeningProId(meta.id);
+    setError(null);
+    try {
+      const data = await loadProTemplateData(meta.id);
+      openEditorFromStarter({
+        data: {
+          ...data,
+          subject: data.subject || meta.name,
+          subTitle: data.subTitle || meta.description || '',
+        },
+      });
+    } catch {
+      setError('Failed to load template design');
+    } finally {
+      setOpeningProId(null);
+    }
   };
 
   const openEditorExisting = async (t) => {
@@ -205,10 +257,11 @@ export default function EmailTemplates() {
             <div className="import-error-msg" style={{ margin: '8px 16px 0' }}>{error}</div>
           )}
           <div style={{ flex: 1, overflow: 'hidden' }}>
-            <EmailEditor
+            <EasyEmailEditor
               key={editorKey}
               initialHtml={editorHtml}
               initialJson={editorJson}
+              subject={editing?.name || ''}
               onSave={requestSave}
               saveLabel="Save template"
               workspaceId={workspaceId}
@@ -241,7 +294,7 @@ export default function EmailTemplates() {
 
       <section style={{ marginBottom: 32 }}>
         <p style={{ fontSize: 11, color: 'var(--text-muted)', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.06em', marginBottom: 12 }}>
-          Default templates
+          Quick start
         </p>
         <div className="template-gallery">
           {TEMPLATES.map(t => (
@@ -272,6 +325,67 @@ export default function EmailTemplates() {
         </div>
       </section>
 
+      <section style={{ marginBottom: 32 }}>
+        <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 12, marginBottom: 12 }}>
+          <div>
+            <p style={{ fontSize: 11, color: 'var(--text-muted)', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.06em', margin: 0 }}>
+              Professional templates{proTemplates.length > 0 ? ` (${proTemplates.length})` : ''}
+            </p>
+            <p style={{ margin: '4px 0 0', fontSize: 13, color: 'var(--text-muted)' }}>
+              Ready-made designs from{' '}
+              <a href="https://github.com/Easy-Email-Pro/email-templates" target="_blank" rel="noopener noreferrer" style={{ color: 'var(--accent)' }}>
+                Easy Email Pro
+              </a>
+            </p>
+          </div>
+          {proTemplates.length > 6 && (
+            <input
+              type="search"
+              className="luxury-modal-input"
+              placeholder="Search templates…"
+              value={proSearch}
+              onChange={(e) => setProSearch(e.target.value)}
+              style={{ maxWidth: 220, margin: 0 }}
+            />
+          )}
+        </div>
+        {proLoading ? (
+          <p style={{ color: 'var(--text-muted)' }}>Loading professional templates…</p>
+        ) : proTemplates.length === 0 ? (
+          <p style={{ color: 'var(--text-muted)', fontSize: 13 }}>
+            Professional templates unavailable. Run <code style={{ fontSize: 12 }}>npm run build:templates</code> in the frontend folder.
+          </p>
+        ) : filteredProTemplates.length === 0 ? (
+          <p style={{ color: 'var(--text-muted)' }}>No templates match your search.</p>
+        ) : (
+          <div className="template-gallery template-gallery--pro">
+            {filteredProTemplates.map((t) => (
+              <div
+                key={t.id}
+                className={`template-card${openingProId === t.id ? ' template-card--loading' : ''}`}
+                onClick={() => !openingProId && openProTemplate(t)}
+                role="button"
+                tabIndex={0}
+                onKeyDown={(e) => e.key === 'Enter' && !openingProId && openProTemplate(t)}
+              >
+                <div className="template-card__preview template-card__preview--image">
+                  <img src={t.thumbnail} alt="" loading="lazy" />
+                </div>
+                <div className="template-card__info">
+                  <div className="template-card__name">{t.name}</div>
+                  <div className="template-card__desc">{t.description}</div>
+                </div>
+                <div style={{ padding: '0 12px 12px' }}>
+                  <span style={{ fontSize: 10, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.05em', color: 'var(--text-muted)' }}>
+                    {openingProId === t.id ? 'Opening…' : 'Click to customize & save'}
+                  </span>
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+      </section>
+
       <section>
         <p style={{ fontSize: 11, color: 'var(--text-muted)', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.06em', marginBottom: 12 }}>
           My saved templates{templates.length > 0 ? ` (${templates.length})` : ''}
@@ -281,7 +395,7 @@ export default function EmailTemplates() {
         ) : templates.length === 0 ? (
           <div className="empty-state" style={{ padding: '32px 16px' }}>
             <p className="empty-state__text" style={{ margin: 0 }}>
-              No saved templates yet. Pick a default template above or use New template, then save from the editor.
+              No saved templates yet. Pick a quick-start or professional template above, then save from the editor.
             </p>
           </div>
         ) : (
@@ -318,32 +432,62 @@ export default function EmailTemplates() {
 
       {pickerOpen && (
         <div className="luxury-modal-overlay" onClick={() => setPickerOpen(false)}>
-          <div className="luxury-modal" style={{ maxWidth: 720 }} onClick={e => e.stopPropagation()}>
+          <div className="luxury-modal luxury-modal--wide" onClick={e => e.stopPropagation()}>
             <div className="luxury-modal-header">
               <h3 className="luxury-modal-title">Choose a starting design</h3>
               <button type="button" className="luxury-modal-close" onClick={() => setPickerOpen(false)}><FiX /></button>
             </div>
-            <div className="template-gallery" style={{ padding: '0 4px 16px' }}>
-              {TEMPLATES.map(t => (
-                <div
-                  key={t.id}
-                  className={`template-card${selectedStarter === t.id ? ' template-card--selected' : ''}`}
-                  onClick={() => setSelectedStarter(t.id)}
-                >
-                  <div className="template-card__preview" style={{ background: t.color + '22', borderBottom: `3px solid ${t.color}` }}>
-                    <div style={{ width: 40, height: 40, borderRadius: 8, background: t.color, margin: '0 auto 8px' }} />
+            <div className="template-picker-section">
+              <p className="template-picker-section__label">Quick start</p>
+              <div className="template-gallery" style={{ padding: '0 4px 8px' }}>
+                {TEMPLATES.map(t => (
+                  <div
+                    key={t.id}
+                    className={`template-card${selectedStarter === t.id ? ' template-card--selected' : ''}`}
+                    onClick={() => { setSelectedStarter(t.id); setSelectedProId(null); }}
+                  >
+                    <div className="template-card__preview" style={{ background: t.color + '22', borderBottom: `3px solid ${t.color}` }}>
+                      <div style={{ width: 40, height: 40, borderRadius: 8, background: t.color, margin: '0 auto 8px' }} />
+                    </div>
+                    <div className="template-card__info">
+                      <div className="template-card__name">{t.name}</div>
+                      <div className="template-card__desc">{t.description}</div>
+                    </div>
+                    {selectedStarter === t.id && <div className="template-card__check">✓</div>}
                   </div>
-                  <div className="template-card__info">
-                    <div className="template-card__name">{t.name}</div>
-                    <div className="template-card__desc">{t.description}</div>
-                  </div>
-                  {selectedStarter === t.id && <div className="template-card__check">✓</div>}
-                </div>
-              ))}
+                ))}
+              </div>
             </div>
+            {proTemplates.length > 0 && (
+              <div className="template-picker-section">
+                <p className="template-picker-section__label">Professional templates</p>
+                <div className="template-gallery template-gallery--pro template-gallery--picker">
+                  {proTemplates.map(t => (
+                    <div
+                      key={t.id}
+                      className={`template-card${selectedProId === t.id ? ' template-card--selected' : ''}`}
+                      onClick={() => { setSelectedProId(t.id); setSelectedStarter(null); }}
+                    >
+                      <div className="template-card__preview template-card__preview--image">
+                        <img src={t.thumbnail} alt="" loading="lazy" />
+                      </div>
+                      <div className="template-card__info">
+                        <div className="template-card__name">{t.name}</div>
+                      </div>
+                      {selectedProId === t.id && <div className="template-card__check">✓</div>}
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
             <div className="luxury-modal-actions">
               <button type="button" className="luxury-modal-cancel" onClick={() => setPickerOpen(false)}>Cancel</button>
-              <button type="button" className="luxury-modal-submit" disabled={!selectedStarter} onClick={openEditorNew}>
+              <button
+                type="button"
+                className="luxury-modal-submit"
+                disabled={!selectedStarter && !selectedProId}
+                onClick={openEditorNew}
+              >
                 Open editor →
               </button>
             </div>

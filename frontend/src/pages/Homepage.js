@@ -98,7 +98,7 @@ const Homepage = () => {
         <h2 style={styles.h2}>Everything you need to scale your email program</h2>
         <div style={styles.featureGrid}>
           {[
-            { t: 'Drag-and-drop editor', d: 'Powered by GrapesJS. Build responsive emails without HTML.', i: '✏️' },
+            { t: 'Drag-and-drop editor', d: 'Build responsive MJML emails with merge tags and reusable templates.', i: '✏️' },
             { t: 'AWS SES delivery', d: 'Industry-grade deliverability with per-workspace sender identities.', i: '✉️' },
             { t: 'Team permissions', d: 'Granular role-based access — invite teammates without giving them the keys.', i: '🛡️' },
             { t: 'Smart segments', d: 'Tag contacts and target the right audience for every campaign.', i: '🎯' },

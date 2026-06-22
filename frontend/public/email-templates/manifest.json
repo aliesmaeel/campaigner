@@ -1,0 +1,224 @@
+[
+  {
+    "id": "template1",
+    "name": "Best Recipes",
+    "description": "Professional email template",
+    "thumbnail": "https://raw.githubusercontent.com/Easy-Email-Pro/email-templates/main/template1/thumbnail.png"
+  },
+  {
+    "id": "template2",
+    "name": "Cheers to summer!",
+    "description": "Professional email template",
+    "thumbnail": "https://raw.githubusercontent.com/Easy-Email-Pro/email-templates/main/template2/thumbnail.png"
+  },
+  {
+    "id": "template3",
+    "name": "Discover Our Artisanal Coffee Collection",
+    "description": "Professional email template",
+    "thumbnail": "https://raw.githubusercontent.com/Easy-Email-Pro/email-templates/main/template3/thumbnail.png"
+  },
+  {
+    "id": "template4",
+    "name": "Discover Your Next Adventure",
+    "description": "Professional email template",
+    "thumbnail": "https://raw.githubusercontent.com/Easy-Email-Pro/email-templates/main/template4/thumbnail.png"
+  },
+  {
+    "id": "template5",
+    "name": "Culinary Delights Weekly Newsletter",
+    "description": "Professional email template",
+    "thumbnail": "https://raw.githubusercontent.com/Easy-Email-Pro/email-templates/main/template5/thumbnail.png"
+  },
+  {
+    "id": "template6",
+    "name": "Gaming Weekly: Level Up Your Experience!",
+    "description": "Professional email template",
+    "thumbnail": "https://raw.githubusercontent.com/Easy-Email-Pro/email-templates/main/template6/thumbnail.png"
+  },
+  {
+    "id": "template7",
+    "name": "Tech Weekly Update",
+    "description": "Professional email template",
+    "thumbnail": "https://raw.githubusercontent.com/Easy-Email-Pro/email-templates/main/template7/thumbnail.png"
+  },
+  {
+    "id": "template8",
+    "name": "Organic Living Newsletter",
+    "description": "Professional email template",
+    "thumbnail": "https://raw.githubusercontent.com/Easy-Email-Pro/email-templates/main/template8/thumbnail.png"
+  },
+  {
+    "id": "template9",
+    "name": "Luxury Fashion Collection",
+    "description": "Professional email template",
+    "thumbnail": "https://raw.githubusercontent.com/Easy-Email-Pro/email-templates/main/template9/thumbnail.png"
+  },
+  {
+    "id": "template10",
+    "name": "Kids Learning Adventure",
+    "description": "Professional email template",
+    "thumbnail": "https://raw.githubusercontent.com/Easy-Email-Pro/email-templates/main/template10/thumbnail.png"
+  },
+  {
+    "id": "template11",
+    "name": "Fitness & Wellness Newsletter",
+    "description": "Professional email template",
+    "thumbnail": "https://raw.githubusercontent.com/Easy-Email-Pro/email-templates/main/template11/thumbnail.png"
+  },
+  {
+    "id": "template12",
+    "name": "Tech Newsletter",
+    "description": "Professional email template",
+    "thumbnail": "https://raw.githubusercontent.com/Easy-Email-Pro/email-templates/main/template12/thumbnail.png"
+  },
+  {
+    "id": "template13",
+    "name": "Welcome 2024 - New Year, New Beginnings!",
+    "description": "Professional email template",
+    "thumbnail": "https://raw.githubusercontent.com/Easy-Email-Pro/email-templates/main/template13/thumbnail.png"
+  },
+  {
+    "id": "template14",
+    "name": "Love is in the Air - Valentine's Day Special",
+    "description": "Professional email template",
+    "thumbnail": "https://raw.githubusercontent.com/Easy-Email-Pro/email-templates/main/template14/thumbnail.png"
+  },
+  {
+    "id": "template15",
+    "name": "Hop into Easter Joy!",
+    "description": "Professional email template",
+    "thumbnail": "https://raw.githubusercontent.com/Easy-Email-Pro/email-templates/main/template15/thumbnail.png"
+  },
+  {
+    "id": "template16",
+    "name": "Thanksgiving Celebration",
+    "description": "Professional email template",
+    "thumbnail": "https://raw.githubusercontent.com/Easy-Email-Pro/email-templates/main/template16/thumbnail.png"
+  },
+  {
+    "id": "template17",
+    "name": "Magical Christmas Sale",
+    "description": "Professional email template",
+    "thumbnail": "https://raw.githubusercontent.com/Easy-Email-Pro/email-templates/main/template17/thumbnail.png"
+  },
+  {
+    "id": "template18",
+    "name": "Celebrate Dad - Father's Day Specials",
+    "description": "Professional email template",
+    "thumbnail": "https://raw.githubusercontent.com/Easy-Email-Pro/email-templates/main/template18/thumbnail.png"
+  },
+  {
+    "id": "template19",
+    "name": "BLACK FRIDAY MEGA SALE",
+    "description": "Professional email template",
+    "thumbnail": "https://raw.githubusercontent.com/Easy-Email-Pro/email-templates/main/template19/thumbnail.png"
+  },
+  {
+    "id": "template20",
+    "name": "BLACK FRIDAY LUXURY DEALS",
+    "description": "Professional email template",
+    "thumbnail": "https://raw.githubusercontent.com/Easy-Email-Pro/email-templates/main/template20/thumbnail.png"
+  },
+  {
+    "id": "template21",
+    "name": "Cyber Monday - Biggest Online Deals",
+    "description": "Professional email template",
+    "thumbnail": "https://raw.githubusercontent.com/Easy-Email-Pro/email-templates/main/template21/thumbnail.png"
+  },
+  {
+    "id": "template22",
+    "name": "BLACK FRIDAY EXCLUSIVE",
+    "description": "Professional email template",
+    "thumbnail": "https://raw.githubusercontent.com/Easy-Email-Pro/email-templates/main/template22/thumbnail.png"
+  },
+  {
+    "id": "template23",
+    "name": "BLACK FRIDAY SPORTS DEALS",
+    "description": "Professional email template",
+    "thumbnail": "https://raw.githubusercontent.com/Easy-Email-Pro/email-templates/main/template23/thumbnail.png"
+  },
+  {
+    "id": "template24",
+    "name": "BLACK FRIDAY SPORTS DEALS",
+    "description": "Professional email template",
+    "thumbnail": "https://raw.githubusercontent.com/Easy-Email-Pro/email-templates/main/template24/thumbnail.png"
+  },
+  {
+    "id": "template25",
+    "name": "BLACK FRIDAY Z-PATTERN",
+    "description": "Professional email template",
+    "thumbnail": "https://raw.githubusercontent.com/Easy-Email-Pro/email-templates/main/template25/thumbnail.png"
+  },
+  {
+    "id": "template26",
+    "name": "BLACK FRIDAY SPLIT DESIGN",
+    "description": "Professional email template",
+    "thumbnail": "https://raw.githubusercontent.com/Easy-Email-Pro/email-templates/main/template26/thumbnail.png"
+  },
+  {
+    "id": "template27",
+    "name": "BLACK FRIDAY GALLERY",
+    "description": "Professional email template",
+    "thumbnail": "https://raw.githubusercontent.com/Easy-Email-Pro/email-templates/main/template27/thumbnail.png"
+  },
+  {
+    "id": "template28",
+    "name": "BLACK FRIDAY MAGAZINE STYLE",
+    "description": "Professional email template",
+    "thumbnail": "https://raw.githubusercontent.com/Easy-Email-Pro/email-templates/main/template28/thumbnail.png"
+  },
+  {
+    "id": "template29",
+    "name": "BLACK FRIDAY MINIMALIST",
+    "description": "Professional email template",
+    "thumbnail": "https://raw.githubusercontent.com/Easy-Email-Pro/email-templates/main/template29/thumbnail.png"
+  },
+  {
+    "id": "template30",
+    "name": "BLACK FRIDAY VINTAGE",
+    "description": "Professional email template",
+    "thumbnail": "https://raw.githubusercontent.com/Easy-Email-Pro/email-templates/main/template30/thumbnail.png"
+  },
+  {
+    "id": "template31",
+    "name": "BLACK FRIDAY ARTSY",
+    "description": "Professional email template",
+    "thumbnail": "https://raw.githubusercontent.com/Easy-Email-Pro/email-templates/main/template31/thumbnail.png"
+  },
+  {
+    "id": "template32",
+    "name": "BLACK FRIDAY INDUSTRIAL",
+    "description": "Professional email template",
+    "thumbnail": "https://raw.githubusercontent.com/Easy-Email-Pro/email-templates/main/template32/thumbnail.png"
+  },
+  {
+    "id": "template33",
+    "name": "Next Gen Tech Launch",
+    "description": "Professional email template",
+    "thumbnail": "https://raw.githubusercontent.com/Easy-Email-Pro/email-templates/main/template33/thumbnail.png"
+  },
+  {
+    "id": "template34",
+    "name": "Spring Collection 2024",
+    "description": "Professional email template",
+    "thumbnail": "https://raw.githubusercontent.com/Easy-Email-Pro/email-templates/main/template34/thumbnail.png"
+  },
+  {
+    "id": "template35",
+    "name": "Exclusive 24-Hour Sale",
+    "description": "Professional email template",
+    "thumbnail": "https://raw.githubusercontent.com/Easy-Email-Pro/email-templates/main/template35/thumbnail.png"
+  },
+  {
+    "id": "template42",
+    "name": "template42",
+    "description": "Professional email template",
+    "thumbnail": "https://raw.githubusercontent.com/Easy-Email-Pro/email-templates/main/template42/thumbnail.png"
+  },
+  {
+    "id": "template43",
+    "name": "IMBŌDHI - Order Confirmed",
+    "description": "Professional email template",
+    "thumbnail": "https://raw.githubusercontent.com/Easy-Email-Pro/email-templates/main/template43/thumbnail.png"
+  }
+]

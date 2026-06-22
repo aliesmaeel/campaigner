@@ -4,7 +4,7 @@ import './App.css';
 import CookieConsent from './components/CookieConsent';
 import ScrollToHash from './components/ScrollToHash';
 
-// Lazy-load every page so heavy deps (GrapesJS, XLSX, etc.) are only
+// Lazy-load every page so heavy deps (email editor, XLSX, etc.) are only
 // downloaded when the user actually navigates to that page.
 const Homepage       = lazy(() => import('./pages/Homepage'));
 const Demo           = lazy(() => import('./pages/Demo'));
