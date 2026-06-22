@@ -63,6 +63,7 @@ Route::middleware('auth:sanctum')->group(function () {
         Route::get('/workspaces/{workspace}', [AdminController::class, 'showWorkspace']);
         Route::get('/users', [AdminController::class, 'users']);
         Route::put('/users/{user}', [AdminController::class, 'updateUser']);
+        Route::delete('/users/{user}', [AdminController::class, 'destroyUser']);
         Route::put('/users/{user}/password', [AdminController::class, 'updateUserPassword']);
         Route::post('/users/{user}/promote', [AdminController::class, 'promote']);
         Route::post('/users/{user}/demote', [AdminController::class, 'demote']);

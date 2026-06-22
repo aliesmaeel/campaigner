@@ -34,6 +34,8 @@ const AdminPanel = () => {
   const [queueRecent, setQueueRecent] = useState([]);
   const [queueFailed, setQueueFailed] = useState([]);
   const [queueRetryId, setQueueRetryId] = useState(null);
+  const [currentUserId, setCurrentUserId] = useState(null);
+  const [deleteUserId, setDeleteUserId] = useState(null);
 
   const auth = () => ({ headers: { Authorization: `Bearer ${localStorage.getItem('token')}` } });
 
@@ -220,12 +222,33 @@ const AdminPanel = () => {
     setLoading(true);
     setError('');
     try {
-      const r = await axios.get(`${API}/admin/users`, auth());
-      setUsers(r.data);
+      const [usersRes, meRes] = await Promise.all([
+        axios.get(`${API}/admin/users`, auth()),
+        axios.get(`${API}/auth/me`, auth()),
+      ]);
+      setUsers(usersRes.data);
+      setCurrentUserId(meRes.data?.id ?? null);
     } catch (err) {
       setError(err.response?.data?.message || 'Failed to load users');
     } finally {
       setLoading(false);
+    }
+  };
+
+  const deleteUser = async (user) => {
+    const ownedNote = user.owned_workspaces_count > 0
+      ? ` This will also delete ${user.owned_workspaces_count} workspace(s) they own.`
+      : '';
+    if (!window.confirm(`Delete user "${user.email}"?${ownedNote} This cannot be undone.`)) return;
+    setDeleteUserId(user.id);
+    setError('');
+    try {
+      await axios.delete(`${API}/admin/users/${user.id}`, auth());
+      fetchUsers();
+    } catch (err) {
+      setError(err.response?.data?.message || 'Delete failed');
+    } finally {
+      setDeleteUserId(null);
     }
   };
 
@@ -782,6 +805,16 @@ const AdminPanel = () => {
                         {u.is_super_admin
                           ? <button className="btn btn--danger btn--sm" onClick={() => demote(u)}>Demote</button>
                           : <button className="btn btn--primary btn--sm" onClick={() => promote(u)}>Make admin</button>}
+                        {String(u.id) !== String(currentUserId) && (
+                          <button
+                            className="btn btn--danger btn--sm"
+                            onClick={() => deleteUser(u)}
+                            disabled={deleteUserId === u.id}
+                            title="Delete user"
+                          >
+                            <FaTrash /> {deleteUserId === u.id ? 'Deleting…' : 'Delete'}
+                          </button>
+                        )}
                       </div>
                     </td>
                   </tr>

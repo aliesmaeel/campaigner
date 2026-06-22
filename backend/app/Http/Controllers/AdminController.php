@@ -8,6 +8,8 @@ use App\Support\Permissions;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Log;
+use Stripe\StripeClient;
 
 class AdminController extends Controller
 {
@@ -58,6 +60,7 @@ class AdminController extends Controller
     public function users(Request $request): JsonResponse
     {
         $users = User::select(['id', 'name', 'email', 'is_super_admin', 'ses_domain', 'ses_configuration_set', 'created_at'])
+            ->withCount('ownedWorkspaces')
             ->orderBy('created_at', 'desc')
             ->get();
 
@@ -110,6 +113,42 @@ class AdminController extends Controller
         return response()->json([
             'message' => 'User updated',
             'user' => $user->only(['id', 'name', 'email', 'is_super_admin', 'created_at']),
+        ]);
+    }
+
+    /**
+     * Delete a platform user and their owned workspaces. Super-admin only.
+     */
+    public function destroyUser(Request $request, User $user): JsonResponse
+    {
+        if ($request->user()->id === $user->id) {
+            return response()->json([
+                'message' => 'Cannot delete your own account from the admin panel',
+            ], 400);
+        }
+
+        if ($user->stripe_subscription_id) {
+            try {
+                (new StripeClient(config('services.stripe.secret')))
+                    ->subscriptions
+                    ->cancel($user->stripe_subscription_id);
+            } catch (\Throwable $e) {
+                Log::warning('Stripe subscription cancel failed during user delete', [
+                    'user_id' => $user->id,
+                    'error' => $e->getMessage(),
+                ]);
+            }
+        }
+
+        $email = $user->email;
+        $ownedWorkspaces = $user->ownedWorkspaces()->count();
+
+        $user->tokens()->delete();
+        $user->delete();
+
+        return response()->json([
+            'message' => "Deleted user {$email}",
+            'owned_workspaces_deleted' => $ownedWorkspaces,
         ]);
     }
 
