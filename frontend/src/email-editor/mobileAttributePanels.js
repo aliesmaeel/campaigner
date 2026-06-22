@@ -1,6 +1,5 @@
 import React from 'react';
 import { BlockAttributeConfigurationManager } from 'easy-email-extensions';
-import { BasicType, AdvancedType } from 'easy-email-core';
 import MobileSettingsPanel from './MobileSettingsPanel';
 import { MOBILE_SUPPORTED_TYPES } from './mobileStyles';
 
