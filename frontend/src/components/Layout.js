@@ -6,7 +6,7 @@ import { SITE_NAME } from '../constants/site';
 import BrandLogo from './BrandLogo';
 import OnboardingHost, { resolveTourForHelp } from './OnboardingHost';
 import { OnboardingHelpButton } from './OnboardingTour';
-import { FaAddressBook, FaBuilding, FaBars, FaChevronRight, FaChevronDown, FaSun, FaMoon, FaEnvelope, FaSignOutAlt, FaUserCircle, FaUserShield, FaUsers, FaCreditCard, FaWallet, FaChartBar, FaFileInvoiceDollar, FaShieldAlt, FaPaintBrush, FaAt } from 'react-icons/fa';
+import { FaAddressBook, FaBuilding, FaBars, FaChevronRight, FaChevronDown, FaSun, FaMoon, FaEnvelope, FaSignOutAlt, FaUserCircle, FaUserShield, FaUsers, FaCreditCard, FaWallet, FaChartBar, FaChartLine, FaFileInvoiceDollar, FaShieldAlt, FaPaintBrush, FaAt, FaHome } from 'react-icons/fa';
 
 const Layout = ({ children, title }) => {
   const navigate = useNavigate();
@@ -88,6 +88,7 @@ const Layout = ({ children, title }) => {
     ...(wsId ? [
       { icon: FaAddressBook, label: 'Contacts',  path: `/workspaces/${wsId}/contacts`,  tourKey: NAV_TOUR.Contacts },
       { icon: FaEnvelope,    label: 'Campaigns', path: `/workspaces/${wsId}/campaigns`, tourKey: NAV_TOUR.Campaigns },
+      { icon: FaChartLine,   label: 'Reports',   path: `/workspaces/${wsId}/reports` },
       { icon: FaPaintBrush,  label: 'Templates', path: `/workspaces/${wsId}/templates`, tourKey: NAV_TOUR.Templates },
       { icon: FaUsers,       label: 'Members',   path: `/workspaces/${wsId}/members`   },
     ] : []),
@@ -182,12 +183,14 @@ const Layout = ({ children, title }) => {
             }
 
             // Leaf item
-            const active = location.pathname === item.path ||
-              (item.path !== '/workspaces' && location.pathname.startsWith(item.path));
+            const isActive = item.label === 'Reports'
+              ? location.pathname.startsWith(`/workspaces/${wsId}/reports`)
+              : location.pathname === item.path ||
+                (item.path !== '/workspaces' && location.pathname.startsWith(item.path));
             return (
               <button
                 key={item.path}
-                className={`sidebar__item${active ? ' sidebar__item--active' : ''}`}
+                className={`sidebar__item${isActive ? ' sidebar__item--active' : ''}`}
                 onClick={() => navigate(item.path)}
                 title={collapsed ? item.label : undefined}
                 {...(item.tourKey ? { 'data-tour': item.tourKey } : {})}
@@ -238,6 +241,15 @@ const Layout = ({ children, title }) => {
             <h1 className="topbar__title">{title}</h1>
           </div>
           <div className="topbar__right">
+            <button
+              type="button"
+              className="topbar__home-link"
+              onClick={() => navigate('/')}
+              title="Back to homepage"
+            >
+              <FaHome />
+              <span>Homepage</span>
+            </button>
             <OnboardingHelpButton tour={resolveTourForHelp(location.pathname, workspaceCount)} />
             <button className="theme-toggle" onClick={toggleTheme} title="Toggle theme">
               {theme === 'dark' ? <FaSun /> : <FaMoon />}

@@ -3,7 +3,7 @@ import { suggestedFromEmail } from '../utils/suggestedFromEmail';
 import { API_BASE } from '../config';
 import axios from 'axios';
 import { useParams, useNavigate } from 'react-router-dom';
-import { FaPlus, FaEdit, FaTrash, FaCopy, FaRedo, FaEnvelope } from 'react-icons/fa';
+import { FaPlus, FaEdit, FaTrash, FaCopy, FaRedo, FaEnvelope, FaChartLine } from 'react-icons/fa';
 import { FiX } from 'react-icons/fi';
 import Layout from '../components/Layout';
 import SendingDomainBanner from '../components/SendingDomainBanner';
@@ -349,6 +349,16 @@ export default function Campaigns() {
                         <button className="row-action" style={{ color: '#a78bfa' }} title="Duplicate" onClick={() => handleDuplicate(c)}>
                           <FaCopy />
                         </button>
+                        {c.status === 'sent' && (
+                          <button
+                            className="row-action"
+                            style={{ color: '#22c55e' }}
+                            title="View report"
+                            onClick={() => navigate(`/workspaces/${workspaceId}/reports/${c.id}`)}
+                          >
+                            <FaChartLine />
+                          </button>
+                        )}
                         {c.status === 'sent' && (
                           <button
                             className="row-action"

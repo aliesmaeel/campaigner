@@ -7,19 +7,12 @@ import Layout from '../components/Layout';
 import SendingDomainBanner from '../components/SendingDomainBanner';
 import EasyEmailEditor from '../components/EasyEmailEditor';
 import { TEMPLATES } from '../email-editor/emailStarters';
+import { loadProTemplateManifest, loadProTemplateData } from '../email-editor/proTemplates';
 import { suggestedFromEmail } from '../utils/suggestedFromEmail';
 
 export { TEMPLATES };
 // ─── Step indicators ─────────────────────────────────────────────────────────
 const STEPS = ['Details', 'Design', 'Audience', 'Review'];
-const REPORT_STEP = 4;
-
-const EVENT_LABELS = {
-  open: 'Open',
-  click: 'Click',
-  spam_report: 'Reported spam',
-  unsubscribe: 'Unsubscribed',
-};
 
 // ─── Main CampaignEditor component ──────────────────────────────────────────
 export default function CampaignEditor() {
@@ -45,6 +38,12 @@ export default function CampaignEditor() {
   const [savedHtml, setSavedHtml]   = useState('');
   const [savedJson, setSavedJson]   = useState('');
 
+  // Pro templates
+  const [proTemplates, setProTemplates] = useState([]);
+  const [proLoading, setProLoading] = useState(true);
+  const [openingProId, setOpeningProId] = useState(null);
+  const [proSearch, setProSearch] = useState('');
+
   // Saved templates
   const [savedTemplates, setSavedTemplates]             = useState([]);
   const [showSaveTemplateModal, setShowSaveTemplateModal] = useState(false);
@@ -61,10 +60,6 @@ export default function CampaignEditor() {
   const [sendType, setSendType]       = useState('now'); // 'now' | 'schedule'
   const [scheduledAt, setScheduledAt] = useState('');
 
-  // Report (sent campaigns)
-  const [engagement, setEngagement] = useState(null);
-  const [engagementLoading, setEngagementLoading] = useState(false);
-  const [relaunching, setRelaunching] = useState(false);
   const [sendingStatus, setSendingStatus] = useState(null);
   const fromEmailManual = useRef(false);
 
@@ -92,6 +87,16 @@ export default function CampaignEditor() {
     loadSavedTemplates();
     loadSendingStatus();
   }, [campaignId]);
+
+  useEffect(() => {
+    let cancelled = false;
+    setProLoading(true);
+    loadProTemplateManifest()
+      .then((items) => { if (!cancelled) setProTemplates(items); })
+      .catch(() => { if (!cancelled) setProTemplates([]); })
+      .finally(() => { if (!cancelled) setProLoading(false); });
+    return () => { cancelled = true; };
+  }, []);
 
   const loadSendingStatus = async () => {
     try {
@@ -124,26 +129,6 @@ export default function CampaignEditor() {
   }, [sendingStatus, campaign]);
 
   const isSent = campaign?.status === 'sent';
-  const steps = isSent ? [...STEPS, 'Report'] : STEPS;
-
-  useEffect(() => {
-    if (isSent && step === REPORT_STEP) loadEngagement();
-  }, [isSent, step, campaignId]);
-
-  const loadEngagement = async () => {
-    setEngagementLoading(true);
-    try {
-      const res = await axios.get(
-        `${API_BASE}/workspaces/${workspaceId}/campaigns/${campaignId}/engagement`,
-        { headers: headers(), params: { per_page: 100 } }
-      );
-      setEngagement(res.data);
-    } catch {
-      setEngagement(null);
-    } finally {
-      setEngagementLoading(false);
-    }
-  };
 
   const loadCampaign = async () => {
     try {
@@ -267,34 +252,6 @@ export default function CampaignEditor() {
     finally { setSaving(false); }
   };
 
-  const handleRelaunch = async () => {
-    if (!window.confirm('Resend this campaign to the same audience with the same email design? A new campaign will be created and queued for sending.')) {
-      return;
-    }
-    setRelaunching(true);
-    setError(null);
-    try {
-      const res = await axios.post(
-        `${API_BASE}/workspaces/${workspaceId}/campaigns/${campaignId}/relaunch`,
-        {},
-        { headers: headers() }
-      );
-      const newId = res.data.campaign?.id;
-      const n = res.data?.recipients;
-      if (typeof n === 'number' && n === 0) {
-        setError('No contacts in the audience can receive this email.');
-        return;
-      }
-      navigate(newId
-        ? `/workspaces/${workspaceId}/campaigns/${newId}/edit`
-        : `/workspaces/${workspaceId}/campaigns`);
-    } catch (e) {
-      setError(e.response?.data?.message || 'Failed to relaunch campaign');
-    } finally {
-      setRelaunching(false);
-    }
-  };
-
   const downloadHtmlFile = (html, filename) => {
     const blob = new Blob([html], { type: 'text/html;charset=utf-8' });
     const url = URL.createObjectURL(blob);
@@ -347,6 +304,22 @@ export default function CampaignEditor() {
     } finally {
       setSending(false);
     }
+  };
+
+  const filteredProTemplates = proSearch.trim()
+    ? proTemplates.filter((t) => {
+        const q = proSearch.trim().toLowerCase();
+        return t.name.toLowerCase().includes(q) || t.id.toLowerCase().includes(q);
+      })
+    : proTemplates;
+
+  const hasNewTemplateSelection = selectedTemplate && selectedTemplate !== 'custom';
+
+  const openEditor = () => {
+    if (hasNewTemplateSelection && savedHtml) {
+      if (!window.confirm('Replace your current design with the selected template?')) return;
+    }
+    setEditorMode(true);
   };
 
   if (loading) return (
@@ -420,7 +393,7 @@ export default function CampaignEditor() {
     <Layout title={campaign?.name || 'Campaign Editor'}>
       {/* Step indicator */}
       <div className="camp-steps">
-        {steps.map((s, i) => (
+        {STEPS.map((s, i) => (
           <React.Fragment key={s}>
             <button
               className={`camp-step${step === i ? ' camp-step--active' : ''}${i < step ? ' camp-step--done' : ''}`}
@@ -429,7 +402,7 @@ export default function CampaignEditor() {
               <span className="camp-step__num">{i < step ? '✓' : i + 1}</span>
               <span className="camp-step__label">{s}</span>
             </button>
-            {i < steps.length - 1 && <div className={`camp-step__line${i < step ? ' camp-step__line--done' : ''}`} />}
+            {i < STEPS.length - 1 && <div className={`camp-step__line${i < step ? ' camp-step__line--done' : ''}`} />}
           </React.Fragment>
         ))}
       </div>
@@ -483,7 +456,11 @@ export default function CampaignEditor() {
           </div>
           <div style={{ marginTop: 24, display: 'flex', justifyContent: 'flex-end' }}>
             {isSent ? (
-              <button className="btn btn--primary" onClick={() => setStep(REPORT_STEP)}>
+              <button
+                type="button"
+                className="btn btn--primary"
+                onClick={() => navigate(`/workspaces/${workspaceId}/reports/${campaignId}`)}
+              >
                 View Report →
               </button>
             ) : (
@@ -500,7 +477,7 @@ export default function CampaignEditor() {
         <div className="camp-card">
           <h3 className="camp-card__title">Email Design</h3>
 
-          {savedHtml ? (
+          {savedHtml && (
             <div style={{ marginBottom: 24 }}>
               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 12 }}>
                 <span style={{ fontSize: 14, color: '#22c55e', fontWeight: 600 }}>✓ Email design saved</span>
@@ -513,90 +490,171 @@ export default function CampaignEditor() {
                 title="Email Preview"
                 style={{ width: '100%', height: 400, border: '1px solid var(--glass-border)', borderRadius: 8, background: '#fff' }}
               />
+              {!isSent && (
+                <p style={{ fontSize: 13, color: 'var(--text-muted)', marginTop: 12, marginBottom: 0 }}>
+                  Choose a different template below to replace your current design.
+                </p>
+              )}
             </div>
-          ) : (
-            <>
-              <p style={{ color: 'var(--text-muted)', fontSize: 14, marginBottom: 20 }}>Choose a starting template or start from scratch.</p>
-              <div className="template-gallery">
-                {TEMPLATES.map(t => (
+          )}
+
+          {!savedHtml && (
+            <p style={{ color: 'var(--text-muted)', fontSize: 14, marginBottom: 20 }}>Choose a starting template or start from scratch.</p>
+          )}
+
+          <section style={{ marginBottom: 24 }}>
+            <p style={{ fontSize: 11, color: 'var(--text-muted)', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.06em', marginBottom: 12 }}>
+              Quick start
+            </p>
+            <div className="template-gallery">
+              {TEMPLATES.map(t => (
+                <div
+                  key={t.id}
+                  className={`template-card${selectedTemplate === t.id ? ' template-card--selected' : ''}`}
+                  onClick={isSent ? undefined : () => { setSelectedTemplate(t.id); setSelectedTemplateHtml(''); setSelectedTemplateJson(JSON.stringify(t.data)); }}
+                  style={isSent ? { pointerEvents: 'none', opacity: 0.7 } : undefined}
+                >
+                  <div className="template-card__preview" style={{ background: t.color + '22', borderBottom: `3px solid ${t.color}` }}>
+                    <div style={{ width: 40, height: 40, borderRadius: 8, background: t.color, margin: '0 auto 8px' }} />
+                    <div style={{ height: 6, background: t.color + '88', borderRadius: 3, marginBottom: 6 }} />
+                    <div style={{ height: 4, background: t.color + '44', borderRadius: 3, marginBottom: 4 }} />
+                    <div style={{ height: 4, background: t.color + '44', borderRadius: 3, width: '70%' }} />
+                  </div>
+                  <div className="template-card__info">
+                    <div className="template-card__name">{t.name}</div>
+                    <div className="template-card__desc">{t.description}</div>
+                  </div>
+                  {selectedTemplate === t.id && <div className="template-card__check">✓</div>}
+                </div>
+              ))}
+            </div>
+          </section>
+
+          <section style={{ marginBottom: 24 }}>
+            <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 12, marginBottom: 12 }}>
+              <div>
+                <p style={{ fontSize: 11, color: 'var(--text-muted)', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.06em', margin: 0 }}>
+                  Professional templates{proTemplates.length > 0 ? ` (${proTemplates.length})` : ''}
+                </p>
+                <p style={{ margin: '4px 0 0', fontSize: 13, color: 'var(--text-muted)' }}>
+                  Ready-made designs from Easy Email Pro
+                </p>
+              </div>
+              {proTemplates.length > 6 && (
+                <input
+                  type="search"
+                  className="luxury-modal-input"
+                  placeholder="Search templates…"
+                  value={proSearch}
+                  onChange={(e) => setProSearch(e.target.value)}
+                  style={{ maxWidth: 220, margin: 0 }}
+                  disabled={isSent}
+                />
+              )}
+            </div>
+            {proLoading ? (
+              <p style={{ color: 'var(--text-muted)' }}>Loading professional templates…</p>
+            ) : proTemplates.length === 0 ? (
+              <p style={{ color: 'var(--text-muted)', fontSize: 13 }}>
+                Professional templates unavailable. Run <code style={{ fontSize: 12 }}>npm run build:templates</code> in the frontend folder.
+              </p>
+            ) : filteredProTemplates.length === 0 ? (
+              <p style={{ color: 'var(--text-muted)' }}>No templates match your search.</p>
+            ) : (
+              <div className="template-gallery template-gallery--pro">
+                {filteredProTemplates.map((t) => (
                   <div
                     key={t.id}
-                    className={`template-card${selectedTemplate === t.id ? ' template-card--selected' : ''}`}
-                    onClick={isSent ? undefined : () => { setSelectedTemplate(t.id); setSelectedTemplateHtml(''); setSelectedTemplateJson(JSON.stringify(t.data)); }}
+                    className={`template-card${selectedTemplate === 'pro-' + t.id ? ' template-card--selected' : ''}${openingProId === t.id ? ' template-card--loading' : ''}`}
+                    onClick={isSent || openingProId ? undefined : async () => {
+                      setOpeningProId(t.id);
+                      setSelectedTemplate('pro-' + t.id);
+                      try {
+                        const data = await loadProTemplateData(t.id);
+                        setSelectedTemplateHtml('');
+                        setSelectedTemplateJson(JSON.stringify({
+                          ...data,
+                          subject: data.subject || t.name,
+                          subTitle: data.subTitle || t.description || '',
+                        }));
+                      } catch {
+                        setError('Failed to load template design');
+                      } finally {
+                        setOpeningProId(null);
+                      }
+                    }}
                     style={isSent ? { pointerEvents: 'none', opacity: 0.7 } : undefined}
                   >
-                    <div className="template-card__preview" style={{ background: t.color + '22', borderBottom: `3px solid ${t.color}` }}>
-                      <div style={{ width: 40, height: 40, borderRadius: 8, background: t.color, margin: '0 auto 8px' }} />
-                      <div style={{ height: 6, background: t.color + '88', borderRadius: 3, marginBottom: 6 }} />
-                      <div style={{ height: 4, background: t.color + '44', borderRadius: 3, marginBottom: 4 }} />
-                      <div style={{ height: 4, background: t.color + '44', borderRadius: 3, width: '70%' }} />
+                    <div className="template-card__preview template-card__preview--image">
+                      <img src={t.thumbnail} alt="" loading="lazy" />
                     </div>
                     <div className="template-card__info">
                       <div className="template-card__name">{t.name}</div>
                       <div className="template-card__desc">{t.description}</div>
                     </div>
-                    {selectedTemplate === t.id && <div className="template-card__check">✓</div>}
+                    {selectedTemplate === 'pro-' + t.id && <div className="template-card__check">✓</div>}
                   </div>
                 ))}
               </div>
-              {savedTemplates.length > 0 && (
-                <div style={{ marginTop: 20 }}>
-                  <p style={{ fontSize: 11, color: 'var(--text-muted)', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.06em', marginBottom: 10 }}>My Saved Templates</p>
-                  <div className="template-gallery">
-                    {savedTemplates.map(t => (
-                      <div
-                        key={t.id}
-                        className={`template-card${selectedTemplate === 'saved-' + t.id ? ' template-card--selected' : ''}`}
-                        onClick={isSent ? undefined : async () => {
-                          setSelectedTemplate('saved-' + t.id);
-                          setSelectedTemplateHtml('');
-                          setSelectedTemplateJson('');
-                          try {
-                            const res = await axios.get(
-                              `${API_BASE}/workspaces/${workspaceId}/email-templates/${t.id}`,
-                              { headers: headers() }
-                            );
-                            setSelectedTemplateHtml(res.data.content_html || '');
-                            setSelectedTemplateJson(res.data.content_json ? JSON.stringify(res.data.content_json) : '');
-                          } catch {}
-                        }}
-                        style={isSent ? { pointerEvents: 'none', opacity: 0.7 } : undefined}
-                      >
-                        <div className="template-card__preview" style={{ background: 'rgba(255,215,0,0.06)', borderBottom: '3px solid #ffd700', minHeight: 80, display: 'flex', flexDirection: 'column', justifyContent: 'center', alignItems: 'center', gap: 6 }}>
-                          <div style={{ width: 36, height: 36, borderRadius: 6, background: '#ffd700', opacity: 0.7 }} />
-                          <div style={{ height: 5, background: 'rgba(255,215,0,0.5)', borderRadius: 3, width: '70%' }} />
-                          <div style={{ height: 4, background: 'rgba(255,215,0,0.3)', borderRadius: 3, width: '50%' }} />
-                        </div>
-                        <div className="template-card__info">
-                          <div className="template-card__name">{t.name}</div>
-                          <div className="template-card__desc">{t.description || 'Saved template'}</div>
-                        </div>
-                        {selectedTemplate === 'saved-' + t.id && <div className="template-card__check">✓</div>}
-                        {!isSent && (
-                        <button
-                          className="template-card__del"
-                          title="Delete template"
-                          onClick={e => { e.stopPropagation(); deleteSavedTemplate(t.id); }}
-                        ><FiX /></button>
-                        )}
-                      </div>
-                    ))}
+            )}
+          </section>
+
+          {savedTemplates.length > 0 && (
+            <section style={{ marginBottom: 8 }}>
+              <p style={{ fontSize: 11, color: 'var(--text-muted)', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.06em', marginBottom: 10 }}>My Saved Templates</p>
+              <div className="template-gallery">
+                {savedTemplates.map(t => (
+                  <div
+                    key={t.id}
+                    className={`template-card${selectedTemplate === 'saved-' + t.id ? ' template-card--selected' : ''}`}
+                    onClick={isSent ? undefined : async () => {
+                      setSelectedTemplate('saved-' + t.id);
+                      setSelectedTemplateHtml('');
+                      setSelectedTemplateJson('');
+                      try {
+                        const res = await axios.get(
+                          `${API_BASE}/workspaces/${workspaceId}/email-templates/${t.id}`,
+                          { headers: headers() }
+                        );
+                        setSelectedTemplateHtml(res.data.content_html || '');
+                        setSelectedTemplateJson(res.data.content_json ? JSON.stringify(res.data.content_json) : '');
+                      } catch {}
+                    }}
+                    style={isSent ? { pointerEvents: 'none', opacity: 0.7 } : undefined}
+                  >
+                    <div className="template-card__preview" style={{ background: 'rgba(255,215,0,0.06)', borderBottom: '3px solid #ffd700', minHeight: 80, display: 'flex', flexDirection: 'column', justifyContent: 'center', alignItems: 'center', gap: 6 }}>
+                      <div style={{ width: 36, height: 36, borderRadius: 6, background: '#ffd700', opacity: 0.7 }} />
+                      <div style={{ height: 5, background: 'rgba(255,215,0,0.5)', borderRadius: 3, width: '70%' }} />
+                      <div style={{ height: 4, background: 'rgba(255,215,0,0.3)', borderRadius: 3, width: '50%' }} />
+                    </div>
+                    <div className="template-card__info">
+                      <div className="template-card__name">{t.name}</div>
+                      <div className="template-card__desc">{t.description || 'Saved template'}</div>
+                    </div>
+                    {selectedTemplate === 'saved-' + t.id && <div className="template-card__check">✓</div>}
+                    {!isSent && (
+                    <button
+                      className="template-card__del"
+                      title="Delete template"
+                      onClick={e => { e.stopPropagation(); deleteSavedTemplate(t.id); }}
+                    ><FiX /></button>
+                    )}
                   </div>
-                </div>
-              )}
-            </>
+                ))}
+              </div>
+            </section>
           )}
 
           <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: 16 }}>
             <button className="btn btn--secondary" onClick={() => setStep(0)}>← Back</button>
             {!isSent && (
-              !savedHtml ? (
-                <button className="btn btn--primary" disabled={!selectedTemplate} onClick={() => setEditorMode(true)}>
-                  Open Editor →
-                </button>
-              ) : (
+              savedHtml && !hasNewTemplateSelection ? (
                 <button className="btn btn--primary" onClick={() => setStep(2)}>
                   Next: Audience →
+                </button>
+              ) : (
+                <button className="btn btn--primary" disabled={!selectedTemplate} onClick={openEditor}>
+                  Open Editor →
                 </button>
               )
             )}
@@ -748,93 +806,16 @@ export default function CampaignEditor() {
                 {sending ? 'Sending…' : sendType === 'now' ? '🚀 Send Campaign' : '📅 Schedule Campaign'}
               </button>
               )}
-            </div>
-          </div>
-        </div>
-      )}
-
-      {step === REPORT_STEP && isSent && (
-        <div className="camp-card">
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16, flexWrap: 'wrap', gap: 8 }}>
-            <h3 className="camp-card__title" style={{ margin: 0 }}>Engagement report</h3>
-            <div style={{ display: 'flex', gap: 8 }}>
-              <button
-                type="button"
-                className="btn btn--primary btn--sm"
-                onClick={handleRelaunch}
-                disabled={relaunching || !sendingStatus?.verified}
-                title={!sendingStatus?.verified ? 'Verify your sending domain in Email setup first' : undefined}
-              >
-                {relaunching ? 'Relaunching…' : '↻ Relaunch'}
-              </button>
-              <button type="button" className="btn btn--secondary btn--sm" onClick={loadEngagement} disabled={engagementLoading}>
-                {engagementLoading ? 'Refreshing…' : 'Refresh'}
-              </button>
-            </div>
-          </div>
-
-          {engagementLoading && !engagement ? (
-            <p style={{ color: 'var(--text-muted)' }}>Loading report…</p>
-          ) : engagement ? (
-            <>
-              <div className="campaign-stats-row" style={{ marginBottom: 20 }}>
-                {[
-                  { label: 'Opens', value: engagement.summary.unique_opens, sub: `${engagement.summary.opens} total` },
-                  { label: 'Clicks', value: engagement.summary.unique_clicks, sub: `${engagement.summary.clicks} total` },
-                  { label: 'Spam reports', value: engagement.summary.spam_reports, color: '#f87171' },
-                  { label: 'Unsubscribes', value: engagement.summary.unsubscribes, color: '#fb923c' },
-                  { label: 'Bounced', value: engagement.summary.bounced, color: '#ef4444' },
-                  { label: 'Complained', value: engagement.summary.complained, color: '#dc2626' },
-                  { label: 'Delivered', value: engagement.summary.delivered, color: '#22c55e' },
-                  { label: 'Failed', value: engagement.summary.failed, color: '#a855f7' },
-                ].map(s => (
-                  <div key={s.label} className="campaign-stat-card">
-                    <div className="campaign-stat-card__value" style={s.color ? { color: s.color } : undefined}>{s.value}</div>
-                    <div className="campaign-stat-card__label">{s.label}</div>
-                    {s.sub && <div style={{ fontSize: 11, color: 'var(--text-muted)', marginTop: 4 }}>{s.sub}</div>}
-                  </div>
-                ))}
-              </div>
-
-              {engagement.events?.data?.length === 0 ? (
-                <p style={{ color: 'var(--text-muted)' }}>No engagement events yet. Opens and clicks appear when recipients interact and SES sends webhooks.</p>
-              ) : (
-                <div className="table-wrap">
-                  <table className="camp-table">
-                    <thead>
-                      <tr>
-                        <th>When</th>
-                        <th>Email</th>
-                        <th>Event</th>
-                        <th>Details</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {engagement.events.data.map(ev => (
-                        <tr key={ev.id} className="camp-row">
-                          <td className="camp-cell camp-cell--muted">
-                            {new Date(ev.occurred_at).toLocaleString()}
-                          </td>
-                          <td className="camp-cell">{ev.email}</td>
-                          <td className="camp-cell">
-                            <span className="camp-badge camp-badge--sent">{EVENT_LABELS[ev.event_type] || ev.event_type}</span>
-                          </td>
-                          <td className="camp-cell camp-cell--muted" style={{ maxWidth: 280, overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                            {ev.link_url || ev.ip_address || '—'}
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
+              {isSent && (
+                <button
+                  type="button"
+                  className="btn btn--primary"
+                  onClick={() => navigate(`/workspaces/${workspaceId}/reports/${campaignId}`)}
+                >
+                  View Report →
+                </button>
               )}
-            </>
-          ) : (
-            <p style={{ color: 'var(--text-muted)' }}>Could not load engagement data.</p>
-          )}
-
-          <div style={{ marginTop: 24 }}>
-            <button type="button" className="btn btn--secondary" onClick={() => setStep(3)}>← Back to review</button>
+            </div>
           </div>
         </div>
       )}

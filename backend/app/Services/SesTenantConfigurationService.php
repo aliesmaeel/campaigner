@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Models\User;
 use Aws\Exception\AwsException;
 use Aws\Ses\SesClient;
+use Aws\SesV2\SesV2Client;
 use Illuminate\Support\Facades\Log;
 
 class SesTenantConfigurationService
@@ -26,6 +27,7 @@ class SesTenantConfigurationService
 
         $this->ensureConfigurationSet($client, $name);
         $this->ensureReputationMetrics($client, $name);
+        $this->ensureTrackingOptions($client, $name, $user);
         $this->ensureSnsDestination($client, $name);
 
         if ($user->ses_configuration_set !== $name) {
@@ -68,6 +70,41 @@ class SesTenantConfigurationService
         }
     }
 
+    /** @return list<string> */
+    private function snsEventTypes(): array
+    {
+        return ['send', 'delivery', 'bounce', 'complaint', 'reject', 'open', 'click'];
+    }
+
+    private function ensureTrackingOptions(SesClient $client, string $name, User $user): void
+    {
+        unset($client, $user);
+
+        // Default: SES awstrack.me redirect domain. Custom domains need dedicated
+        // click-tracking DNS in SES — the sending domain (e.g. sophion.co.uk) serves the app.
+        $trackingOptions = [];
+        $customDomain = config('services.ses.click_tracking_domain');
+        if (!empty($customDomain)) {
+            $trackingOptions['CustomRedirectDomain'] = $customDomain;
+        }
+
+        try {
+            $this->v2Client()->putConfigurationSetTrackingOptions([
+                'ConfigurationSetName' => $name,
+                'TrackingOptions'      => $trackingOptions,
+            ]);
+            Log::info('SES tracking options set', [
+                'config_set' => $name,
+                'domain'     => $customDomain ?: 'awstrack.me (default)',
+            ]);
+        } catch (AwsException $e) {
+            Log::warning('SES tracking options update failed', [
+                'name'  => $name,
+                'error' => $e->getAwsErrorMessage() ?? $e->getMessage(),
+            ]);
+        }
+    }
+
     private function ensureSnsDestination(SesClient $client, string $name): void
     {
         $topicArn = config('services.ses.sns_topic_arn');
@@ -76,15 +113,30 @@ class SesTenantConfigurationService
             return;
         }
 
+        $eventTypes = $this->snsEventTypes();
+        $destination = [
+            'Name'               => 'campaigner-sns',
+            'Enabled'            => true,
+            'MatchingEventTypes' => $eventTypes,
+            'SNSDestination'     => ['TopicARN' => $topicArn],
+        ];
+
+        $hasDestination = false;
+        $needsUpdate    = false;
+
         try {
             $existing = $client->describeConfigurationSet([
                 'ConfigurationSetName' => $name,
                 'ConfigurationSetAttributeNames' => ['eventDestinations'],
             ]);
             foreach ($existing['EventDestinations'] ?? [] as $dest) {
-                if (($dest['Name'] ?? '') === 'campaigner-sns') {
-                    return;
+                if (($dest['Name'] ?? '') !== 'campaigner-sns') {
+                    continue;
                 }
+                $hasDestination = true;
+                $current        = $dest['MatchingEventTypes'] ?? [];
+                $needsUpdate    = count(array_diff($eventTypes, $current)) > 0;
+                break;
             }
         } catch (AwsException $e) {
             Log::warning('SES describe event destinations failed', [
@@ -93,22 +145,30 @@ class SesTenantConfigurationService
             ]);
         }
 
+        if ($hasDestination && !$needsUpdate) {
+            return;
+        }
+
         try {
+            if ($hasDestination) {
+                $client->updateConfigurationSetEventDestination([
+                    'ConfigurationSetName' => $name,
+                    'EventDestination'     => $destination,
+                ]);
+                Log::info('SES SNS event destination updated', ['config_set' => $name, 'event_types' => $eventTypes]);
+                return;
+            }
+
             $client->createConfigurationSetEventDestination([
                 'ConfigurationSetName' => $name,
-                'EventDestination'     => [
-                    'Name'               => 'campaigner-sns',
-                    'Enabled'            => true,
-                    'MatchingEventTypes' => ['send', 'delivery', 'bounce', 'complaint', 'reject'],
-                    'SNSDestination'     => ['TopicARN' => $topicArn],
-                ],
+                'EventDestination'     => $destination,
             ]);
-            Log::info('SES SNS event destination created', ['config_set' => $name]);
+            Log::info('SES SNS event destination created', ['config_set' => $name, 'event_types' => $eventTypes]);
         } catch (AwsException $e) {
             if ($e->getAwsErrorCode() === 'EventDestinationAlreadyExists') {
                 return;
             }
-            Log::warning('SES event destination create failed', [
+            Log::warning('SES event destination create/update failed', [
                 'name'  => $name,
                 'error' => $e->getAwsErrorMessage() ?? $e->getMessage(),
             ]);
@@ -128,6 +188,22 @@ class SesTenantConfigurationService
         }
 
         return new SesClient([
+            'version'     => 'latest',
+            'region'      => $region,
+            'credentials' => [
+                'key'    => $key,
+                'secret' => $secret,
+            ],
+        ]);
+    }
+
+    private function v2Client(): SesV2Client
+    {
+        $key    = config('services.ses.key');
+        $secret = config('services.ses.secret');
+        $region = config('services.ses.region', 'us-east-1');
+
+        return new SesV2Client([
             'version'     => 'latest',
             'region'      => $region,
             'credentials' => [

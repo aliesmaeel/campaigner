@@ -1,0 +1,333 @@
+<?php
+
+namespace App\Services;
+
+use App\Models\Campaign;
+use App\Models\Contact;
+use App\Models\EmailEngagementEvent;
+use App\Models\EmailSend;
+use Illuminate\Database\Query\Builder;
+use Illuminate\Support\Facades\DB;
+
+class CampaignEngagementService
+{
+    public function engagement(Campaign $campaign): array
+    {
+        $summary = $this->summary($campaign);
+
+        return [
+            'summary' => $summary,
+            'links'   => $this->linkPerformance($campaign, (int) $summary['delivered'], (int) $summary['recipients']),
+        ];
+    }
+
+    public function summary(Campaign $campaign): array
+    {
+        $base  = EmailEngagementEvent::where('campaign_id', $campaign->id);
+        $sends = EmailSend::where('campaign_id', $campaign->id);
+
+        $bounced    = (clone $sends)->where('status', 'bounced')->count();
+        $complained = (clone $sends)->where('status', 'complained')->count();
+        $failed     = (clone $sends)->where('status', 'failed')->count();
+        $delivered  = (clone $sends)->where('status', 'sent')->count();
+        $attempted  = $bounced + $complained + $failed + $delivered;
+
+        $opens        = (clone $base)->where('event_type', 'open')->count();
+        $uniqueOpens  = (clone $base)->where('event_type', 'open')->distinct('email')->count('email');
+        $clicks       = (clone $base)->where('event_type', 'click')->count();
+        $uniqueClicks = (clone $base)->where('event_type', 'click')->distinct('email')->count('email');
+        $unsubscribes = (clone $base)->where('event_type', 'unsubscribe')->count();
+        $spamReports  = (clone $base)->where('event_type', 'spam_report')->count();
+
+        $rate = static fn (int|float $num, int|float $den): float => $den > 0
+            ? round(100 * $num / $den, 2)
+            : 0.0;
+
+        return [
+            'recipients'         => $campaign->total_recipients,
+            'sent'               => $campaign->sent_count,
+            'delivered'          => $delivered,
+            'failed'             => $failed,
+            'bounced'            => $bounced,
+            'complained'         => $complained,
+            'opens'              => $opens,
+            'unique_opens'       => $uniqueOpens,
+            'clicks'             => $clicks,
+            'unique_clicks'      => $uniqueClicks,
+            'unsubscribes'       => $unsubscribes,
+            'spam_reports'       => $spamReports,
+            'delivery_rate'      => $rate($delivered, $attempted),
+            'open_rate'          => $rate($uniqueOpens, $delivered),
+            'click_rate'         => $rate($uniqueClicks, $delivered),
+            'click_to_open_rate' => $rate($uniqueClicks, $uniqueOpens),
+            'bounce_rate'        => $rate($bounced, $attempted),
+            'complaint_rate'     => $attempted > 0 ? round(100 * $complained / $attempted, 3) : 0.0,
+            'unsubscribe_rate'   => $rate($unsubscribes, $delivered),
+            'sent_at'            => $campaign->sent_at?->toIso8601String(),
+        ];
+    }
+
+    /** @return list<array{link_url: string, clicks: int, unique_clicks: int, click_rate: float, click_rate_of_recipients: float, in_template: bool}> */
+    public function linkPerformance(Campaign $campaign, int $delivered, int $recipients): array
+    {
+        $rate = static fn (int $num, int $den): float => $den > 0
+            ? round(100 * $num / $den, 2)
+            : 0.0;
+
+        $clickStats = EmailEngagementEvent::query()
+            ->where('campaign_id', $campaign->id)
+            ->where('event_type', 'click')
+            ->whereNotNull('link_url')
+            ->where('link_url', '!=', '')
+            ->selectRaw('link_url, COUNT(*) as clicks, COUNT(DISTINCT email) as unique_clicks')
+            ->groupBy('link_url')
+            ->get();
+
+        $statsByNorm = [];
+        foreach ($clickStats as $row) {
+            $statsByNorm[$this->normalizeLink($row->link_url)] = $row;
+        }
+
+        $templateLinks = $this->extractTemplateLinks($campaign);
+        $seen          = [];
+        $rows          = [];
+
+        $addRow = function (string $displayUrl, bool $inTemplate) use (&$rows, &$seen, $statsByNorm, $delivered, $recipients, $rate) {
+            $norm = $this->normalizeLink($displayUrl);
+            if ($norm === '' || isset($seen[$norm])) {
+                return;
+            }
+            $seen[$norm] = true;
+
+            $stat   = $statsByNorm[$norm] ?? $this->findFuzzyStat($norm, $statsByNorm);
+            $unique = (int) ($stat?->unique_clicks ?? 0);
+            $clicks = (int) ($stat?->clicks ?? 0);
+            $url    = $stat?->link_url ?? $displayUrl;
+
+            $rows[] = [
+                'link_url'                 => $url,
+                'clicks'                   => $clicks,
+                'unique_clicks'            => $unique,
+                'click_rate'               => $rate($unique, $delivered),
+                'click_rate_of_recipients' => $rate($unique, $recipients),
+                'in_template'              => $inTemplate,
+            ];
+        };
+
+        foreach ($templateLinks as $url) {
+            $addRow($url, true);
+        }
+
+        foreach ($clickStats as $row) {
+            $addRow($row->link_url, false);
+        }
+
+        usort($rows, static fn (array $a, array $b) => $b['unique_clicks'] <=> $a['unique_clicks']
+            ?: $b['clicks'] <=> $a['clicks']);
+
+        return $rows;
+    }
+
+    /** @return list<string> */
+    private function extractTemplateLinks(Campaign $campaign): array
+    {
+        $html = $campaign->content_html ?? '';
+        if ($html === '') {
+            return [];
+        }
+
+        if (!preg_match_all('/<a\b[^>]*\bhref=(["\'])([^"\']+)\1/i', $html, $matches)) {
+            return [];
+        }
+
+        $links = [];
+        foreach ($matches[2] as $href) {
+            $href = trim(html_entity_decode($href, ENT_QUOTES | ENT_HTML5, 'UTF-8'));
+            if ($this->shouldSkipTemplateLink($href)) {
+                continue;
+            }
+            $links[] = $href;
+        }
+
+        return array_values(array_unique($links));
+    }
+
+    private function shouldSkipTemplateLink(string $href): bool
+    {
+        if ($href === '' || $href === '#') {
+            return true;
+        }
+
+        $lower = strtolower($href);
+        if (str_starts_with($lower, 'mailto:') || str_starts_with($lower, 'tel:')) {
+            return true;
+        }
+
+        if (str_contains($href, '{{unsubscribe_url}}') || str_contains($lower, '/unsubscribe/')) {
+            return true;
+        }
+
+        return false;
+    }
+
+    private function normalizeLink(string $url): string
+    {
+        $url = trim(html_entity_decode($url, ENT_QUOTES | ENT_HTML5, 'UTF-8'));
+        if ($url === '') {
+            return '';
+        }
+
+        if (!preg_match('~^https?://~i', $url)) {
+            $url = 'https://' . ltrim($url, '/');
+        }
+
+        $parts = parse_url($url);
+        if ($parts === false) {
+            return strtolower($url);
+        }
+
+        $host = strtolower($parts['host'] ?? '');
+        $path = $parts['path'] ?? '';
+        $path = $path !== '/' ? rtrim($path, '/') : '';
+
+        return $host . $path . (isset($parts['query']) ? '?' . $parts['query'] : '');
+    }
+
+    /** @param array<string, object> $statsByNorm */
+    private function findFuzzyStat(string $norm, array $statsByNorm): ?object
+    {
+        foreach ($statsByNorm as $key => $stat) {
+            if (str_contains($key, $norm) || str_contains($norm, $key)) {
+                return $stat;
+            }
+        }
+
+        return null;
+    }
+
+  /** @return list<string> */
+    public function exportHeaders(string $type): array
+    {
+        return match ($type) {
+            'opens' => ['email', 'first_name', 'last_name', 'opens', 'first_opened_at', 'last_opened_at'],
+            'clicks' => ['email', 'first_name', 'last_name', 'clicks', 'first_clicked_at', 'last_clicked_at', 'links_clicked'],
+            'unsubscribes', 'spam_reports' => ['email', 'first_name', 'last_name', 'occurred_at'],
+            default => throw new \InvalidArgumentException("Unknown export type: {$type}"),
+        };
+    }
+
+    public function exportFilename(Campaign $campaign, string $type, ?string $linkUrl = null): string
+    {
+        $slug = preg_replace('/[^a-z0-9]+/i', '-', strtolower($campaign->name)) ?: 'campaign';
+        $base = trim($slug, '-') . "-{$type}";
+
+        if ($linkUrl) {
+            $linkSlug = preg_replace('/[^a-z0-9]+/i', '-', strtolower(parse_url($linkUrl, PHP_URL_HOST) ?: 'link')) ?: 'link';
+            $base .= '-' . trim($linkSlug, '-');
+        }
+
+        return $base . '.csv';
+    }
+
+    public function streamExport(Campaign $campaign, string $type, $handle, ?string $linkUrl = null): void
+    {
+        fputcsv($handle, $this->exportHeaders($type));
+
+        $eventType = match ($type) {
+            'opens'        => 'open',
+            'clicks'       => 'click',
+            'unsubscribes' => 'unsubscribe',
+            'spam_reports' => 'spam_report',
+            default        => throw new \InvalidArgumentException("Unknown export type: {$type}"),
+        };
+
+        $query = $this->exportQuery($campaign->id, $eventType, $type, $linkUrl);
+
+        $query->orderBy('email')->chunk(500, function ($rows) use ($handle, $type) {
+            $contactIds = $rows->pluck('contact_id')->filter()->unique()->values();
+            $contacts   = $contactIds->isEmpty()
+                ? collect()
+                : Contact::whereIn('id', $contactIds)->get()->keyBy('id');
+
+            foreach ($rows as $row) {
+                $contact = $row->contact_id ? $contacts->get($row->contact_id) : null;
+                fputcsv($handle, $this->exportRow($type, $row, $contact));
+            }
+        });
+    }
+
+    private function exportQuery(int $campaignId, string $eventType, string $exportType, ?string $linkUrl = null): Builder
+    {
+        $base = DB::table('email_engagement_events')
+            ->where('campaign_id', $campaignId)
+            ->where('event_type', $eventType);
+
+        if ($linkUrl && $exportType === 'clicks') {
+            $norm = $this->normalizeLink($linkUrl);
+            $base->where(function ($q) use ($linkUrl, $norm) {
+                $q->where('link_url', $linkUrl)
+                    ->orWhere('link_url', 'like', '%' . $norm . '%');
+            });
+        }
+
+        if (in_array($exportType, ['opens', 'clicks'], true)) {
+            $select = [
+                'email',
+                DB::raw('MAX(contact_id) as contact_id'),
+                DB::raw('COUNT(*) as event_count'),
+                DB::raw('MIN(occurred_at) as first_at'),
+                DB::raw('MAX(occurred_at) as last_at'),
+            ];
+
+            if ($exportType === 'clicks') {
+                $select[] = DB::raw('GROUP_CONCAT(DISTINCT link_url ORDER BY link_url SEPARATOR " | ") as links');
+            }
+
+            return $base
+                ->select($select)
+                ->groupBy('email');
+        }
+
+        return $base
+            ->select([
+                'email',
+                DB::raw('MAX(contact_id) as contact_id'),
+                DB::raw('MAX(occurred_at) as occurred_at'),
+            ])
+            ->groupBy('email');
+    }
+
+    private function exportRow(string $type, object $row, ?Contact $contact): array
+    {
+        $email      = $row->email;
+        $firstName  = $contact?->first_name ?? '';
+        $lastName   = $contact?->last_name ?? '';
+
+        return match ($type) {
+            'opens' => [
+                $email,
+                $firstName,
+                $lastName,
+                (int) $row->event_count,
+                $row->first_at,
+                $row->last_at,
+            ],
+            'clicks' => [
+                $email,
+                $firstName,
+                $lastName,
+                (int) $row->event_count,
+                $row->first_at,
+                $row->last_at,
+                $row->links ?? '',
+            ],
+            'unsubscribes', 'spam_reports' => [
+                $email,
+                $firstName,
+                $lastName,
+                $row->occurred_at,
+            ],
+            default => [],
+        };
+    }
+}

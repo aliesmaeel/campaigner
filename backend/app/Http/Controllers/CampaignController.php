@@ -6,16 +6,16 @@ use App\Jobs\SendCampaign;
 use App\Mail\CampaignMail;
 use App\Models\Campaign;
 use App\Models\Contact;
-use App\Models\EmailEngagementEvent;
-use App\Models\EmailSend;
 use App\Models\Workspace;
 use App\Support\CampaignAudience;
 use App\Support\PlanLimits;
 use App\Support\EmailHtml;
 use App\Support\WorkspaceSending;
+use App\Services\CampaignEngagementService;
 use Illuminate\Http\Request;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Facades\Validator;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class CampaignController extends Controller
 {
@@ -271,45 +271,41 @@ class CampaignController extends Controller
         return response()->json(['message' => 'Campaign scheduled successfully', 'campaign' => $campaign->fresh()]);
     }
 
-    public function engagement(Request $request, Workspace $workspace, Campaign $campaign): JsonResponse
+    public function engagement(Request $request, Workspace $workspace, Campaign $campaign, CampaignEngagementService $engagement): JsonResponse
     {
         $this->authorizeWorkspaceAccess($workspace);
         $this->authorizeCampaign($workspace, $campaign);
 
-        $base = EmailEngagementEvent::where('campaign_id', $campaign->id);
-        $sends = EmailSend::where('campaign_id', $campaign->id);
+        return response()->json($engagement->engagement($campaign));
+    }
 
-        $bounced   = (clone $sends)->where('status', 'bounced')->count();
-        $complained = (clone $sends)->where('status', 'complained')->count();
-        $failed    = (clone $sends)->where('status', 'failed')->count();
-        $delivered = (clone $sends)->where('status', 'sent')->count();
-        $attempted = $bounced + $complained + $failed + $delivered;
+    public function engagementExport(Request $request, Workspace $workspace, Campaign $campaign, CampaignEngagementService $engagement): StreamedResponse
+    {
+        $this->authorizeWorkspaceAccess($workspace);
+        $this->authorizeCampaign($workspace, $campaign);
 
-        $summary = [
-            'opens'         => (clone $base)->where('event_type', 'open')->count(),
-            'unique_opens'  => (clone $base)->where('event_type', 'open')->distinct('email')->count('email'),
-            'clicks'        => (clone $base)->where('event_type', 'click')->count(),
-            'unique_clicks' => (clone $base)->where('event_type', 'click')->distinct('email')->count('email'),
-            'spam_reports'  => (clone $base)->where('event_type', 'spam_report')->count(),
-            'unsubscribes'  => (clone $base)->where('event_type', 'unsubscribe')->count(),
-            'sent'          => $campaign->sent_count,
-            'recipients'    => $campaign->total_recipients,
-            'bounced'       => $bounced,
-            'complained'    => $complained,
-            'failed'        => $failed,
-            'delivered'     => $delivered,
-            'bounce_rate'   => $attempted > 0 ? round(100 * $bounced / $attempted, 2) : 0,
-            'complaint_rate'=> $attempted > 0 ? round(100 * $complained / $attempted, 3) : 0,
-        ];
-
-        $events = (clone $base)
-            ->orderByDesc('occurred_at')
-            ->paginate($request->integer('per_page', 50));
-
-        return response()->json([
-            'summary' => $summary,
-            'events'  => $events,
+        $validated = $request->validate([
+            'type'     => 'required|in:opens,clicks,unsubscribes,spam_reports',
+            'link_url' => 'nullable|string|max:2048',
         ]);
+
+        $type    = $validated['type'];
+        $linkUrl = $validated['link_url'] ?? null;
+
+        $filename = $engagement->exportFilename($campaign, $type, $linkUrl);
+
+        return response()->streamDownload(
+            function () use ($engagement, $campaign, $type, $linkUrl) {
+                $handle = fopen('php://output', 'w');
+                if ($handle === false) {
+                    return;
+                }
+                $engagement->streamExport($campaign, $type, $handle, $linkUrl);
+                fclose($handle);
+            },
+            $filename,
+            ['Content-Type' => 'text/csv; charset=UTF-8'],
+        );
     }
 
     public function duplicate(Workspace $workspace, Campaign $campaign): JsonResponse

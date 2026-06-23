@@ -28,6 +28,8 @@ return [
         'region' => env('AWS_DEFAULT_REGION', 'us-east-1'),
         'sns_topic_arn' => env('SES_SNS_TOPIC_ARN'),
         'config_set_prefix' => env('SES_CONFIG_SET_PREFIX', 'campaigner-user'),
+        // Optional: dedicated click-tracking subdomain with SES DNS configured (not the sending domain)
+        'click_tracking_domain' => env('SES_CLICK_TRACKING_DOMAIN'),
     ],
 
     'slack' => [

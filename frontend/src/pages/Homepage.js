@@ -33,8 +33,9 @@ const Homepage = () => {
           <span style={styles.eyebrow}>Email marketing, reimagined</span>
           <h1 style={styles.h1}>Send beautiful campaigns your audience actually opens.</h1>
           <p style={styles.lead}>
-            Build, schedule, and track email campaigns in one workspace. AWS SES delivery,
-            granular team permissions, and a drag-and-drop editor your designers will love.
+            Build, schedule, and track email campaigns in one workspace. See who opens your emails,
+            which links they click, and how each campaign performs — with AWS SES delivery and a
+            drag-and-drop editor your team will love.
           </p>
           <div style={styles.ctaRow}>
             <Link to="/signup" style={styles.btnPrimaryLg}>Start your free trial</Link>
@@ -45,40 +46,52 @@ const Homepage = () => {
               <span style={{ ...styles.dot, background: '#ef4444' }} />
               <span style={{ ...styles.dot, background: '#f59e0b' }} />
               <span style={{ ...styles.dot, background: '#10b981' }} />
-              <span style={styles.previewUrl}>campaigner.app/workspaces/acme/campaigns</span>
+              <span style={styles.previewUrl}>campaigner.app/workspaces/acme/reports</span>
             </div>
             <div style={styles.previewBody}>
               <div style={styles.previewSidebar}>
-                {['Dashboard','Contacts','Campaigns','Templates','Members','Billing'].map(i =>
-                  <div key={i} style={styles.sidebarItem}>{i}</div>
+                {['Dashboard','Contacts','Campaigns','Reports','Templates','Members'].map(i =>
+                  <div key={i} style={{ ...styles.sidebarItem, ...(i === 'Reports' ? styles.sidebarItemActive : {}) }}>{i}</div>
                 )}
               </div>
               <div style={styles.previewMain}>
+                <div style={styles.previewReportHeader}>
+                  <div>
+                    <div style={styles.previewReportTitle}>Engagement report</div>
+                    <div style={styles.previewReportSub}>Summer product launch</div>
+                  </div>
+                  <span style={styles.previewReportBadge}>Live tracking</span>
+                </div>
                 <div style={styles.statRow}>
                   {[
-                    { l: 'Sent', v: '128,402' },
-                    { l: 'Open rate', v: '42.1%' },
-                    { l: 'Click rate', v: '11.7%' },
-                    { l: 'Unsubscribes', v: '0.4%' },
+                    { l: 'Delivered', v: '4,820', c: '#22c55e' },
+                    { l: 'Open rate', v: '38.4%', c: '#3b82f6' },
+                    { l: 'Click rate', v: '9.2%', c: '#8b5cf6' },
+                    { l: 'Unsubscribes', v: '12', c: '#fb923c' },
                   ].map(s => (
                     <div key={s.l} style={styles.statCard}>
                       <div style={styles.statLabel}>{s.l}</div>
-                      <div style={styles.statValue}>{s.v}</div>
+                      <div style={{ ...styles.statValue, color: s.c }}>{s.v}</div>
                     </div>
                   ))}
                 </div>
                 <div style={styles.chartCard}>
-                  <div style={styles.chartTitle}>Campaign performance · last 30 days</div>
-                  <svg viewBox="0 0 600 160" style={{ width: '100%', height: 160 }}>
-                    <defs>
-                      <linearGradient id="grad" x1="0" x2="0" y1="0" y2="1">
-                        <stop offset="0%" stopColor="#2563EB" stopOpacity="0.4" />
-                        <stop offset="100%" stopColor="#2563EB" stopOpacity="0" />
-                      </linearGradient>
-                    </defs>
-                    <path d="M0 130 L50 110 L100 120 L150 80 L200 95 L250 60 L300 70 L350 40 L400 55 L450 30 L500 45 L550 20 L600 35 L600 160 L0 160 Z" fill="url(#grad)" />
-                    <path d="M0 130 L50 110 L100 120 L150 80 L200 95 L250 60 L300 70 L350 40 L400 55 L450 30 L500 45 L550 20 L600 35" fill="none" stroke="#2563EB" strokeWidth="2.5" />
-                  </svg>
+                  <div style={styles.chartTitle}>Engagement funnel</div>
+                  <div style={styles.funnelPreview}>
+                    {[
+                      { l: 'Delivered', v: 96, pct: '96%', c: '#22c55e' },
+                      { l: 'Opened', v: 38, pct: '38%', c: '#3b82f6' },
+                      { l: 'Clicked', v: 9, pct: '9%', c: '#8b5cf6' },
+                    ].map((bar) => (
+                      <div key={bar.l} style={styles.funnelCol}>
+                        <div style={{ ...styles.funnelPct, color: bar.c }}>{bar.pct}</div>
+                        <div style={styles.funnelBarTrack}>
+                          <div style={{ ...styles.funnelBarFill, height: `${bar.v}%`, background: bar.c }} />
+                        </div>
+                        <div style={styles.funnelLabel}>{bar.l}</div>
+                      </div>
+                    ))}
+                  </div>
                 </div>
               </div>
             </div>
@@ -99,12 +112,12 @@ const Homepage = () => {
         <h2 style={styles.h2}>Everything you need to scale your email program</h2>
         <div style={styles.featureGrid}>
           {[
-            { t: 'Drag-and-drop editor', d: 'Build responsive MJML emails with merge tags and reusable templates.', i: '✏️' },
-            { t: 'AWS SES delivery', d: 'Industry-grade deliverability with per-workspace sender identities.', i: '✉️' },
-            { t: 'Team permissions', d: 'Granular role-based access — invite teammates without giving them the keys.', i: '🛡️' },
+            { t: 'Drag-and-drop editor', d: 'Build responsive MJML emails with merge tags, pro templates, and reusable layouts.', i: '✏️' },
+            { t: 'AWS SES delivery', d: 'Industry-grade deliverability with per-workspace sender identities and domain verification.', i: '✉️' },
+            { t: 'Open & click tracking', d: 'Automatically record who opens your emails and which links they click — powered by SES engagement events.', i: '👁️' },
+            { t: 'Campaign reports', d: 'Dedicated reports page with delivery funnels, per-link click rates, and audience breakdown charts.', i: '📊' },
             { t: 'Smart segments', d: 'Tag contacts and target the right audience for every campaign.', i: '🎯' },
-            { t: 'Schedule & automate', d: 'Send instantly or schedule campaigns for the perfect moment.', i: '⏱️' },
-            { t: 'Real-time analytics', d: 'Opens, clicks, bounces, unsubscribes — all in one dashboard.', i: '📈' },
+            { t: 'Export engagement data', d: 'Download CSV lists of contacts who opened, clicked, unsubscribed, or reported spam.', i: '📥' },
           ].map(f => (
             <div key={f.t} style={styles.featureCard}>
               <div style={styles.featureIcon}>{f.i}</div>
@@ -112,6 +125,79 @@ const Homepage = () => {
               <p style={styles.featureDesc}>{f.d}</p>
             </div>
           ))}
+        </div>
+      </section>
+
+      <section id="tracking" style={styles.trackingSection}>
+        <div style={styles.trackingInner} className="tracking-inner">
+          <div style={styles.trackingCopy}>
+            <span style={styles.trackingEyebrow}>Engagement insights</span>
+            <h2 style={styles.trackingH2}>Know exactly how your audience responds</h2>
+            <p style={styles.trackingLead}>
+              Stop guessing after you hit send. Campaigner tracks opens and link clicks for every
+              campaign, then turns that data into clear reports you can act on.
+            </p>
+            <ul style={styles.trackingList}>
+              {[
+                { t: 'Opens & clicks tracked automatically', d: 'SES records when recipients open your email or click any link — no extra pixels to paste in.' },
+                { t: 'Per-link performance', d: 'See click rates for every URL in your template, so you know which buttons and offers work.' },
+                { t: 'Delivery funnel at a glance', d: 'Delivered → opened → clicked, with percentages and charts on a dedicated Reports page.' },
+                { t: 'Export who engaged', d: 'Download CSV files of contacts who opened, clicked, unsubscribed, or marked your email as spam.' },
+              ].map((item) => (
+                <li key={item.t} style={styles.trackingListItem}>
+                  <span style={styles.trackingCheck}>✓</span>
+                  <div>
+                    <div style={styles.trackingItemTitle}>{item.t}</div>
+                    <div style={styles.trackingItemDesc}>{item.d}</div>
+                  </div>
+                </li>
+              ))}
+            </ul>
+          </div>
+          <div style={styles.trackingPreview}>
+            <div style={styles.trackingPreviewCard}>
+              <div style={styles.trackingPreviewTitle}>Link performance</div>
+              {[
+                { url: 'yourbrand.com/shop', rate: 6.8 },
+                { url: 'yourbrand.com/blog/new', rate: 3.1 },
+                { url: 'Unsubscribe', rate: 0.2 },
+              ].map((link) => (
+                <div key={link.url} style={styles.linkRow}>
+                  <div style={styles.linkRowTop}>
+                    <span style={styles.linkUrl}>{link.url}</span>
+                    <span style={styles.linkRate}>{link.rate}%</span>
+                  </div>
+                  <div style={styles.linkBarTrack}>
+                    <div style={{ ...styles.linkBarFill, width: `${Math.min(100, link.rate * 10)}%` }} />
+                  </div>
+                </div>
+              ))}
+            </div>
+            <div style={styles.trackingPreviewCard}>
+              <div style={styles.trackingPreviewTitle}>Audience breakdown</div>
+              <div style={styles.audienceBars}>
+                {[
+                  { l: 'Delivered, no open', v: 62, c: '#94a3b8' },
+                  { l: 'Opened, no click', v: 29, c: '#3b82f6' },
+                  { l: 'Clicked a link', v: 9, c: '#8b5cf6' },
+                ].map((row) => (
+                  <div key={row.l} style={styles.audienceRow}>
+                    <div style={styles.audienceRowLabel}>{row.l}</div>
+                    <div style={styles.audienceBarTrack}>
+                      <div style={{ ...styles.audienceBarFill, width: `${row.v}%`, background: row.c }} />
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+            <div style={styles.trackingPreviewFooter}>
+              <span>📈 Reports</span>
+              <span>·</span>
+              <span>Per-campaign analytics</span>
+              <span>·</span>
+              <span>CSV export</span>
+            </div>
+          </div>
         </div>
       </section>
 
@@ -182,6 +268,9 @@ const globalCss = `
   @media (max-width: 900px) {
     .hero-h1 { font-size: 38px !important; }
   }
+  @media (max-width: 900px) {
+    .tracking-inner { grid-template-columns: 1fr !important; }
+  }
 `;
 
 const styles = {
@@ -207,13 +296,50 @@ const styles = {
   previewBody: { display: 'grid', gridTemplateColumns: '180px 1fr', minHeight: 360 },
   previewSidebar: { padding: 16, borderRight: '1px solid rgba(15,23,42,0.06)', background: 'rgba(247,249,252,0.6)' },
   sidebarItem: { padding: '8px 10px', fontSize: 13, color: '#475569', borderRadius: 8 },
+  sidebarItemActive: { background: 'rgba(37,99,235,0.1)', color: '#2563EB', fontWeight: 600 },
   previewMain: { padding: 20 },
+  previewReportHeader: { display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 16, gap: 12 },
+  previewReportTitle: { fontSize: 15, fontWeight: 700, color: '#0F172A' },
+  previewReportSub: { fontSize: 12, color: '#94a3b8', marginTop: 2 },
+  previewReportBadge: { fontSize: 11, fontWeight: 600, color: '#16a34a', background: 'rgba(22,163,74,0.1)', padding: '4px 10px', borderRadius: 999 },
   statRow: { display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 12, marginBottom: 16 },
   statCard: { background: '#fff', borderRadius: 12, padding: 14, border: '1px solid rgba(15,23,42,0.06)' },
   statLabel: { fontSize: 11, color: '#94a3b8', textTransform: 'uppercase', letterSpacing: 0.5, fontWeight: 600 },
   statValue: { fontSize: 22, fontWeight: 700, marginTop: 4 },
   chartCard: { background: '#fff', borderRadius: 12, padding: 16, border: '1px solid rgba(15,23,42,0.06)' },
-  chartTitle: { fontSize: 13, color: '#475569', fontWeight: 600, marginBottom: 8 },
+  chartTitle: { fontSize: 13, color: '#475569', fontWeight: 600, marginBottom: 12 },
+  funnelPreview: { display: 'flex', alignItems: 'flex-end', justifyContent: 'space-around', gap: 12, height: 140, paddingBottom: 4 },
+  funnelCol: { flex: 1, display: 'flex', flexDirection: 'column', alignItems: 'center', height: '100%', justifyContent: 'flex-end' },
+  funnelPct: { fontSize: 16, fontWeight: 700, marginBottom: 8 },
+  funnelBarTrack: { width: '100%', maxWidth: 48, flex: 1, display: 'flex', alignItems: 'flex-end', background: 'rgba(148,163,184,0.15)', borderRadius: 8 },
+  funnelBarFill: { width: '100%', borderRadius: '8px 8px 4px 4px', minHeight: 8 },
+  funnelLabel: { fontSize: 11, fontWeight: 600, color: '#64748b', marginTop: 8 },
+  trackingSection: { padding: '80px 24px', background: 'linear-gradient(180deg, #FFFFFF 0%, #EEF4FF 100%)' },
+  trackingInner: { maxWidth: 1100, margin: '0 auto', display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 48, alignItems: 'center' },
+  trackingCopy: {},
+  trackingEyebrow: { display: 'inline-block', padding: '6px 14px', borderRadius: 999, background: 'rgba(37,99,235,0.1)', color: '#2563EB', fontWeight: 600, fontSize: 12, letterSpacing: 0.3, marginBottom: 16 },
+  trackingH2: { fontSize: 34, fontWeight: 700, lineHeight: 1.15, margin: '0 0 16px', letterSpacing: -0.5 },
+  trackingLead: { fontSize: 16, color: '#475569', lineHeight: 1.65, margin: '0 0 28px' },
+  trackingList: { listStyle: 'none', padding: 0, margin: 0, display: 'flex', flexDirection: 'column', gap: 20 },
+  trackingListItem: { display: 'flex', gap: 14, alignItems: 'flex-start' },
+  trackingCheck: { width: 24, height: 24, borderRadius: '50%', background: 'rgba(37,99,235,0.12)', color: '#2563EB', fontSize: 12, fontWeight: 700, display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0, marginTop: 2 },
+  trackingItemTitle: { fontSize: 15, fontWeight: 700, color: '#0F172A', marginBottom: 4 },
+  trackingItemDesc: { fontSize: 14, color: '#64748b', lineHeight: 1.55 },
+  trackingPreview: { display: 'flex', flexDirection: 'column', gap: 14 },
+  trackingPreviewCard: { background: 'rgba(255,255,255,0.9)', backdropFilter: 'blur(12px)', border: '1px solid rgba(15,23,42,0.08)', borderRadius: 16, padding: 20, boxShadow: '0 20px 50px rgba(15,23,42,0.08)' },
+  trackingPreviewTitle: { fontSize: 12, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.06em', color: '#94a3b8', marginBottom: 14 },
+  linkRow: { marginBottom: 14 },
+  linkRowTop: { display: 'flex', justifyContent: 'space-between', gap: 8, marginBottom: 6 },
+  linkUrl: { fontSize: 13, color: '#475569', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' },
+  linkRate: { fontSize: 13, fontWeight: 700, color: '#8b5cf6', flexShrink: 0 },
+  linkBarTrack: { height: 6, borderRadius: 999, background: 'rgba(139,92,246,0.12)', overflow: 'hidden' },
+  linkBarFill: { height: '100%', borderRadius: 999, background: '#8b5cf6' },
+  audienceBars: { display: 'flex', flexDirection: 'column', gap: 12 },
+  audienceRow: {},
+  audienceRowLabel: { fontSize: 12, color: '#475569', marginBottom: 6 },
+  audienceBarTrack: { height: 8, borderRadius: 999, background: 'rgba(148,163,184,0.2)', overflow: 'hidden' },
+  audienceBarFill: { height: '100%', borderRadius: 999 },
+  trackingPreviewFooter: { display: 'flex', flexWrap: 'wrap', gap: 8, justifyContent: 'center', fontSize: 12, color: '#64748b', fontWeight: 500 },
   section: { padding: '80px 24px', maxWidth: 1100, margin: '0 auto' },
   aboutCard: {
     maxWidth: 720,

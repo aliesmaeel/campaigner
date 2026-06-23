@@ -143,6 +143,7 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::post('workspaces/{workspace}/campaigns', [CampaignController::class, 'store']);
     Route::get('workspaces/{workspace}/campaigns/{campaign}', [CampaignController::class, 'show']);
     Route::get('workspaces/{workspace}/campaigns/{campaign}/engagement', [CampaignController::class, 'engagement']);
+    Route::get('workspaces/{workspace}/campaigns/{campaign}/engagement/export', [CampaignController::class, 'engagementExport']);
     Route::put('workspaces/{workspace}/campaigns/{campaign}', [CampaignController::class, 'update']);
     Route::delete('workspaces/{workspace}/campaigns/bulk-delete', [CampaignController::class, 'bulkDestroy']);
     Route::delete('workspaces/{workspace}/campaigns/{campaign}', [CampaignController::class, 'destroy']);
