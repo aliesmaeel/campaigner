@@ -119,7 +119,6 @@ export default function WorkspaceIntegrations() {
 
   const [rateStats, setRateStats] = useState(null);
   const [blocks, setBlocks] = useState([]);
-  const [recentSubs, setRecentSubs] = useState([]);
 
   const [gdprSettings, setGdprSettings] = useState(null);
   const [compliance, setCompliance] = useState(null);
@@ -151,14 +150,12 @@ export default function WorkspaceIntegrations() {
   };
 
   const loadRate = async () => {
-    const [stats, bl, subs] = await Promise.all([
+    const [stats, bl] = await Promise.all([
       axios.get(`${API}/workspaces/${workspaceId}/rate-limiting/stats`, auth()),
       axios.get(`${API}/workspaces/${workspaceId}/rate-limiting/blocks`, auth()),
-      axios.get(`${API}/workspaces/${workspaceId}/form-submissions/recent`, auth()),
     ]);
     setRateStats(stats.data);
     setBlocks(bl.data);
-    setRecentSubs(subs.data);
   };
 
   const loadGdpr = async () => {
