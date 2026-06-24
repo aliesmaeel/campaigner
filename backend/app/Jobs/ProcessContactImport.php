@@ -4,6 +4,7 @@ namespace App\Jobs;
 
 use App\Models\Contact;
 use App\Models\ContactImport;
+use App\Services\ContactNormalizationService;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
 use Illuminate\Support\Facades\Log;
@@ -23,7 +24,7 @@ class ProcessContactImport implements ShouldQueue
         $this->import = $import;
     }
 
-    public function handle(): void
+    public function handle(ContactNormalizationService $normalizer): void
     {
         try {
             $this->import->update([
@@ -44,7 +45,7 @@ class ProcessContactImport implements ShouldQueue
                 ? $this->parseXlsxHeaders($filePath)
                 : $this->parseCsvHeaders($filePath);
 
-            $fieldMapping = $this->autoDetectMapping($headers);
+            $fieldMapping = $normalizer->autoDetectHeaderMapping($headers);
             $this->import->update(['field_mapping' => $fieldMapping]);
 
             $rows = $isXlsx
@@ -64,7 +65,7 @@ class ProcessContactImport implements ShouldQueue
                 $processed++;
 
                 if (count($chunk) >= $chunkSize) {
-                    $result = $this->processChunk($chunk, $this->import->field_mapping);
+                    $result = $this->processChunk($chunk, $this->import->field_mapping, $normalizer);
                     $successful += $result['successful'];
                     $failed += $result['failed'];
                     $errors = array_merge($errors, $result['errors']);
@@ -80,7 +81,7 @@ class ProcessContactImport implements ShouldQueue
             }
 
             if (!empty($chunk)) {
-                $result = $this->processChunk($chunk, $this->import->field_mapping);
+                $result = $this->processChunk($chunk, $this->import->field_mapping, $normalizer);
                 $successful += $result['successful'];
                 $failed += $result['failed'];
                 $errors = array_merge($errors, $result['errors']);
@@ -119,7 +120,7 @@ class ProcessContactImport implements ShouldQueue
         }
     }
 
-    private function processChunk(array $chunk, array $fieldMapping): array
+    private function processChunk(array $chunk, array $fieldMapping, ContactNormalizationService $normalizer): array
     {
         $successful = 0;
         $failed = 0;
@@ -127,7 +128,7 @@ class ProcessContactImport implements ShouldQueue
 
         foreach ($chunk as $rowIndex => $row) {
             try {
-                $contactData = $this->mapRowToContactData($row, $fieldMapping);
+                $contactData = $normalizer->mapRowToContactData($row, $fieldMapping);
 
                 if (empty($contactData['email'])) {
                     throw new \Exception('Email is required');
@@ -164,77 +165,6 @@ class ProcessContactImport implements ShouldQueue
         }
 
         return ['successful' => $successful, 'failed' => $failed, 'errors' => $errors];
-    }
-
-    private function mapRowToContactData(array $row, array $fieldMapping): array
-    {
-        $data = [];
-        $customFields = [];
-
-        foreach ($fieldMapping as $field => $columnIndex) {
-            if (!isset($row[$columnIndex]) || trim((string)$row[$columnIndex]) === '') {
-                continue;
-            }
-            $value = trim((string)$row[$columnIndex]);
-
-            if (str_starts_with($field, 'custom:')) {
-                $customFields[substr($field, 7)] = $value;
-            } else {
-                switch ($field) {
-                    case 'full_name':
-                        $parts = preg_split('/\s+/', $value, 2);
-                        if (!isset($data['first_name'])) $data['first_name'] = $parts[0];
-                        if (!isset($data['last_name']))  $data['last_name']  = $parts[1] ?? '';
-                        break;
-                    case 'date_of_birth':
-                        $parsed = strtotime($value);
-                        if ($parsed) $data[$field] = date('Y-m-d', $parsed);
-                        break;
-                    case 'phone':
-                        $data[$field] = preg_replace('/[^\d+\-\s\(\)]/', '', $value);
-                        break;
-                    default:
-                        $data[$field] = $value;
-                }
-            }
-        }
-
-        if (!empty($customFields)) {
-            $data['custom_fields'] = $customFields;
-        }
-
-        return $data;
-    }
-
-    private function autoDetectMapping(array $headers): array
-    {
-        $knownFields = [
-            'email'         => ['email', 'e-mail', 'email address', 'emailaddress', 'mail'],
-            'full_name'     => ['name', 'full name', 'fullname', 'full_name', 'contact name', 'client name', 'customer name'],
-            'first_name'    => ['first name', 'firstname', 'first_name', 'given name', 'forename'],
-            'last_name'     => ['last name', 'lastname', 'last_name', 'surname', 'family name'],
-            'phone'         => ['phone', 'mobile', 'phone mobile', 'mobile number', 'phone number', 'tel', 'telephone', 'cell'],
-            'date_of_birth' => ['date of birth', 'dob', 'birthday', 'birth date'],
-            'notes'         => ['notes', 'note', 'comments', 'comment', 'description', 'remarks'],
-        ];
-
-        $mapping = [];
-        foreach ($headers as $index => $header) {
-            $normalized = strtolower(trim((string)$header));
-            $matched = false;
-            foreach ($knownFields as $field => $aliases) {
-                if (in_array($normalized, $aliases) && !array_key_exists($field, $mapping)) {
-                    $mapping[$field] = $index;
-                    $matched = true;
-                    break;
-                }
-            }
-            if (!$matched && $normalized !== '') {
-                $mapping['custom:' . trim((string)$header)] = $index;
-            }
-        }
-
-        return $mapping;
     }
 
     private function parseCsvHeaders(string $filePath): array

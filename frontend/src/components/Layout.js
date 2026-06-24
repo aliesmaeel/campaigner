@@ -6,7 +6,7 @@ import { SITE_NAME } from '../constants/site';
 import BrandLogo from './BrandLogo';
 import OnboardingHost, { resolveTourForHelp } from './OnboardingHost';
 import { OnboardingHelpButton } from './OnboardingTour';
-import { FaAddressBook, FaBuilding, FaBars, FaChevronRight, FaChevronDown, FaSun, FaMoon, FaEnvelope, FaSignOutAlt, FaUserCircle, FaUserShield, FaUsers, FaCreditCard, FaWallet, FaChartBar, FaChartLine, FaFileInvoiceDollar, FaShieldAlt, FaPaintBrush, FaAt, FaHome } from 'react-icons/fa';
+import { FaAddressBook, FaBuilding, FaBars, FaChevronRight, FaChevronDown, FaSun, FaMoon, FaEnvelope, FaSignOutAlt, FaUserCircle, FaUserShield, FaUsers, FaCreditCard, FaWallet, FaChartBar, FaChartLine, FaFileInvoiceDollar, FaShieldAlt, FaPaintBrush, FaAt, FaHome, FaPlug } from 'react-icons/fa';
 
 const Layout = ({ children, title }) => {
   const navigate = useNavigate();
@@ -91,6 +91,7 @@ const Layout = ({ children, title }) => {
       { icon: FaChartLine,   label: 'Reports',   path: `/workspaces/${wsId}/reports` },
       { icon: FaPaintBrush,  label: 'Templates', path: `/workspaces/${wsId}/templates`, tourKey: NAV_TOUR.Templates },
       { icon: FaUsers,       label: 'Members',   path: `/workspaces/${wsId}/members`   },
+      { icon: FaPlug,        label: 'Integrations', path: `/workspaces/${wsId}/integrations` },
     ] : []),
     { icon: FaChartBar, label: 'Usage', path: '/usage' },
     {

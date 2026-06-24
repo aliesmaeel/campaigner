@@ -5,6 +5,7 @@ namespace App\Support;
 use App\Models\Campaign;
 use App\Models\Contact;
 use App\Models\EmailSend;
+use App\Models\FormLifecycleSend;
 use App\Models\User;
 use Illuminate\Support\Carbon;
 
@@ -64,13 +65,63 @@ class PlanLimits
 
     public static function emailsUsedThisMonth(User $user): int
     {
+        return self::campaignEmailsUsedThisMonth($user) + self::integrationEmailsUsedThisMonth($user);
+    }
+
+    public static function campaignEmailsUsedThisMonth(User $user): int
+    {
         $workspaceIds = $user->ownedWorkspaces()->pluck('id');
-        if ($workspaceIds->isEmpty()) return 0;
+        if ($workspaceIds->isEmpty()) {
+            return 0;
+        }
 
         $start = Carbon::now()->startOfMonth();
+
         return (int) EmailSend::whereHas('campaign', fn ($q) => $q->whereIn('workspace_id', $workspaceIds))
             ->where('created_at', '>=', $start)
+            ->where('status', 'sent')
             ->count();
+    }
+
+    public static function integrationEmailsUsedThisMonth(User $user): int
+    {
+        $workspaceIds = $user->ownedWorkspaces()->pluck('id');
+        if ($workspaceIds->isEmpty()) {
+            return 0;
+        }
+
+        $start = Carbon::now()->startOfMonth();
+
+        return (int) FormLifecycleSend::where('status', 'sent')
+            ->where('created_at', '>=', $start)
+            ->whereHas('enrollment', fn ($q) => $q->whereIn('workspace_id', $workspaceIds))
+            ->count();
+    }
+
+    /**
+     * @return array{used: int, limit: int, remaining: int, plan_name: string}|null
+     */
+    public static function monthlyEmailLimitBlock(User $user, int $additionalSends = 1): ?array
+    {
+        $limits = self::for($user);
+        $monthlyLimit = $limits['emails_per_month_limit'];
+
+        if ($monthlyLimit === null) {
+            return null;
+        }
+
+        $used = self::emailsUsedThisMonth($user);
+
+        if ($used + $additionalSends > $monthlyLimit) {
+            return [
+                'used' => $used,
+                'limit' => $monthlyLimit,
+                'remaining' => max(0, $monthlyLimit - $used),
+                'plan_name' => $limits['plan_name'],
+            ];
+        }
+
+        return null;
     }
 
     public static function recipientsForCampaign(Campaign $campaign): int
@@ -95,6 +146,8 @@ class PlanLimits
             'emails_this_month' => [
                 'used' => self::emailsUsedThisMonth($user),
                 'limit' => $limits['emails_per_month_limit'],
+                'from_campaigns' => self::campaignEmailsUsedThisMonth($user),
+                'from_integrations' => self::integrationEmailsUsedThisMonth($user),
             ],
         ];
     }

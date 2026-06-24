@@ -84,8 +84,10 @@ const Contacts = () => {
   const [bulkMoveWorkspaceId, setBulkMoveWorkspaceId] = useState('');
 
   const emptyContactForm = () => ({
-    email: '', first_name: '', last_name: '', phone: '', notes: '', tag_ids: [], is_active: true,
+    email: '', first_name: '', last_name: '', phone: '', company: '', business_type: '', notes: '', tag_ids: [], is_active: true,
   });
+
+  const [editingCustomFields, setEditingCustomFields] = useState({});
 
   const [formData, setFormData] = useState(emptyContactForm);
   const [contactFormMode, setContactFormMode] = useState(null); // 'create' | 'edit'
@@ -159,6 +161,7 @@ const Contacts = () => {
   const closeContactForm = () => {
     setContactFormMode(null);
     setEditingContactId(null);
+    setEditingCustomFields({});
     setContactFormError(null);
     setShowCreate(false);
     setNewTagName('');
@@ -175,15 +178,19 @@ const Contacts = () => {
   };
 
   const openEditForm = (contact) => {
+    const custom = contact.custom_fields || {};
     setFormData({
       email: contact.email || '',
       first_name: contact.first_name || '',
       last_name: contact.last_name || '',
       phone: contact.phone || '',
+      company: custom.company || '',
+      business_type: custom.business_type || '',
       notes: contact.notes || '',
       tag_ids: (contact.tags || []).map(t => t.id),
       is_active: contact.is_active !== false,
     });
+    setEditingCustomFields(custom);
     setEditingContactId(contact.id);
     setContactFormError(null);
     setContactFormMode('edit');
@@ -221,13 +228,24 @@ const Contacts = () => {
     }
   };
 
+  const buildContactPayload = (data, baseCustomFields = {}) => {
+    const { company, business_type, is_active, tag_ids, ...core } = data;
+    const custom_fields = { ...baseCustomFields };
+    if (company) custom_fields.company = company;
+    else delete custom_fields.company;
+    if (business_type) custom_fields.business_type = business_type;
+    else delete custom_fields.business_type;
+    return { ...core, tag_ids, is_active, custom_fields };
+  };
+
   const handleCreate = async (e) => {
     e.preventDefault();
     const token = localStorage.getItem('token');
     setSavingContact(true);
     setContactFormError(null);
     try {
-      const { is_active, ...createPayload } = formData;
+      const payload = buildContactPayload(formData);
+      const { is_active, ...createPayload } = payload;
       await axios.post(
         `${API_BASE}/workspaces/${workspaceId}/contacts`,
         createPayload,
@@ -254,7 +272,7 @@ const Contacts = () => {
     try {
       await axios.put(
         `${API_BASE}/workspaces/${workspaceId}/contacts/${editingContactId}`,
-        formData,
+        buildContactPayload(formData, editingCustomFields),
         { headers: { Authorization: `Bearer ${token}` } }
       );
       closeContactForm();
@@ -647,6 +665,16 @@ const Contacts = () => {
       cell: row => <span style={{ color: 'var(--text-muted)' }}>{row.phone || '—'}</span>
     },
     {
+      name: 'Company',
+      selector: row => row.custom_fields?.company || '',
+      cell: row => <span style={{ color: 'var(--text-muted)' }}>{row.custom_fields?.company || '—'}</span>
+    },
+    {
+      name: 'Business type',
+      selector: row => row.custom_fields?.business_type || '',
+      cell: row => <span style={{ color: 'var(--text-muted)' }}>{row.custom_fields?.business_type || '—'}</span>
+    },
+    {
       name: 'Tags',
       cell: row => (
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4 }}>
@@ -969,6 +997,26 @@ const Contacts = () => {
               <div className="luxury-modal-field">
                 <label className="luxury-modal-label">Phone</label>
                 <input type="tel" value={formData.phone} onChange={e => setFormData({...formData, phone: e.target.value})} className="luxury-modal-input" />
+              </div>
+              <div className="luxury-modal-row">
+                <div className="luxury-modal-field">
+                  <label className="luxury-modal-label">Company</label>
+                  <input type="text" value={formData.company} onChange={e => setFormData({...formData, company: e.target.value})} className="luxury-modal-input" />
+                </div>
+                <div className="luxury-modal-field">
+                  <label className="luxury-modal-label">Business type</label>
+                  <select value={formData.business_type} onChange={e => setFormData({...formData, business_type: e.target.value})} className="luxury-modal-input">
+                    <option value="">Select…</option>
+                    <option value="saas">SaaS / Software</option>
+                    <option value="retail">Retail / E-commerce</option>
+                    <option value="agency">Agency / Marketing</option>
+                    <option value="healthcare">Healthcare</option>
+                    <option value="finance">Finance</option>
+                    <option value="education">Education</option>
+                    <option value="nonprofit">Non-profit</option>
+                    <option value="other">Other</option>
+                  </select>
+                </div>
               </div>
 
               <div className="luxury-modal-field">

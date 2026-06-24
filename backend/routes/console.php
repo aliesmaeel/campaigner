@@ -13,3 +13,11 @@ Artisan::command('inspire', function () {
 Schedule::command('billing:apply-pending-changes')->hourly();
 
 Schedule::command('horizon:snapshot')->everyFiveMinutes();
+
+Schedule::call(function () {
+    \App\Models\ContactDataRequest::where('expires_at', '<', now())
+        ->where('status', 'pending')
+        ->delete();
+})->dailyAt('03:00');
+
+Schedule::command('gdpr:apply-retention-policies')->dailyAt('02:00');

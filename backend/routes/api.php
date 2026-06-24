@@ -11,8 +11,14 @@ use App\Http\Controllers\EmailTemplateController;
 use App\Http\Controllers\EmailAssetController;
 use App\Http\Controllers\ContactImportController;
 use App\Http\Controllers\ContactTagController;
+use App\Http\Controllers\FormSubmissionController;
+use App\Http\Controllers\GdprController;
+use App\Http\Controllers\AdminFormIntegrationController;
+use App\Http\Controllers\WorkspaceGdprController;
+use App\Http\Controllers\WorkspaceRateLimitController;
 use App\Http\Controllers\PublicUnsubscribeController;
 use App\Http\Controllers\SendingDomainController;
+use App\Http\Controllers\WorkspaceApiKeyController;
 use App\Http\Controllers\WorkspaceController;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
@@ -45,6 +51,21 @@ Route::get('/plans', [\App\Http\Controllers\PlanController::class, 'publicIndex'
 Route::get('/unsubscribe/{contact}/{campaign}', [PublicUnsubscribeController::class, 'show'])
     ->middleware('signed')
     ->name('unsubscribe.show');
+Route::get('/unsubscribe/contact/{contact}', [PublicUnsubscribeController::class, 'showContact'])
+    ->middleware('signed')
+    ->name('unsubscribe.contact');
+
+// Public form submission (API key auth inside controller)
+Route::post('/form-submissions', [FormSubmissionController::class, 'store'])
+    ->middleware('rate.limit.forms');
+
+// Public GDPR self-service
+Route::prefix('gdpr')->group(function () {
+    Route::post('/access-request', [GdprController::class, 'initiateAccess']);
+    Route::post('/delete-request', [GdprController::class, 'initiateDeletion']);
+    Route::post('/verify/{token}', [GdprController::class, 'verify']);
+    Route::get('/verify/{token}/status', [GdprController::class, 'verificationStatus']);
+});
 
 
 
@@ -92,6 +113,8 @@ Route::middleware('auth:sanctum')->group(function () {
             Route::post('/jobs/{id}/retry', [AdminHorizonController::class, 'retry']);
             Route::post('/horizon-launch', [AdminHorizonController::class, 'horizonLaunchToken']);
         });
+
+        Route::get('/form-integration/rate-limits', [AdminFormIntegrationController::class, 'rateLimitDashboard']);
     });
 
     // Subscription / checkout (user-scoped — one subscription per account)
@@ -173,4 +196,35 @@ Route::middleware('auth:sanctum')->group(function () {
         'tags' => 'tag'
     ]);
     Route::get('workspaces/{workspace}/tags/{tag}/contacts', [ContactTagController::class, 'contacts']);
+
+    // Workspace API keys & field mapping (form integrations)
+    Route::get('workspaces/{workspace}/api-keys', [WorkspaceApiKeyController::class, 'index']);
+    Route::post('workspaces/{workspace}/api-keys', [WorkspaceApiKeyController::class, 'store'])
+        ->middleware('workspace.permission:settings.manage');
+    Route::put('workspaces/{workspace}/api-keys/{apiKey}', [WorkspaceApiKeyController::class, 'update'])
+        ->middleware('workspace.permission:settings.manage');
+    Route::delete('workspaces/{workspace}/api-keys/{apiKey}', [WorkspaceApiKeyController::class, 'destroy'])
+        ->middleware('workspace.permission:settings.manage');
+    Route::post('workspaces/{workspace}/field-mapping/suggest', [WorkspaceApiKeyController::class, 'suggestMapping'])
+        ->middleware('workspace.permission:settings.manage');
+    Route::get('workspaces/{workspace}/form-submissions/recent', [WorkspaceApiKeyController::class, 'recentSubmissions']);
+
+    Route::prefix('workspaces/{workspace}/rate-limiting')->group(function () {
+        Route::get('/stats', [WorkspaceRateLimitController::class, 'stats']);
+        Route::get('/blocks', [WorkspaceRateLimitController::class, 'recentBlocks']);
+    });
+
+    Route::prefix('workspaces/{workspace}/gdpr')->middleware('workspace.permission:settings.manage')->group(function () {
+        Route::get('/settings', [WorkspaceGdprController::class, 'settings']);
+        Route::put('/settings', [WorkspaceGdprController::class, 'updateSettings']);
+        Route::get('/requests', [WorkspaceGdprController::class, 'listRequests']);
+        Route::post('/requests/{contactDataRequest}/deny', [WorkspaceGdprController::class, 'denyRequest']);
+        Route::get('/audit-log', [WorkspaceGdprController::class, 'auditLog']);
+        Route::get('/retention-policies', [WorkspaceGdprController::class, 'listRetentionPolicies']);
+        Route::post('/retention-policies', [WorkspaceGdprController::class, 'createRetentionPolicy']);
+        Route::delete('/retention-policies/{policy}', [WorkspaceGdprController::class, 'deleteRetentionPolicy']);
+        Route::get('/privacy-policies', [WorkspaceGdprController::class, 'listPrivacyPolicies']);
+        Route::post('/privacy-policies', [WorkspaceGdprController::class, 'publishPrivacyPolicy']);
+        Route::get('/compliance', [WorkspaceGdprController::class, 'complianceChecklist']);
+    });
 });

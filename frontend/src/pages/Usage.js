@@ -85,7 +85,7 @@ export default function Usage() {
             label="Emails this month"
             used={u.emails_this_month.used}
             limit={u.emails_this_month.limit}
-            hint="Resets on the 1st of every month."
+            hint="Campaigns plus form automation emails. Resets on the 1st of every month."
           />
         </div>
 

@@ -46,6 +46,16 @@ class Contact extends Model
         return $this->hasMany(EmailSend::class);
     }
 
+    public function consents(): HasMany
+    {
+        return $this->hasMany(ContactConsent::class);
+    }
+
+    public function formSubmissions(): HasMany
+    {
+        return $this->hasMany(FormSubmission::class);
+    }
+
     public function getFullNameAttribute(): string
     {
         return trim($this->first_name . ' ' . $this->last_name);

@@ -11,6 +11,9 @@ class Workspace extends Model
         'slug',
         'owner_id',
         'logo_url',
+        'require_gdpr_consent',
+        'gdpr_consent_text',
+        'privacy_policy_url',
     ];
 
     public function owner()
@@ -56,5 +59,32 @@ class Workspace extends Model
     public function emailTemplates()
     {
         return $this->hasMany(EmailTemplate::class);
+    }
+
+    public function apiKeys()
+    {
+        return $this->hasMany(WorkspaceApiKey::class);
+    }
+
+    public function formSubmissions()
+    {
+        return $this->hasMany(FormSubmission::class);
+    }
+
+    public function retentionPolicies()
+    {
+        return $this->hasMany(GdprRetentionPolicy::class);
+    }
+
+    public function privacyPolicies()
+    {
+        return $this->hasMany(WorkspacePrivacyPolicy::class);
+    }
+
+    protected function casts(): array
+    {
+        return [
+            'require_gdpr_consent' => 'boolean',
+        ];
     }
 }

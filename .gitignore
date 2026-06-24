@@ -4,3 +4,4 @@ start-project
 stop-project
 scripts/dev-start.sh
 scripts/dev-stop.sh
+scripts/test-form.html
