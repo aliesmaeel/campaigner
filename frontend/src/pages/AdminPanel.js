@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { API_BASE as API } from '../config';
 import axios from 'axios';
-import { FaBuilding, FaUserShield, FaArrowLeft, FaPen, FaKey, FaCreditCard, FaTrash, FaSync, FaTasks, FaExternalLinkAlt, FaRedo, FaChartBar, FaFlask } from 'react-icons/fa';
+import { FaBuilding, FaUserShield, FaArrowLeft, FaPen, FaKey, FaCreditCard, FaTrash, FaSync, FaTasks, FaExternalLinkAlt, FaRedo, FaChartBar, FaFlask, FaEnvelopeOpenText, FaUndo } from 'react-icons/fa';
 import Layout from '../components/Layout';
 import AdminDeliverabilityPanel from '../components/AdminDeliverabilityPanel';
 import AdminSimulatorContactsPanel from '../components/AdminSimulatorContactsPanel';
@@ -36,8 +36,54 @@ const AdminPanel = () => {
   const [queueRetryId, setQueueRetryId] = useState(null);
   const [currentUserId, setCurrentUserId] = useState(null);
   const [deleteUserId, setDeleteUserId] = useState(null);
+  const [emailUsage, setEmailUsage] = useState(null);
+  const [resubscribes, setResubscribes] = useState([]);
+  const [resubDeleteId, setResubDeleteId] = useState(null);
 
   const auth = () => ({ headers: { Authorization: `Bearer ${localStorage.getItem('token')}` } });
+
+  const fetchResubscribes = useCallback(async () => {
+    setLoading(true);
+    setError('');
+    try {
+      const r = await axios.get(`${API}/admin/resubscribes`, auth());
+      setResubscribes(r.data || []);
+    } catch (err) {
+      setError(err.response?.data?.message || 'Failed to load resubscribe activity');
+      setResubscribes([]);
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  const deleteResubscribe = async (row) => {
+    const label = row.email || `Contact #${row.contact_id ?? row.id}`;
+    if (!window.confirm(`Delete the resubscribe record for "${label}"? This only removes the activity log entry.`)) return;
+    setResubDeleteId(row.id);
+    setError('');
+    try {
+      await axios.delete(`${API}/admin/resubscribes/${row.id}`, auth());
+      setResubscribes(prev => prev.filter(r => r.id !== row.id));
+    } catch (err) {
+      setError(err.response?.data?.message || 'Delete failed');
+    } finally {
+      setResubDeleteId(null);
+    }
+  };
+
+  const fetchEmailUsage = useCallback(async () => {
+    setLoading(true);
+    setError('');
+    try {
+      const r = await axios.get(`${API}/admin/email-usage`, auth());
+      setEmailUsage(r.data);
+    } catch (err) {
+      setError(err.response?.data?.message || 'Failed to load email usage');
+      setEmailUsage(null);
+    } finally {
+      setLoading(false);
+    }
+  }, []);
 
   const fetchQueue = useCallback(async () => {
     setLoading(true);
@@ -65,6 +111,8 @@ const AdminPanel = () => {
     if (tab === 'admins') fetchUsers();
     if (tab === 'plans') fetchPlans();
     if (tab === 'queue') fetchQueue();
+    if (tab === 'email-usage') fetchEmailUsage();
+    if (tab === 'resubscribes') fetchResubscribes();
     if (tab === 'deliverability') {
       fetchUsers();
       fetchWorkspaces();
@@ -73,7 +121,7 @@ const AdminPanel = () => {
       fetchUsers();
       fetchWorkspaces();
     }
-  }, [tab, fetchQueue]);
+  }, [tab, fetchQueue, fetchEmailUsage, fetchResubscribes]);
 
   useEffect(() => {
     if (tab !== 'queue') return undefined;
@@ -419,6 +467,18 @@ const AdminPanel = () => {
             <FaChartBar /> Deliverability
           </button>
           <button
+            className={`btn btn--sm ${tab === 'email-usage' ? 'btn--primary' : 'btn--secondary'}`}
+            onClick={() => setTab('email-usage')}
+          >
+            <FaEnvelopeOpenText /> Email usage
+          </button>
+          <button
+            className={`btn btn--sm ${tab === 'resubscribes' ? 'btn--primary' : 'btn--secondary'}`}
+            onClick={() => setTab('resubscribes')}
+          >
+            <FaUndo /> Resubscribes
+          </button>
+          <button
             className={`btn btn--sm ${tab === 'simulator' ? 'btn--primary' : 'btn--secondary'}`}
             onClick={() => setTab('simulator')}
           >
@@ -437,6 +497,16 @@ const AdminPanel = () => {
               <FaExternalLinkAlt /> Open full Horizon
             </button>
           </div>
+        )}
+        {tab === 'email-usage' && (
+          <button className="btn btn--secondary btn--sm" onClick={fetchEmailUsage} disabled={loading}>
+            <FaSync /> Refresh
+          </button>
+        )}
+        {tab === 'resubscribes' && (
+          <button className="btn btn--secondary btn--sm" onClick={fetchResubscribes} disabled={loading}>
+            <FaSync /> Refresh
+          </button>
         )}
       </div>
 
@@ -880,6 +950,14 @@ const AdminPanel = () => {
         <AdminDeliverabilityPanel users={users} workspaces={workspaces} auth={auth} />
       )}
 
+      {tab === 'email-usage' && (
+        <EmailUsagePanel usage={emailUsage} loading={loading} />
+      )}
+
+      {tab === 'resubscribes' && (
+        <ResubscribesPanel rows={resubscribes} loading={loading} onDelete={deleteResubscribe} deletingId={resubDeleteId} />
+      )}
+
       {tab === 'simulator' && (
         <AdminSimulatorContactsPanel users={users} workspaces={workspaces} auth={auth} />
       )}
@@ -888,6 +966,62 @@ const AdminPanel = () => {
 };
 
 const currencySymbol = (c) => ({ usd: '$', gbp: '£', eur: '€' }[(c || 'usd').toLowerCase()] || '$');
+
+const formatCount = (n) => (typeof n === 'number' ? Math.round(n).toLocaleString() : '—');
+
+const EmailUsagePanel = ({ usage, loading }) => {
+  if (loading && !usage) {
+    return <div className="data-surface" style={{ padding: 24 }}>Loading…</div>;
+  }
+  if (!usage) {
+    return (
+      <div className="empty-state">
+        <FaEnvelopeOpenText className="empty-state__icon" />
+        <h3 className="empty-state__title">No email usage data</h3>
+        <p style={{ color: 'var(--text-muted)', fontSize: 14 }}>Could not retrieve the SES sending quota.</p>
+      </div>
+    );
+  }
+
+  const unlimited = usage.unlimited;
+  const dailyLimit = unlimited ? '∞' : formatCount(usage.daily_limit);
+  const remaining = unlimited ? '∞' : formatCount(usage.remaining);
+  const sent = formatCount(usage.sent);
+  const pct = (!unlimited && usage.daily_limit > 0)
+    ? Math.min(100, (usage.sent / usage.daily_limit) * 100)
+    : 0;
+  const barColor = pct >= 90 ? 'var(--danger, #dc2626)' : pct >= 70 ? '#d97706' : '#059669';
+
+  return (
+    <>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: 12, marginBottom: 16 }}>
+        <Stat label="Daily email usage" value={dailyLimit} />
+        <Stat label="Emails sent" value={sent} />
+        <Stat label="Remaining sends" value={remaining} />
+      </div>
+      <div className="data-surface" style={{ padding: 24 }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', marginBottom: 10 }}>
+          <span style={{ fontWeight: 600 }}>Last 24 hours</span>
+          <span style={{ fontSize: 13, color: 'var(--text-muted)', fontVariantNumeric: 'tabular-nums' }}>
+            {sent}{!unlimited && ` / ${dailyLimit}`} {!unlimited && `(${pct.toFixed(1)}%)`}
+          </span>
+        </div>
+        {unlimited ? (
+          <p style={{ margin: 0, color: 'var(--text-muted)', fontSize: 14 }}>
+            This SES account has no daily sending limit.
+          </p>
+        ) : (
+          <div style={{ background: 'var(--bg-surface)', border: '1px solid var(--glass-border)', borderRadius: 999, height: 12, overflow: 'hidden' }}>
+            <div style={{ width: `${pct}%`, height: '100%', background: barColor, transition: 'width 0.3s ease' }} />
+          </div>
+        )}
+        <div style={{ marginTop: 16, fontSize: 12, color: 'var(--text-muted)' }}>
+          Max send rate: {usage.max_send_rate ? `${usage.max_send_rate}/sec` : '—'} · Region: {usage.region || '—'}
+        </div>
+      </div>
+    </>
+  );
+};
 
 const Stat = ({ label, value }) => (
   <div style={{
@@ -898,6 +1032,72 @@ const Stat = ({ label, value }) => (
     <div style={{ fontSize: 22, fontWeight: 700, marginTop: 4, fontVariantNumeric: 'tabular-nums', fontFamily: "'Poppins', sans-serif" }}>{value ?? '—'}</div>
   </div>
 );
+
+const ResubscribesPanel = ({ rows, loading, onDelete, deletingId }) => {
+  if (loading && rows.length === 0) {
+    return <div className="data-surface" style={{ padding: 24 }}>Loading…</div>;
+  }
+  if (!rows || rows.length === 0) {
+    return (
+      <div className="empty-state">
+        <FaUndo className="empty-state__icon" />
+        <h3 className="empty-state__title">No resubscribes yet</h3>
+        <p style={{ color: 'var(--text-muted)', fontSize: 14 }}>
+          When a workspace user re-subscribes a previously unsubscribed contact, it appears here.
+        </p>
+      </div>
+    );
+  }
+
+  return (
+    <>
+      <div className="data-surface" style={{
+        padding: '12px 16px', marginBottom: 12,
+        background: 'rgba(239, 68, 68, 0.06)', border: '1px solid rgba(239, 68, 68, 0.3)',
+        fontSize: 13, color: 'var(--text-primary)',
+      }}>
+        Re-subscribing opted-out contacts carries sender-reputation risk. Review this activity for unusual patterns.
+      </div>
+      <div className="data-surface" style={{ overflowX: 'auto' }}>
+        <table className="data-table" style={{ width: '100%', borderCollapse: 'collapse' }}>
+          <thead>
+            <tr>
+              <th style={thStyle}>Contact</th>
+              <th style={thStyle}>Workspace</th>
+              <th style={thStyle}>Resubscribed by</th>
+              <th style={thStyle}>IP address</th>
+              <th style={thStyle}>When</th>
+              <th style={{ ...thStyle, textAlign: 'right' }}>Actions</th>
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map(r => (
+              <tr key={r.id} style={{ borderTop: '1px solid var(--glass-border)' }}>
+                <td style={tdStyle}>{r.email || `Contact #${r.contact_id ?? '—'}`}</td>
+                <td style={tdStyle}>{r.workspace_name || `Workspace #${r.workspace_id ?? '—'}`}</td>
+                <td style={tdStyle}>{r.triggered_by || '—'}</td>
+                <td style={tdStyle}>{r.ip_address || '—'}</td>
+                <td style={tdStyle}>{r.created_at ? new Date(r.created_at).toLocaleString() : '—'}</td>
+                <td style={{ ...tdStyle, textAlign: 'right' }}>
+                  <button
+                    className="btn btn--danger btn--sm"
+                    onClick={() => onDelete(r)}
+                    disabled={deletingId === r.id}
+                  >
+                    <FaTrash /> {deletingId === r.id ? 'Deleting…' : 'Delete'}
+                  </button>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </>
+  );
+};
+
+const thStyle = { textAlign: 'left', padding: '10px 14px', fontSize: 11, textTransform: 'uppercase', letterSpacing: '0.06em', fontWeight: 700, color: 'var(--text-muted)' };
+const tdStyle = { padding: '12px 14px', fontSize: 14, color: 'var(--text-primary)' };
 
 const QueueJobTable = ({ title, jobs, emptyMessage, formatJobTime, showException, onRetry, retryingId }) => (
   <div className="data-surface" style={{ overflowX: 'auto', marginBottom: 16 }}>

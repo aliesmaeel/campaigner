@@ -98,6 +98,9 @@ const Contacts = () => {
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
   const [contactToDelete, setContactToDelete] = useState(null);
 
+  const [editingWasUnsubscribed, setEditingWasUnsubscribed] = useState(false);
+  const [showResubscribeWarning, setShowResubscribeWarning] = useState(false);
+
   // Stop polling on unmount
   useEffect(() => {
     return () => { if (pollRef.current) clearInterval(pollRef.current); };
@@ -162,6 +165,8 @@ const Contacts = () => {
     setContactFormMode(null);
     setEditingContactId(null);
     setEditingCustomFields({});
+    setEditingWasUnsubscribed(false);
+    setShowResubscribeWarning(false);
     setContactFormError(null);
     setShowCreate(false);
     setNewTagName('');
@@ -192,6 +197,7 @@ const Contacts = () => {
     });
     setEditingCustomFields(custom);
     setEditingContactId(contact.id);
+    setEditingWasUnsubscribed(!!contact.unsubscribed_at);
     setContactFormError(null);
     setContactFormMode('edit');
     setShowCreate(true);
@@ -266,6 +272,17 @@ const Contacts = () => {
   const handleUpdate = async (e) => {
     e.preventDefault();
     if (!editingContactId) return;
+    // Reactivating a previously unsubscribed contact re-subscribes them, which
+    // carries sender-reputation risk: confirm before saving.
+    if (editingWasUnsubscribed && formData.is_active) {
+      setShowResubscribeWarning(true);
+      return;
+    }
+    await performUpdate();
+  };
+
+  const performUpdate = async () => {
+    if (!editingContactId) return;
     const token = localStorage.getItem('token');
     setSavingContact(true);
     setContactFormError(null);
@@ -275,10 +292,12 @@ const Contacts = () => {
         buildContactPayload(formData, editingCustomFields),
         { headers: { Authorization: `Bearer ${token}` } }
       );
+      setShowResubscribeWarning(false);
       closeContactForm();
       setFormData(emptyContactForm());
       loadContacts();
     } catch (err) {
+      setShowResubscribeWarning(false);
       const errors = err.response?.data?.errors;
       const firstField = errors && Object.values(errors)[0]?.[0];
       setContactFormError(firstField || err.response?.data?.message || 'Failed to update contact');
@@ -487,6 +506,7 @@ const Contacts = () => {
   };
 
   const cancelDelete = () => { setShowDeleteConfirm(false); setContactToDelete(null); };
+
   const handleRowSelected = (state) => setSelectedRows(state.selectedRows);
   const handleBulkDelete = () => { if (selectedRows.length === 0) return; setShowBulkDeleteConfirm(true); };
 
@@ -694,11 +714,17 @@ const Contacts = () => {
       selector: row => row.is_active,
       sortable: true,
       cell: row => (
-        <span className={`badge ${row.is_active ? 'badge--active' : 'badge--inactive'}`}>
-          {row.is_active ? 'Active' : 'Inactive'}
-        </span>
+        row.unsubscribed_at ? (
+          <span className="badge badge--inactive" title={`Unsubscribed on ${new Date(row.unsubscribed_at).toLocaleString()}`}>
+            Unsubscribed
+          </span>
+        ) : (
+          <span className={`badge ${row.is_active ? 'badge--active' : 'badge--inactive'}`}>
+            {row.is_active ? 'Active' : 'Inactive'}
+          </span>
+        )
       ),
-      width: '110px'
+      width: '130px'
     },
     {
       name: 'Actions',
@@ -1319,6 +1345,42 @@ const Contacts = () => {
             <div className="luxury-modal-actions">
               <button type="button" onClick={cancelDelete} className="luxury-modal-cancel">Cancel</button>
               <button type="button" onClick={confirmDelete} className="luxury-modal-delete">Delete</button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {showResubscribeWarning && (
+        <div className="luxury-modal-overlay" onClick={() => { if (!savingContact) setShowResubscribeWarning(false); }}>
+          <div className="luxury-modal" onClick={e => e.stopPropagation()}>
+            <div className="luxury-modal-header">
+              <h3 className="luxury-modal-title">Reactivate unsubscribed contact?</h3>
+              <button className="luxury-modal-close" onClick={() => { if (!savingContact) setShowResubscribeWarning(false); }}><FiX /></button>
+            </div>
+            <div className="luxury-modal-body">
+              <p className="luxury-modal-text" style={{ marginBottom: 12 }}>
+                <strong>{formData.email}</strong> previously unsubscribed. Setting them back to Active will
+                re-subscribe them and make them eligible to receive campaigns again.
+              </p>
+              <div style={{
+                background: 'rgba(239, 68, 68, 0.08)',
+                border: '1px solid rgba(239, 68, 68, 0.35)',
+                borderRadius: 8,
+                padding: '12px 14px',
+                color: 'var(--text-primary)',
+                fontSize: 13,
+                lineHeight: 1.5,
+              }}>
+                <strong style={{ color: '#ef4444' }}>Warning:</strong> Emailing contacts who opted out can
+                generate spam complaints and damage your sender reputation and deliverability. Only continue if
+                you have a valid reason to believe this contact consents to receiving email again.
+              </div>
+            </div>
+            <div className="luxury-modal-actions">
+              <button type="button" onClick={() => setShowResubscribeWarning(false)} className="luxury-modal-cancel" disabled={savingContact}>Cancel</button>
+              <button type="button" onClick={performUpdate} className="luxury-modal-submit" disabled={savingContact}>
+                {savingContact ? 'Saving…' : 'Reactivate anyway'}
+              </button>
             </div>
           </div>
         </div>

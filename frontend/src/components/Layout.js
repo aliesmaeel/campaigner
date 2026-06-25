@@ -6,7 +6,7 @@ import { SITE_NAME } from '../constants/site';
 import BrandLogo from './BrandLogo';
 import OnboardingHost, { resolveTourForHelp } from './OnboardingHost';
 import { OnboardingHelpButton } from './OnboardingTour';
-import { FaAddressBook, FaBuilding, FaBars, FaChevronRight, FaChevronDown, FaSun, FaMoon, FaEnvelope, FaSignOutAlt, FaUserCircle, FaUserShield, FaUsers, FaCreditCard, FaWallet, FaChartBar, FaChartLine, FaFileInvoiceDollar, FaShieldAlt, FaPaintBrush, FaAt, FaHome, FaPlug } from 'react-icons/fa';
+import { FaAddressBook, FaBuilding, FaBars, FaChevronRight, FaChevronDown, FaSun, FaMoon, FaEnvelope, FaSignOutAlt, FaUserCircle, FaUserShield, FaUsers, FaCreditCard, FaWallet, FaChartBar, FaChartLine, FaFileInvoiceDollar, FaShieldAlt, FaPaintBrush, FaAt, FaHome, FaPlug, FaCog } from 'react-icons/fa';
 
 const Layout = ({ children, title }) => {
   const navigate = useNavigate();
@@ -82,16 +82,21 @@ const Layout = ({ children, title }) => {
     Campaigns: 'nav-campaigns',
   };
 
+  const settingsChildren = [
+    { icon: FaAt, label: 'Email setup', path: '/email-setup' },
+    ...(wsId ? [
+      { icon: FaPlug, label: 'Integrations', path: `/workspaces/${wsId}/integrations` },
+    ] : []),
+  ];
+
   const navItems = [
     { icon: FaBuilding, label: 'Workspaces', path: '/workspaces' },
-    { icon: FaAt, label: 'Email setup', path: '/email-setup', tourKey: NAV_TOUR['Email setup'] },
     ...(wsId ? [
       { icon: FaAddressBook, label: 'Contacts',  path: `/workspaces/${wsId}/contacts`,  tourKey: NAV_TOUR.Contacts },
       { icon: FaEnvelope,    label: 'Campaigns', path: `/workspaces/${wsId}/campaigns`, tourKey: NAV_TOUR.Campaigns },
       { icon: FaChartLine,   label: 'Reports',   path: `/workspaces/${wsId}/reports` },
       { icon: FaPaintBrush,  label: 'Templates', path: `/workspaces/${wsId}/templates`, tourKey: NAV_TOUR.Templates },
       { icon: FaUsers,       label: 'Members',   path: `/workspaces/${wsId}/members`   },
-      { icon: FaPlug,        label: 'Integrations', path: `/workspaces/${wsId}/integrations` },
     ] : []),
     { icon: FaChartBar, label: 'Usage', path: '/usage' },
     {
@@ -102,15 +107,27 @@ const Layout = ({ children, title }) => {
         { icon: FaWallet,            label: 'Subscription',    path: '/billing/subscription' },
       ],
     },
+    {
+      icon: FaCog, label: 'Settings', path: settingsChildren[0].path, tourKey: NAV_TOUR['Email setup'],
+      children: settingsChildren,
+    },
     ...(user?.is_super_admin ? [
       { icon: FaUserShield, label: 'Admin', path: '/admin' },
     ] : []),
   ];
 
+  const isSettingsPath = (path) => path.startsWith('/email-setup') || path.includes('/integrations');
+
   // Auto-expand the Billing group when we're on any /billing path
   const [billingOpen, setBillingOpen] = useState(() => location.pathname.startsWith('/billing'));
   useEffect(() => {
     if (location.pathname.startsWith('/billing')) setBillingOpen(true);
+  }, [location.pathname]);
+
+  // Auto-expand the Settings group when on email setup or integrations
+  const [settingsOpen, setSettingsOpen] = useState(() => isSettingsPath(location.pathname));
+  useEffect(() => {
+    if (isSettingsPath(location.pathname)) setSettingsOpen(true);
   }, [location.pathname]);
 
   return (
@@ -142,10 +159,11 @@ const Layout = ({ children, title }) => {
 
         <nav className="sidebar__nav">
           {navItems.map(item => {
-            // Group with children — collapsible (currently only Billing)
+            // Group with children — collapsible (Billing, Settings)
             if (item.children) {
               const isBilling = item.label === 'Billing';
-              const open = isBilling ? billingOpen : true;
+              const isSettings = item.label === 'Settings';
+              const open = isBilling ? billingOpen : isSettings ? settingsOpen : true;
               return (
                 <React.Fragment key={item.label}>
                   <button
@@ -153,8 +171,10 @@ const Layout = ({ children, title }) => {
                     onClick={() => {
                       if (collapsed) { navigate(item.path); return; }
                       if (isBilling) setBillingOpen(o => !o);
+                      else if (isSettings) setSettingsOpen(o => !o);
                     }}
                     title={collapsed ? item.label : undefined}
+                    {...(item.tourKey ? { 'data-tour': item.tourKey } : {})}
                   >
                     <item.icon className="sidebar__item-icon" />
                     {!collapsed && <span>{item.label}</span>}

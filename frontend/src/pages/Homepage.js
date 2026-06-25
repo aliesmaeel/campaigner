@@ -118,9 +118,14 @@ const Homepage = () => {
             { t: 'Campaign reports', d: 'Dedicated reports page with delivery funnels, per-link click rates, and audience breakdown charts.', i: '📊' },
             { t: 'Smart segments', d: 'Tag contacts and target the right audience for every campaign.', i: '🎯' },
             { t: 'Export engagement data', d: 'Download CSV lists of contacts who opened, clicked, unsubscribed, or reported spam.', i: '📥' },
+            { t: 'Website form integration', d: 'Connect any website form with one embed snippet. Submissions flow straight into your contacts with smart field mapping, rate limiting, and GDPR consent tracking.', i: '🔗', isNew: true },
+            { t: 'Automated email cycles', d: 'Trigger a welcome email and a full drip sequence the moment someone submits your form — with tags, custom delays, and your own templates.', i: '🔄', isNew: true },
           ].map(f => (
-            <div key={f.t} style={styles.featureCard}>
-              <div style={styles.featureIcon}>{f.i}</div>
+            <div key={f.t} style={{ ...styles.featureCard, ...(f.isNew ? styles.featureCardNew : {}) }}>
+              <div style={styles.featureIconRow}>
+                <div style={styles.featureIcon}>{f.i}</div>
+                {f.isNew && <span style={styles.newBadge}>New</span>}
+              </div>
               <h3 style={styles.featureTitle}>{f.t}</h3>
               <p style={styles.featureDesc}>{f.d}</p>
             </div>
@@ -197,6 +202,93 @@ const Homepage = () => {
               <span>·</span>
               <span>CSV export</span>
             </div>
+          </div>
+        </div>
+      </section>
+
+      <section id="forms" style={styles.formsSection}>
+        <div style={styles.formsInner} className="tracking-inner">
+          <div style={styles.formsPreview}>
+            <div style={styles.flowCard}>
+              <div style={styles.flowStepTop}>
+                <span style={styles.flowBadge}>1</span>
+                <div>
+                  <div style={styles.flowStepTitle}>Visitor submits your form</div>
+                  <div style={styles.flowStepDesc}>One embed snippet on any site or landing page.</div>
+                </div>
+              </div>
+              <div style={styles.flowFormMock}>
+                <div style={styles.flowField}>jane@acme.com</div>
+                <div style={styles.flowField}>Jane Doe</div>
+                <div style={styles.flowSubmitBtn}>Subscribe</div>
+              </div>
+            </div>
+            <div style={styles.flowConnector}>↓</div>
+            <div style={styles.flowCard}>
+              <div style={styles.flowStepTop}>
+                <span style={styles.flowBadge}>2</span>
+                <div>
+                  <div style={styles.flowStepTitle}>Contact created &amp; tagged</div>
+                  <div style={styles.flowStepDesc}>Smart field mapping + GDPR consent stored.</div>
+                </div>
+              </div>
+              <div style={styles.flowTags}>
+                <span style={styles.flowTag}>newsletter</span>
+                <span style={styles.flowTag}>website-lead</span>
+                <span style={{ ...styles.flowTag, ...styles.flowTagConsent }}>✓ consent</span>
+              </div>
+            </div>
+            <div style={styles.flowConnector}>↓</div>
+            <div style={styles.flowCard}>
+              <div style={styles.flowStepTop}>
+                <span style={styles.flowBadge}>3</span>
+                <div>
+                  <div style={styles.flowStepTitle}>Email cycle runs automatically</div>
+                  <div style={styles.flowStepDesc}>Welcome now, follow-ups on your schedule.</div>
+                </div>
+              </div>
+              <div style={styles.cycleList}>
+                {[
+                  { d: 'Day 0', t: 'Welcome email', c: '#2563EB' },
+                  { d: 'Day 2', t: 'Getting started tips', c: '#8b5cf6' },
+                  { d: 'Day 5', t: 'Special offer', c: '#16a34a' },
+                ].map((s) => (
+                  <div key={s.d} style={styles.cycleRow}>
+                    <span style={{ ...styles.cycleDay, color: s.c }}>{s.d}</span>
+                    <span style={styles.cycleDot} />
+                    <span style={styles.cycleStepTitle}>{s.t}</span>
+                  </div>
+                ))}
+              </div>
+            </div>
+          </div>
+          <div style={styles.trackingCopy}>
+            <span style={styles.formsEyebrow}>New · Forms &amp; automation</span>
+            <h2 style={styles.trackingH2}>Turn website visitors into nurtured contacts — automatically</h2>
+            <p style={styles.trackingLead}>
+              Connect any website form to Campaigner and let new leads flow straight into your audience.
+              Every submission can kick off an automated email cycle, so the right message goes out
+              without you lifting a finger.
+            </p>
+            <ul style={styles.trackingList}>
+              {[
+                { t: 'Embed on any form in minutes', d: 'Drop in one snippet — no plugins. Works with custom HTML, popular builders, and landing pages.' },
+                { t: 'Smart field mapping & consent', d: 'Names, emails, and phone numbers are normalized automatically, with GDPR consent and audit trails captured per submission.' },
+                { t: 'Automated email cycles', d: 'Send an instant welcome, then a drip sequence with custom delays — using your own templates, from name, and reply-to.' },
+                { t: 'Spam-safe by default', d: 'Built-in rate limiting at the API key, IP, and email level keeps bots and abuse out of your lists.' },
+              ].map((item) => (
+                <li key={item.t} style={styles.trackingListItem}>
+                  <span style={styles.trackingCheck}>✓</span>
+                  <div>
+                    <div style={styles.trackingItemTitle}>{item.t}</div>
+                    <div style={styles.trackingItemDesc}>{item.d}</div>
+                  </div>
+                </li>
+              ))}
+            </ul>
+            <Link to="/signup" style={{ ...styles.btnPrimaryLg, display: 'inline-block', marginTop: 28 }}>
+              Start capturing leads →
+            </Link>
           </div>
         </div>
       </section>
@@ -340,6 +432,27 @@ const styles = {
   audienceBarTrack: { height: 8, borderRadius: 999, background: 'rgba(148,163,184,0.2)', overflow: 'hidden' },
   audienceBarFill: { height: '100%', borderRadius: 999 },
   trackingPreviewFooter: { display: 'flex', flexWrap: 'wrap', gap: 8, justifyContent: 'center', fontSize: 12, color: '#64748b', fontWeight: 500 },
+  formsSection: { padding: '80px 24px', background: 'linear-gradient(180deg, #EEF4FF 0%, #FFFFFF 100%)' },
+  formsInner: { maxWidth: 1100, margin: '0 auto', display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 48, alignItems: 'center' },
+  formsEyebrow: { display: 'inline-block', padding: '6px 14px', borderRadius: 999, background: 'rgba(37,99,235,0.12)', color: '#2563EB', fontWeight: 700, fontSize: 12, letterSpacing: 0.3, marginBottom: 16 },
+  formsPreview: { display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 6 },
+  flowCard: { width: '100%', background: 'rgba(255,255,255,0.92)', backdropFilter: 'blur(12px)', border: '1px solid rgba(15,23,42,0.08)', borderRadius: 16, padding: 20, boxShadow: '0 20px 50px rgba(15,23,42,0.08)' },
+  flowStepTop: { display: 'flex', gap: 12, alignItems: 'flex-start', marginBottom: 14 },
+  flowBadge: { width: 26, height: 26, borderRadius: '50%', background: '#2563EB', color: '#fff', fontSize: 13, fontWeight: 700, display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 },
+  flowStepTitle: { fontSize: 15, fontWeight: 700, color: '#0F172A' },
+  flowStepDesc: { fontSize: 13, color: '#64748b', marginTop: 2 },
+  flowFormMock: { display: 'flex', flexDirection: 'column', gap: 8 },
+  flowField: { background: '#F1F5F9', borderRadius: 8, padding: '10px 12px', fontSize: 13, color: '#475569' },
+  flowSubmitBtn: { background: '#2563EB', color: '#fff', borderRadius: 8, padding: '10px 12px', fontSize: 13, fontWeight: 600, textAlign: 'center' },
+  flowConnector: { color: '#94a3b8', fontSize: 20, fontWeight: 700, lineHeight: 1 },
+  flowTags: { display: 'flex', flexWrap: 'wrap', gap: 8 },
+  flowTag: { background: 'rgba(37,99,235,0.1)', color: '#2563EB', fontSize: 12, fontWeight: 600, padding: '5px 12px', borderRadius: 999 },
+  flowTagConsent: { background: 'rgba(22,163,74,0.12)', color: '#16a34a' },
+  cycleList: { display: 'flex', flexDirection: 'column', gap: 10 },
+  cycleRow: { display: 'flex', alignItems: 'center', gap: 12 },
+  cycleDay: { fontSize: 12, fontWeight: 700, width: 44, flexShrink: 0 },
+  cycleDot: { width: 8, height: 8, borderRadius: '50%', background: '#cbd5e1', flexShrink: 0 },
+  cycleStepTitle: { fontSize: 14, color: '#334155', fontWeight: 500 },
   section: { padding: '80px 24px', maxWidth: 1100, margin: '0 auto' },
   aboutCard: {
     maxWidth: 720,
@@ -358,7 +471,10 @@ const styles = {
   lead2: { fontSize: 17, color: '#475569', textAlign: 'center', marginBottom: 40 },
   featureGrid: { display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: 20 },
   featureCard: { background: 'rgba(255,255,255,0.7)', backdropFilter: 'blur(12px)', border: '1px solid rgba(15,23,42,0.06)', borderRadius: 16, padding: 28 },
-  featureIcon: { fontSize: 32, marginBottom: 12 },
+  featureCardNew: { border: '1px solid rgba(37,99,235,0.35)', boxShadow: '0 16px 40px rgba(37,99,235,0.12)' },
+  featureIconRow: { display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 12 },
+  newBadge: { background: '#2563EB', color: '#fff', fontSize: 11, fontWeight: 700, letterSpacing: 0.4, padding: '3px 10px', borderRadius: 999, textTransform: 'uppercase' },
+  featureIcon: { fontSize: 32 },
   featureTitle: { fontSize: 18, fontWeight: 700, marginBottom: 8 },
   featureDesc: { fontSize: 14, color: '#475569', lineHeight: 1.6 },
   pricingGrid: { display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))', gap: 24 },

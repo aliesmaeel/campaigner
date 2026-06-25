@@ -102,6 +102,9 @@ Route::middleware('auth:sanctum')->group(function () {
         Route::get('/deliverability/campaigns', [AdminDeliverabilityController::class, 'campaigns']);
         Route::get('/deliverability/metrics', [AdminDeliverabilityController::class, 'index']);
 
+        // SES daily (rolling 24h) sending usage
+        Route::get('/email-usage', [\App\Http\Controllers\AdminEmailUsageController::class, 'index']);
+
         Route::post('/simulator-contacts', [AdminSimulatorContactsController::class, 'store']);
 
         // Queue monitor (Horizon data for super admin dashboard)
@@ -115,6 +118,10 @@ Route::middleware('auth:sanctum')->group(function () {
         });
 
         Route::get('/form-integration/rate-limits', [AdminFormIntegrationController::class, 'rateLimitDashboard']);
+
+        // Contact resubscribe activity across all workspaces (reputation-risk visibility)
+        Route::get('/resubscribes', [\App\Http\Controllers\AdminContactActivityController::class, 'resubscribes']);
+        Route::delete('/resubscribes/{log}', [\App\Http\Controllers\AdminContactActivityController::class, 'destroyResubscribe']);
     });
 
     // Subscription / checkout (user-scoped — one subscription per account)

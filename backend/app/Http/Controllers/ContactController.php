@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\Contact;
 use App\Models\EmailSuppression;
 use App\Models\Workspace;
+use App\Services\GdprService;
 use App\Support\PlanLimits;
 use Illuminate\Http\Request;
 use Illuminate\Http\JsonResponse;
@@ -145,7 +146,7 @@ class ContactController extends Controller
     /**
      * Update the specified contact.
      */
-    public function update(Request $request, Workspace $workspace, Contact $contact): JsonResponse
+    public function update(Request $request, Workspace $workspace, Contact $contact, GdprService $gdprService): JsonResponse
     {
         $this->authorizeWorkspaceAccess($workspace);
 
@@ -177,6 +178,13 @@ class ContactController extends Controller
             ], 422);
         }
 
+        // Detect reactivation of a previously unsubscribed contact so we can
+        // fully resubscribe them (see below) rather than leaving them
+        // suppressed and ineligible for campaigns.
+        $reactivatingUnsubscribed = $contact->unsubscribed_at !== null
+            && $request->has('is_active')
+            && $request->boolean('is_active') === true;
+
         $contact->update($request->only([
             'email', 'first_name', 'last_name', 'phone', 'date_of_birth',
             'notes', 'custom_fields', 'is_active'
@@ -184,6 +192,26 @@ class ContactController extends Controller
 
         if ($request->has('tag_ids')) {
             $contact->tags()->sync($request->tag_ids ?? []);
+        }
+
+        if ($reactivatingUnsubscribed) {
+            $contact->update([
+                'subscribed_at'   => now(),
+                'unsubscribed_at' => null,
+            ]);
+
+            EmailSuppression::where('email', EmailSuppression::normalizeEmail($contact->email))->delete();
+
+            $gdprService->recordConsent($contact, true, 'manual');
+
+            $gdprService->auditLog(
+                $workspace->id,
+                $contact->id,
+                'contact_resubscribed',
+                ['email' => $contact->email],
+                triggeredBy: auth()->user()?->email ?? 'admin',
+                ipAddress: $request->ip(),
+            );
         }
 
         return response()->json($contact->load('tags'));
