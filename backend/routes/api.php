@@ -209,6 +209,8 @@ Route::middleware('auth:sanctum')->group(function () {
         ->middleware('workspace.permission:campaigns.send');
     Route::get('workspaces/{workspace}/newsletters/{newsletter}/preview-html', [NewsletterController::class, 'previewHtml'])
         ->middleware('workspace.permission:campaigns.send');
+    Route::post('workspaces/{workspace}/newsletters/{newsletter}/send-now', [NewsletterController::class, 'sendNow'])
+        ->middleware('workspace.permission:campaigns.send');
     Route::post('workspaces/{workspace}/newsletters/{newsletter}/pause', [NewsletterController::class, 'pause'])
         ->middleware('workspace.permission:campaigns.send');
     Route::post('workspaces/{workspace}/newsletters/{newsletter}/resume', [NewsletterController::class, 'resume'])

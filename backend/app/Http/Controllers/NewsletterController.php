@@ -2,12 +2,16 @@
 
 namespace App\Http\Controllers;
 
+use App\Jobs\SendCampaign;
 use App\Mail\CampaignMail;
 use App\Models\Campaign;
 use App\Models\Contact;
 use App\Models\Newsletter;
 use App\Models\Workspace;
+use App\Support\CampaignAudience;
+use App\Support\CampaignSendGuard;
 use App\Support\EmailHtml;
+use App\Support\NewsletterScheduler;
 use App\Support\WorkspaceSending;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -143,6 +147,65 @@ class NewsletterController extends Controller
         return response()->json([
             'html'    => $html,
             'subject' => $newsletter->subject,
+        ]);
+    }
+
+    public function sendNow(Workspace $workspace, Newsletter $newsletter): JsonResponse
+    {
+        $this->authorizeWorkspaceAccess($workspace);
+        $this->authorizeNewsletter($workspace, $newsletter);
+
+        if (empty($newsletter->content_html)) {
+            return response()->json(['message' => 'Newsletter has no content. Please design your email first.'], 422);
+        }
+
+        $probe = new Campaign([
+            'workspace_id'     => $newsletter->workspace_id,
+            'from_email'       => $newsletter->from_email,
+            'audience_type'    => $newsletter->audience_type,
+            'audience_tag_ids' => $newsletter->audience_tag_ids,
+        ]);
+        $probe->setRelation('workspace', $workspace);
+
+        if (!WorkspaceSending::canSendCampaigns($workspace)) {
+            return WorkspaceSending::sesNotVerifiedError($workspace);
+        }
+
+        $fromEmailError = WorkspaceSending::fromEmailError($workspace, $newsletter->from_email);
+        if ($fromEmailError) {
+            return $fromEmailError;
+        }
+
+        if (CampaignAudience::count($probe) === 0) {
+            return response()->json([
+                'message'    => 'No subscribed, active contacts match this newsletter\'s audience. Add contacts before sending.',
+                'recipients' => 0,
+            ], 422);
+        }
+
+        $limitInfo = CampaignSendGuard::monthlyLimitInfo($workspace, $probe);
+        if ($limitInfo !== null) {
+            return response()->json([
+                'message'       => "Sending this newsletter would exceed your monthly email limit ({$limitInfo['limit']}) on the {$limitInfo['plan_name']} plan. You have {$limitInfo['remaining']} email(s) left and this send would reach {$limitInfo['audience']} contacts. Upgrade your plan to send more.",
+                'limit_reached' => 'emails_per_month',
+                'used'          => $limitInfo['used'],
+                'limit'         => $limitInfo['limit'],
+                'audience'      => $limitInfo['audience'],
+            ], 402);
+        }
+
+        $campaign = app(NewsletterScheduler::class)->materializeCampaign($newsletter);
+        $campaign->update([
+            'content_html' => EmailHtml::hostImagesInHtml($campaign->content_html, $workspace->id),
+        ]);
+        $campaign->refresh();
+
+        $recipients = CampaignAudience::count($campaign);
+        SendCampaign::dispatch($campaign);
+
+        return response()->json([
+            'message'    => 'Newsletter queued for sending',
+            'recipients' => $recipients,
         ]);
     }
 

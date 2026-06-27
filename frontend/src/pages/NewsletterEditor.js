@@ -35,6 +35,8 @@ export default function NewsletterEditor() {
   const [saving, setSaving] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
+  const [showSendNow, setShowSendNow] = useState(false);
+  const [sendNowMsg, setSendNowMsg] = useState(null);
   const [tags, setTags] = useState([]);
 
   const [details, setDetails] = useState({ name: '', subject: '', from_name: '', from_email: '', reply_to: '' });
@@ -217,6 +219,24 @@ export default function NewsletterEditor() {
     finally { setBusy(false); }
   };
 
+  const handleSendNow = async () => {
+    setBusy(true);
+    setError(null);
+    setSendNowMsg(null);
+    try {
+      const res = await axios.post(
+        `${API_BASE}/workspaces/${workspaceId}/newsletters/${newsletterId}/send-now`,
+        {},
+        { headers: headers() }
+      );
+      setShowSendNow(false);
+      setSendNowMsg(`Newsletter queued for sending to ${res.data.recipients} recipient(s).`);
+    } catch (e) {
+      setShowSendNow(false);
+      setError(e.response?.data?.message || 'Failed to send newsletter');
+    } finally { setBusy(false); }
+  };
+
   const toggleStatus = async () => {
     const action = status === 'active' ? 'pause' : 'resume';
     setBusy(true);
@@ -368,6 +388,11 @@ export default function NewsletterEditor() {
       </div>
 
       {error && <div className="import-error-msg" style={{ marginBottom: 16 }}>{error}</div>}
+      {sendNowMsg && (
+        <div style={{ marginBottom: 16, padding: '10px 14px', borderRadius: 8, background: 'rgba(34,197,94,0.12)', border: '1px solid rgba(34,197,94,0.35)', color: '#16a34a', fontSize: 14 }}>
+          {sendNowMsg}
+        </div>
+      )}
 
       <SendingDomainBanner status={sendingStatus} />
 
@@ -659,8 +684,42 @@ export default function NewsletterEditor() {
               <button type="button" className="btn btn--secondary" onClick={toggleStatus} disabled={busy}>
                 {status === 'active' ? '⏸ Pause' : '▶ Resume'}
               </button>
+              <button
+                type="button"
+                className="btn btn--secondary"
+                onClick={() => setShowSendNow(true)}
+                disabled={busy || !savedHtml || !sendingStatus?.verified}
+                title={!sendingStatus?.verified ? 'Verify your sending domain in Email setup first' : undefined}
+              >
+                🚀 Send Now
+              </button>
               <button className="btn btn--primary" onClick={saveSchedule} disabled={busy || !savedHtml}>
                 {busy ? 'Saving…' : 'Save Schedule'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Send Now Confirm */}
+      {showSendNow && (
+        <div className="luxury-modal-overlay" onClick={() => setShowSendNow(false)}>
+          <div className="luxury-modal" onClick={e => e.stopPropagation()}>
+            <div className="luxury-modal-header">
+              <h3 className="luxury-modal-title">Send Newsletter Now</h3>
+              <button className="luxury-modal-close" onClick={() => setShowSendNow(false)}><FiX /></button>
+            </div>
+            <div className="luxury-modal-body">
+              <p className="luxury-modal-text">
+                Send "<strong>{details.name}</strong>" to its full audience right now?
+                This sends immediately and does not change the recurring schedule
+                (it will still run again on {scheduleLabel(recurrence)}).
+              </p>
+            </div>
+            <div className="luxury-modal-actions">
+              <button className="luxury-modal-cancel" onClick={() => setShowSendNow(false)}>Cancel</button>
+              <button className="luxury-modal-submit" onClick={handleSendNow} disabled={busy}>
+                {busy ? 'Sending…' : 'Send Now'}
               </button>
             </div>
           </div>

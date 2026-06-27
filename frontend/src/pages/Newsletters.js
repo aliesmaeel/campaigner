@@ -3,7 +3,7 @@ import { suggestedFromEmail } from '../utils/suggestedFromEmail';
 import { API_BASE } from '../config';
 import axios from 'axios';
 import { useParams, useNavigate } from 'react-router-dom';
-import { FaPlus, FaEdit, FaTrash, FaPause, FaPlay, FaRegNewspaper } from 'react-icons/fa';
+import { FaPlus, FaEdit, FaTrash, FaPause, FaPlay, FaRegNewspaper, FaPaperPlane } from 'react-icons/fa';
 import { FiX } from 'react-icons/fi';
 import Layout from '../components/Layout';
 import SendingDomainBanner from '../components/SendingDomainBanner';
@@ -82,6 +82,10 @@ export default function Newsletters() {
   const [totalRows, setTotalRows] = useState(0);
   const [showCreate, setShowCreate] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState(null);
+  const [sendNowTarget, setSendNowTarget] = useState(null);
+  const [sendNowBusy, setSendNowBusy] = useState(false);
+  const [sendNowError, setSendNowError] = useState(null);
+  const [toast, setToast] = useState(null);
   const [form, setForm] = useState(blankForm());
   const [formError, setFormError] = useState(null);
   const [creating, setCreating] = useState(false);
@@ -189,6 +193,24 @@ export default function Newsletters() {
       );
       loadNewsletters();
     } catch {}
+  };
+
+  const confirmSendNow = async () => {
+    if (!sendNowTarget) return;
+    setSendNowBusy(true);
+    setSendNowError(null);
+    try {
+      const res = await axios.post(
+        `${API_BASE}/workspaces/${workspaceId}/newsletters/${sendNowTarget.id}/send-now`,
+        {},
+        { headers: headers() }
+      );
+      setSendNowTarget(null);
+      setToast(`"${sendNowTarget.name}" queued for ${res.data.recipients} recipient(s).`);
+      setTimeout(() => setToast(null), 5000);
+    } catch (err) {
+      setSendNowError(err.response?.data?.message || 'Failed to send newsletter');
+    } finally { setSendNowBusy(false); }
   };
 
   const confirmDelete = async () => {
@@ -303,6 +325,14 @@ export default function Newsletters() {
                         >
                           {n.status === 'active' ? <FaPause /> : <FaPlay />}
                         </button>
+                        <button
+                          className="row-action"
+                          style={{ color: '#6366f1' }}
+                          title="Send now"
+                          onClick={() => { setSendNowError(null); setSendNowTarget(n); }}
+                        >
+                          <FaPaperPlane />
+                        </button>
                         <button className="row-action row-action--delete" title="Delete" onClick={() => setDeleteTarget(n)}>
                           <FaTrash />
                         </button>
@@ -386,6 +416,36 @@ export default function Newsletters() {
               <button className="luxury-modal-delete" onClick={confirmDelete}>Delete</button>
             </div>
           </div>
+        </div>
+      )}
+
+      {sendNowTarget && (
+        <div className="luxury-modal-overlay" onClick={() => !sendNowBusy && setSendNowTarget(null)}>
+          <div className="luxury-modal" onClick={e => e.stopPropagation()}>
+            <div className="luxury-modal-header">
+              <h3 className="luxury-modal-title">Send Newsletter Now</h3>
+              <button className="luxury-modal-close" onClick={() => setSendNowTarget(null)}><FiX /></button>
+            </div>
+            <div className="luxury-modal-body">
+              {sendNowError && <div className="import-error-msg" style={{ marginBottom: 12 }}>{sendNowError}</div>}
+              <p className="luxury-modal-text">
+                Send "<strong>{sendNowTarget.name}</strong>" to its full audience right now?
+                This sends immediately and does not change the recurring schedule.
+              </p>
+            </div>
+            <div className="luxury-modal-actions">
+              <button className="luxury-modal-cancel" onClick={() => setSendNowTarget(null)} disabled={sendNowBusy}>Cancel</button>
+              <button className="luxury-modal-submit" onClick={confirmSendNow} disabled={sendNowBusy}>
+                {sendNowBusy ? 'Sending…' : 'Send Now'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {toast && (
+        <div style={{ position: 'fixed', bottom: 24, right: 24, zIndex: 1000, padding: '12px 18px', borderRadius: 10, background: 'rgba(34,197,94,0.95)', color: '#fff', fontSize: 14, fontWeight: 500, boxShadow: '0 8px 24px rgba(0,0,0,0.18)' }}>
+          {toast}
         </div>
       )}
     </Layout>
