@@ -2,10 +2,12 @@
 
 use App\Http\Controllers\AdminController;
 use App\Http\Controllers\AdminDeliverabilityController;
+use App\Http\Controllers\AdminFinanceController;
 use App\Http\Controllers\AdminHorizonController;
 use App\Http\Controllers\AdminSimulatorContactsController;
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\CampaignController;
+use App\Http\Controllers\NewsletterController;
 use App\Http\Controllers\ContactController;
 use App\Http\Controllers\EmailTemplateController;
 use App\Http\Controllers\EmailAssetController;
@@ -16,6 +18,7 @@ use App\Http\Controllers\GdprController;
 use App\Http\Controllers\AdminFormIntegrationController;
 use App\Http\Controllers\WorkspaceGdprController;
 use App\Http\Controllers\WorkspaceRateLimitController;
+use App\Http\Controllers\PresenceController;
 use App\Http\Controllers\PublicUnsubscribeController;
 use App\Http\Controllers\SendingDomainController;
 use App\Http\Controllers\WorkspaceApiKeyController;
@@ -78,11 +81,16 @@ Route::middleware('auth:sanctum')->group(function () {
     // Permissions catalog (any authenticated user can read)
     Route::get('/permissions/catalog', [AdminController::class, 'permissionsCatalog']);
 
+    // Presence heartbeat (any authenticated user; powers super-admin online status)
+    Route::post('/presence/ping', [PresenceController::class, 'ping']);
+    Route::post('/presence/offline', [PresenceController::class, 'offline']);
+
     // Super admin platform routes
     Route::middleware('super.admin')->prefix('admin')->group(function () {
         Route::get('/workspaces', [AdminController::class, 'workspaces']);
         Route::get('/workspaces/{workspace}', [AdminController::class, 'showWorkspace']);
         Route::get('/users', [AdminController::class, 'users']);
+        Route::get('/presence', [AdminController::class, 'presence']);
         Route::put('/users/{user}', [AdminController::class, 'updateUser']);
         Route::delete('/users/{user}', [AdminController::class, 'destroyUser']);
         Route::put('/users/{user}/password', [AdminController::class, 'updateUserPassword']);
@@ -104,6 +112,9 @@ Route::middleware('auth:sanctum')->group(function () {
 
         // SES daily (rolling 24h) sending usage
         Route::get('/email-usage', [\App\Http\Controllers\AdminEmailUsageController::class, 'index']);
+
+        // Billing & finance dashboard (active subs, revenue, projections)
+        Route::get('/finance', [AdminFinanceController::class, 'index']);
 
         Route::post('/simulator-contacts', [AdminSimulatorContactsController::class, 'store']);
 
@@ -185,6 +196,22 @@ Route::middleware('auth:sanctum')->group(function () {
         ->middleware('workspace.permission:campaigns.send');
     Route::post('workspaces/{workspace}/campaigns/{campaign}/duplicate', [CampaignController::class, 'duplicate']);
     Route::post('workspaces/{workspace}/campaigns/{campaign}/relaunch', [CampaignController::class, 'relaunch'])
+        ->middleware('workspace.permission:campaigns.send');
+
+    // Newsletter Routes (recurring campaigns)
+    Route::get('workspaces/{workspace}/newsletters', [NewsletterController::class, 'index']);
+    Route::post('workspaces/{workspace}/newsletters', [NewsletterController::class, 'store'])
+        ->middleware('workspace.permission:campaigns.send');
+    Route::get('workspaces/{workspace}/newsletters/{newsletter}', [NewsletterController::class, 'show']);
+    Route::put('workspaces/{workspace}/newsletters/{newsletter}', [NewsletterController::class, 'update'])
+        ->middleware('workspace.permission:campaigns.send');
+    Route::delete('workspaces/{workspace}/newsletters/{newsletter}', [NewsletterController::class, 'destroy'])
+        ->middleware('workspace.permission:campaigns.send');
+    Route::get('workspaces/{workspace}/newsletters/{newsletter}/preview-html', [NewsletterController::class, 'previewHtml'])
+        ->middleware('workspace.permission:campaigns.send');
+    Route::post('workspaces/{workspace}/newsletters/{newsletter}/pause', [NewsletterController::class, 'pause'])
+        ->middleware('workspace.permission:campaigns.send');
+    Route::post('workspaces/{workspace}/newsletters/{newsletter}/resume', [NewsletterController::class, 'resume'])
         ->middleware('workspace.permission:campaigns.send');
 
     // Email Template Routes

@@ -56,6 +56,11 @@ class Workspace extends Model
         return $this->hasMany(Campaign::class);
     }
 
+    public function newsletters()
+    {
+        return $this->hasMany(Newsletter::class);
+    }
+
     public function emailTemplates()
     {
         return $this->hasMany(EmailTemplate::class);

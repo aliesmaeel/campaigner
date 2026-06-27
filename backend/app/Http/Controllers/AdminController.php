@@ -59,12 +59,35 @@ class AdminController extends Controller
      */
     public function users(Request $request): JsonResponse
     {
-        $users = User::select(['id', 'name', 'email', 'is_super_admin', 'ses_domain', 'ses_configuration_set', 'created_at'])
+        $users = User::select(['id', 'name', 'email', 'is_super_admin', 'ses_domain', 'ses_configuration_set', 'created_at', 'last_active_at'])
             ->withCount('ownedWorkspaces')
             ->orderBy('created_at', 'desc')
             ->get();
 
         return response()->json($users);
+    }
+
+    /**
+     * Lightweight presence snapshot for polling: who is currently online
+     * (dashboard open) plus each user's last activity timestamp. Super-admin only.
+     */
+    public function presence(Request $request): JsonResponse
+    {
+        $users = User::select(['id', 'last_active_at'])->get();
+
+        $threshold = now()->subSeconds(User::PRESENCE_WINDOW_SECONDS);
+        $onlineCount = $users->filter(
+            fn ($u) => $u->last_active_at !== null && $u->last_active_at->gt($threshold)
+        )->count();
+
+        return response()->json([
+            'online_count' => $onlineCount,
+            'window_seconds' => User::PRESENCE_WINDOW_SECONDS,
+            'users' => $users->map(fn ($u) => [
+                'id' => $u->id,
+                'last_active_at' => $u->last_active_at,
+            ])->values(),
+        ]);
     }
 
     /**

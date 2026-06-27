@@ -17,6 +17,8 @@ const Workspaces     = lazy(() => import('./pages/Workspaces'));
 const Contacts       = lazy(() => import('./pages/Contacts'));
 const Campaigns      = lazy(() => import('./pages/Campaigns'));
 const CampaignEditor = lazy(() => import('./pages/CampaignEditor'));
+const Newsletters    = lazy(() => import('./pages/Newsletters'));
+const NewsletterEditor = lazy(() => import('./pages/NewsletterEditor'));
 const CampaignReports = lazy(() => import('./pages/CampaignReports'));
 const EmailTemplates = lazy(() => import('./pages/EmailTemplates'));
 const Profile        = lazy(() => import('./pages/Profile'));
@@ -67,6 +69,8 @@ function App() {
           <Route path="/workspaces/:workspaceId/contacts"  element={token ? <Contacts />  : <Navigate to="/login" />} />
           <Route path="/workspaces/:workspaceId/campaigns" element={token ? <Campaigns /> : <Navigate to="/login" />} />
           <Route path="/workspaces/:workspaceId/campaigns/:campaignId/edit" element={token ? <CampaignEditor /> : <Navigate to="/login" />} />
+          <Route path="/workspaces/:workspaceId/newsletters" element={token ? <Newsletters /> : <Navigate to="/login" />} />
+          <Route path="/workspaces/:workspaceId/newsletters/:newsletterId/edit" element={token ? <NewsletterEditor /> : <Navigate to="/login" />} />
           <Route path="/workspaces/:workspaceId/reports/:campaignId?" element={token ? <CampaignReports /> : <Navigate to="/login" />} />
           <Route path="/workspaces/:workspaceId/templates" element={token ? <EmailTemplates /> : <Navigate to="/login" />} />
           <Route path="/workspaces/:workspaceId/members" element={token ? <WorkspaceMembers /> : <Navigate to="/login" />} />
@@ -83,7 +87,7 @@ function App() {
           <Route path="/refund-policy" element={<RefundPolicy />} />
           <Route path="/privacy-policy" element={<PrivacyPolicy />} />
           <Route path="/about" element={<About />} />
-          <Route path="/admin"    element={token ? <AdminPanel /> : <Navigate to="/login" />} />
+          <Route path="/admin/:section?" element={token ? <AdminPanel /> : <Navigate to="/login" />} />
         </Routes>
       </Suspense>
     </Router>

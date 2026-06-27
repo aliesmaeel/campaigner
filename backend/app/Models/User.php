@@ -16,6 +16,7 @@ use Laravel\Sanctum\HasApiTokens;
     'plan_id', 'next_plan_id', 'stripe_customer_id', 'stripe_subscription_id', 'subscription_status',
     'current_period_end', 'last_plan_change_at', 'canceled_at',
     'ses_sender_email', 'ses_sender_name', 'ses_domain', 'ses_verified', 'ses_configuration_set',
+    'last_active_at',
 ])]
 #[Hidden(['password', 'remember_token'])]
 class User extends Authenticatable implements MustVerifyEmail
@@ -23,9 +24,25 @@ class User extends Authenticatable implements MustVerifyEmail
     /** @use HasFactory<UserFactory> */
     use HasFactory, Notifiable, HasApiTokens;
 
+    /**
+     * Number of seconds since the last heartbeat within which a user is
+     * considered "online" (currently using their dashboard).
+     */
+    public const PRESENCE_WINDOW_SECONDS = 45;
+
     public function isSuperAdmin(): bool
     {
         return (bool) $this->is_super_admin;
+    }
+
+    /**
+     * Whether the user currently has their dashboard open, based on their
+     * most recent heartbeat falling inside the presence window.
+     */
+    public function isOnline(): bool
+    {
+        return $this->last_active_at !== null
+            && $this->last_active_at->gt(now()->subSeconds(self::PRESENCE_WINDOW_SECONDS));
     }
 
     public function ownedWorkspaces()
@@ -68,6 +85,7 @@ class User extends Authenticatable implements MustVerifyEmail
             'current_period_end' => 'datetime',
             'last_plan_change_at' => 'datetime',
             'canceled_at' => 'datetime',
+            'last_active_at' => 'datetime',
         ];
     }
 }

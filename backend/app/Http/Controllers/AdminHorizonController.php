@@ -141,14 +141,27 @@ class AdminHorizonController extends Controller
             ?? $payload['data']['commandName']
             ?? class_basename($payload['job'] ?? 'unknown');
 
+        // Horizon does not store top-level created_at/runtime fields. The dispatch
+        // time lives in the payload (pushedAt) and runtime is derived from the
+        // reserved/completed (or failed) timestamps.
+        $pushedAt = $payload['pushedAt'] ?? null;
+        $reservedAt = $job->reserved_at ?? null;
+        $finishedAt = $job->completed_at ?? $job->failed_at ?? null;
+
+        $runtime = null;
+        if ($reservedAt !== null && $finishedAt !== null) {
+            $runtime = max(0, (float) $finishedAt - (float) $reservedAt);
+        }
+
         $row = [
             'id' => $job->id ?? null,
             'name' => $displayName,
             'queue' => $job->queue ?? 'default',
             'status' => $job->status ?? null,
-            'created_at' => isset($job->created_at) ? (int) $job->created_at : null,
-            'completed_at' => isset($job->completed_at) ? (int) $job->completed_at : null,
-            'runtime' => isset($job->runtime) ? (float) $job->runtime : null,
+            'owner_email' => $this->ownerEmailFromPayload($payload),
+            'created_at' => $pushedAt !== null ? (int) (float) $pushedAt : null,
+            'completed_at' => isset($job->completed_at) ? (int) (float) $job->completed_at : null,
+            'runtime' => $runtime !== null ? round($runtime, 2) : null,
         ];
 
         if ($includeException && !empty($job->exception)) {
@@ -156,5 +169,35 @@ class AdminHorizonController extends Controller
         }
 
         return $row;
+    }
+
+    /**
+     * Resolve the platform user (workspace owner) a job belongs to by
+     * unserializing the queued command and walking to its workspace owner.
+     * Returns null when the owner can't be determined (e.g. deleted model
+     * or an unrecognized job type).
+     */
+    private function ownerEmailFromPayload(array $payload): ?string
+    {
+        $serialized = $payload['data']['command'] ?? null;
+        if (!is_string($serialized) || $serialized === '') {
+            return null;
+        }
+
+        try {
+            $command = @unserialize($serialized);
+
+            $workspace = match (true) {
+                $command instanceof \App\Jobs\SendCampaign => $command->campaign?->workspace,
+                $command instanceof \App\Jobs\ProcessContactImport => $command->import?->workspace,
+                $command instanceof \App\Jobs\ProcessFormLifecycleStep =>
+                    \App\Models\FormLifecycleEnrollment::find($command->enrollmentId)?->workspace,
+                default => null,
+            };
+
+            return $workspace?->owner?->email;
+        } catch (\Throwable $e) {
+            return null;
+        }
     }
 }

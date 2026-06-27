@@ -1,0 +1,234 @@
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Mail\CampaignMail;
+use App\Models\Campaign;
+use App\Models\Contact;
+use App\Models\Newsletter;
+use App\Models\Workspace;
+use App\Support\EmailHtml;
+use App\Support\WorkspaceSending;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Validator;
+
+class NewsletterController extends Controller
+{
+    public function index(Request $request, Workspace $workspace): JsonResponse
+    {
+        $this->authorizeWorkspaceAccess($workspace);
+
+        $newsletters = $workspace->newsletters()
+            ->orderBy('created_at', 'desc')
+            ->paginate($request->get('per_page', 25));
+
+        return response()->json($newsletters);
+    }
+
+    public function store(Request $request, Workspace $workspace): JsonResponse
+    {
+        $this->authorizeWorkspaceAccess($workspace);
+
+        $validator = Validator::make($request->all(), $this->rules(true));
+        if ($validator->fails()) {
+            return response()->json(['message' => 'Validation failed', 'errors' => $validator->errors()], 422);
+        }
+
+        $fromEmailError = WorkspaceSending::fromEmailError($workspace, $request->from_email);
+        if ($fromEmailError) {
+            return $fromEmailError;
+        }
+
+        $data = $this->payload($request, $workspace);
+
+        $newsletter = $workspace->newsletters()->create(array_merge($data, [
+            'user_id' => auth()->id(),
+            'runs_count' => 0,
+        ]));
+
+        $this->syncNextRunAt($newsletter);
+
+        return response()->json($newsletter->fresh(), 201);
+    }
+
+    public function show(Workspace $workspace, Newsletter $newsletter): JsonResponse
+    {
+        $this->authorizeWorkspaceAccess($workspace);
+        $this->authorizeNewsletter($workspace, $newsletter);
+
+        return response()->json($newsletter);
+    }
+
+    public function update(Request $request, Workspace $workspace, Newsletter $newsletter): JsonResponse
+    {
+        $this->authorizeWorkspaceAccess($workspace);
+        $this->authorizeNewsletter($workspace, $newsletter);
+
+        $validator = Validator::make($request->all(), $this->rules(false));
+        if ($validator->fails()) {
+            return response()->json(['message' => 'Validation failed', 'errors' => $validator->errors()], 422);
+        }
+
+        if ($request->has('from_email')) {
+            $fromEmailError = WorkspaceSending::fromEmailError($workspace, $request->from_email);
+            if ($fromEmailError) {
+                return $fromEmailError;
+            }
+        }
+
+        $data = $this->payload($request, $workspace, $newsletter);
+        $newsletter->update($data);
+
+        $this->syncNextRunAt($newsletter->fresh());
+
+        return response()->json($newsletter->fresh());
+    }
+
+    public function destroy(Workspace $workspace, Newsletter $newsletter): JsonResponse
+    {
+        $this->authorizeWorkspaceAccess($workspace);
+        $this->authorizeNewsletter($workspace, $newsletter);
+
+        $newsletter->delete();
+
+        return response()->json(['message' => 'Newsletter deleted successfully']);
+    }
+
+    public function pause(Workspace $workspace, Newsletter $newsletter): JsonResponse
+    {
+        $this->authorizeWorkspaceAccess($workspace);
+        $this->authorizeNewsletter($workspace, $newsletter);
+
+        $newsletter->update(['status' => 'paused', 'next_run_at' => null]);
+
+        return response()->json($newsletter->fresh());
+    }
+
+    public function resume(Workspace $workspace, Newsletter $newsletter): JsonResponse
+    {
+        $this->authorizeWorkspaceAccess($workspace);
+        $this->authorizeNewsletter($workspace, $newsletter);
+
+        $newsletter->update(['status' => 'active']);
+        $this->syncNextRunAt($newsletter->fresh());
+
+        return response()->json($newsletter->fresh());
+    }
+
+    public function previewHtml(Workspace $workspace, Newsletter $newsletter): JsonResponse
+    {
+        $this->authorizeWorkspaceAccess($workspace);
+        $this->authorizeNewsletter($workspace, $newsletter);
+
+        if (empty($newsletter->content_html)) {
+            return response()->json(['message' => 'Newsletter has no content. Please design your email first.'], 422);
+        }
+
+        $contact = $this->previewContact($workspace);
+
+        $campaign = new Campaign([
+            'workspace_id' => $workspace->id,
+            'subject'      => $newsletter->subject,
+            'from_name'    => $newsletter->from_name,
+            'from_email'   => $newsletter->from_email,
+            'reply_to'     => $newsletter->reply_to,
+            'content_html' => $newsletter->content_html,
+        ]);
+        $campaign->id = 0;
+
+        $html = CampaignMail::renderForContact($campaign, $contact);
+
+        return response()->json([
+            'html'    => $html,
+            'subject' => $newsletter->subject,
+        ]);
+    }
+
+    private function rules(bool $creating): array
+    {
+        $required = $creating ? 'required' : 'sometimes';
+
+        return [
+            'name'               => [$required, 'string', 'max:255'],
+            'subject'            => [$required, 'string', 'max:255'],
+            'from_name'          => [$required, 'string', 'max:255'],
+            'from_email'         => [$required, 'email', 'max:255'],
+            'reply_to'           => ['nullable', 'email', 'max:255'],
+            'content_html'       => ['nullable', 'string'],
+            'content_json'       => ['nullable', 'array'],
+            'audience_type'      => ['sometimes', 'in:all,tags'],
+            'audience_tag_ids'   => ['nullable', 'array'],
+            'audience_tag_ids.*' => ['exists:contact_tags,id'],
+            'frequency'          => [$required, 'in:weekly,monthly'],
+            'day_of_week'        => ['nullable', 'integer', 'between:0,6', 'required_if:frequency,weekly'],
+            'day_of_month'       => ['nullable', 'integer', 'between:1,28', 'required_if:frequency,monthly'],
+            'send_time'          => [$required, 'regex:/^([01]\d|2[0-3]):[0-5]\d$/'],
+            'timezone'           => ['nullable', 'timezone'],
+            'status'             => ['sometimes', 'in:active,paused'],
+        ];
+    }
+
+    private function payload(Request $request, Workspace $workspace, ?Newsletter $newsletter = null): array
+    {
+        $data = $request->only([
+            'name', 'subject', 'from_name', 'from_email', 'reply_to',
+            'content_html', 'content_json', 'audience_type', 'audience_tag_ids',
+            'frequency', 'day_of_week', 'day_of_month', 'send_time', 'timezone', 'status',
+        ]);
+
+        if (!empty($data['content_html'])) {
+            $data['content_html'] = EmailHtml::hostImagesInHtml($data['content_html'], $workspace->id);
+        }
+
+        return $data;
+    }
+
+    private function syncNextRunAt(Newsletter $newsletter): void
+    {
+        if ($newsletter->status !== 'active') {
+            return;
+        }
+
+        $newsletter->update([
+            'next_run_at' => $newsletter->computeNextRunAt(Carbon::now()),
+        ]);
+    }
+
+    private function previewContact(Workspace $workspace): Contact
+    {
+        $contact = $workspace->contacts()->active()->subscribed()->first();
+
+        if ($contact) {
+            return $contact;
+        }
+
+        $fallback = new Contact([
+            'workspace_id' => $workspace->id,
+            'email'        => 'preview@example.com',
+            'first_name'   => 'Preview',
+            'last_name'    => 'Contact',
+            'is_active'    => true,
+        ]);
+        $fallback->id = 0;
+
+        return $fallback;
+    }
+
+    private function authorizeNewsletter(Workspace $workspace, Newsletter $newsletter): void
+    {
+        if ($newsletter->workspace_id !== $workspace->id) {
+            abort(404, 'Newsletter not found');
+        }
+    }
+
+    private function authorizeWorkspaceAccess(Workspace $workspace): void
+    {
+        $user = auth()->user();
+        if ($workspace->owner_id !== $user->id &&
+            !$workspace->users()->where('user_id', $user->id)->exists()) {
+            abort(403, 'Unauthorized access to workspace');
+        }
+    }
+}

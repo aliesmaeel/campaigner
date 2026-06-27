@@ -6,7 +6,7 @@ import { SITE_NAME } from '../constants/site';
 import BrandLogo from './BrandLogo';
 import OnboardingHost, { resolveTourForHelp } from './OnboardingHost';
 import { OnboardingHelpButton } from './OnboardingTour';
-import { FaAddressBook, FaBuilding, FaBars, FaChevronRight, FaChevronDown, FaSun, FaMoon, FaEnvelope, FaSignOutAlt, FaUserCircle, FaUserShield, FaUsers, FaCreditCard, FaWallet, FaChartBar, FaChartLine, FaFileInvoiceDollar, FaShieldAlt, FaPaintBrush, FaAt, FaHome, FaPlug, FaCog } from 'react-icons/fa';
+import { FaAddressBook, FaBuilding, FaBars, FaChevronRight, FaChevronDown, FaSun, FaMoon, FaEnvelope, FaRegNewspaper, FaSignOutAlt, FaUserCircle, FaUserShield, FaUsers, FaCreditCard, FaWallet, FaChartBar, FaChartLine, FaFileInvoiceDollar, FaShieldAlt, FaPaintBrush, FaAt, FaHome, FaPlug, FaCog, FaServer } from 'react-icons/fa';
 
 const Layout = ({ children, title }) => {
   const navigate = useNavigate();
@@ -48,6 +48,46 @@ const Layout = ({ children, title }) => {
     };
     document.addEventListener('mousedown', handleClickOutside);
     return () => document.removeEventListener('mousedown', handleClickOutside);
+  }, []);
+
+  // Presence heartbeat: tell the backend this user has their dashboard open so
+  // super admins can see live online status. Pings while the tab is visible and
+  // fires a best-effort "offline" beacon when the tab is hidden or closed.
+  useEffect(() => {
+    const HEARTBEAT_MS = 20000;
+    const sendPing = () => {
+      const token = localStorage.getItem('token');
+      if (!token || document.hidden) return;
+      fetch(`${API_BASE}/presence/ping`, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${token}` },
+        keepalive: true,
+      }).catch(() => {});
+    };
+    const sendOffline = () => {
+      const token = localStorage.getItem('token');
+      if (!token) return;
+      fetch(`${API_BASE}/presence/offline`, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${token}` },
+        keepalive: true,
+      }).catch(() => {});
+    };
+    const handleVisibility = () => {
+      if (document.hidden) sendOffline();
+      else sendPing();
+    };
+
+    sendPing();
+    const interval = setInterval(sendPing, HEARTBEAT_MS);
+    document.addEventListener('visibilitychange', handleVisibility);
+    window.addEventListener('pagehide', sendOffline);
+
+    return () => {
+      clearInterval(interval);
+      document.removeEventListener('visibilitychange', handleVisibility);
+      window.removeEventListener('pagehide', sendOffline);
+    };
   }, []);
 
   const toggleTheme = () => {
@@ -94,6 +134,7 @@ const Layout = ({ children, title }) => {
     ...(wsId ? [
       { icon: FaAddressBook, label: 'Contacts',  path: `/workspaces/${wsId}/contacts`,  tourKey: NAV_TOUR.Contacts },
       { icon: FaEnvelope,    label: 'Campaigns', path: `/workspaces/${wsId}/campaigns`, tourKey: NAV_TOUR.Campaigns },
+      { icon: FaRegNewspaper, label: 'Newsletters', path: `/workspaces/${wsId}/newsletters` },
       { icon: FaChartLine,   label: 'Reports',   path: `/workspaces/${wsId}/reports` },
       { icon: FaPaintBrush,  label: 'Templates', path: `/workspaces/${wsId}/templates`, tourKey: NAV_TOUR.Templates },
       { icon: FaUsers,       label: 'Members',   path: `/workspaces/${wsId}/members`   },
@@ -112,7 +153,13 @@ const Layout = ({ children, title }) => {
       children: settingsChildren,
     },
     ...(user?.is_super_admin ? [
-      { icon: FaUserShield, label: 'Admin', path: '/admin' },
+      {
+        icon: FaUserShield, label: 'Admin', path: '/admin/operations',
+        children: [
+          { icon: FaServer, label: 'Operations', path: '/admin/operations' },
+          { icon: FaFileInvoiceDollar, label: 'Billing & Finance', path: '/admin/billing' },
+        ],
+      },
     ] : []),
   ];
 
@@ -128,6 +175,12 @@ const Layout = ({ children, title }) => {
   const [settingsOpen, setSettingsOpen] = useState(() => isSettingsPath(location.pathname));
   useEffect(() => {
     if (isSettingsPath(location.pathname)) setSettingsOpen(true);
+  }, [location.pathname]);
+
+  // Auto-expand the Admin group when on any /admin path
+  const [adminOpen, setAdminOpen] = useState(() => location.pathname.startsWith('/admin'));
+  useEffect(() => {
+    if (location.pathname.startsWith('/admin')) setAdminOpen(true);
   }, [location.pathname]);
 
   return (
@@ -163,7 +216,8 @@ const Layout = ({ children, title }) => {
             if (item.children) {
               const isBilling = item.label === 'Billing';
               const isSettings = item.label === 'Settings';
-              const open = isBilling ? billingOpen : isSettings ? settingsOpen : true;
+              const isAdmin = item.label === 'Admin';
+              const open = isBilling ? billingOpen : isSettings ? settingsOpen : isAdmin ? adminOpen : true;
               return (
                 <React.Fragment key={item.label}>
                   <button
@@ -172,6 +226,7 @@ const Layout = ({ children, title }) => {
                       if (collapsed) { navigate(item.path); return; }
                       if (isBilling) setBillingOpen(o => !o);
                       else if (isSettings) setSettingsOpen(o => !o);
+                      else if (isAdmin) setAdminOpen(o => !o);
                     }}
                     title={collapsed ? item.label : undefined}
                     {...(item.tourKey ? { 'data-tour': item.tourKey } : {})}

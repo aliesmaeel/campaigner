@@ -1,15 +1,34 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
+import { createPortal } from 'react-dom';
+import { useParams } from 'react-router-dom';
 import { API_BASE as API } from '../config';
 import axios from 'axios';
-import { FaBuilding, FaUserShield, FaArrowLeft, FaPen, FaKey, FaCreditCard, FaTrash, FaSync, FaTasks, FaExternalLinkAlt, FaRedo, FaChartBar, FaFlask, FaEnvelopeOpenText, FaUndo } from 'react-icons/fa';
+import { FaBuilding, FaUserShield, FaArrowLeft, FaPen, FaKey, FaCreditCard, FaTrash, FaSync, FaTasks, FaExternalLinkAlt, FaRedo, FaChartBar, FaFlask, FaEnvelopeOpenText, FaUndo, FaEllipsisV, FaFileInvoiceDollar } from 'react-icons/fa';
 import Layout from '../components/Layout';
 import AdminDeliverabilityPanel from '../components/AdminDeliverabilityPanel';
 import AdminSimulatorContactsPanel from '../components/AdminSimulatorContactsPanel';
 
+const SECTION_TABS = {
+  operations: ['workspaces', 'admins', 'queue', 'deliverability', 'email-usage', 'resubscribes', 'simulator'],
+  billing: ['plans', 'subscriptions'],
+};
 
+const TAB_META = {
+  workspaces: { label: 'Workspaces', icon: FaBuilding },
+  admins: { label: 'Platform users', icon: FaUserShield },
+  queue: { label: 'Queue', icon: FaTasks },
+  deliverability: { label: 'Deliverability', icon: FaChartBar },
+  'email-usage': { label: 'Email usage', icon: FaEnvelopeOpenText },
+  resubscribes: { label: 'Resubscribes', icon: FaUndo },
+  simulator: { label: 'Simulator', icon: FaFlask },
+  plans: { label: 'Plans', icon: FaCreditCard },
+  subscriptions: { label: 'Subscriptions', icon: FaFileInvoiceDollar },
+};
 
 const AdminPanel = () => {
-  const [tab, setTab] = useState('workspaces');
+  const { section: sectionParam } = useParams();
+  const section = sectionParam === 'billing' ? 'billing' : 'operations';
+  const [tab, setTab] = useState(() => SECTION_TABS[section][0]);
   const [workspaces, setWorkspaces] = useState([]);
   const [users, setUsers] = useState([]);
   const [selected, setSelected] = useState(null);
@@ -39,6 +58,8 @@ const AdminPanel = () => {
   const [emailUsage, setEmailUsage] = useState(null);
   const [resubscribes, setResubscribes] = useState([]);
   const [resubDeleteId, setResubDeleteId] = useState(null);
+  const [presenceWindow, setPresenceWindow] = useState(45);
+  const [financeData, setFinanceData] = useState(null);
 
   const auth = () => ({ headers: { Authorization: `Bearer ${localStorage.getItem('token')}` } });
 
@@ -106,10 +127,28 @@ const AdminPanel = () => {
     }
   }, []);
 
+  const fetchFinance = useCallback(async () => {
+    setLoading(true);
+    setError('');
+    try {
+      const r = await axios.get(`${API}/admin/finance`, auth());
+      setFinanceData(r.data);
+    } catch (err) {
+      setError(err.response?.data?.message || 'Failed to load finance data');
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    setTab(prev => (SECTION_TABS[section].includes(prev) ? prev : SECTION_TABS[section][0]));
+  }, [section]);
+
   useEffect(() => {
     if (tab === 'workspaces') fetchWorkspaces();
     if (tab === 'admins') fetchUsers();
     if (tab === 'plans') fetchPlans();
+    if (tab === 'subscriptions') fetchFinance();
     if (tab === 'queue') fetchQueue();
     if (tab === 'email-usage') fetchEmailUsage();
     if (tab === 'resubscribes') fetchResubscribes();
@@ -121,13 +160,33 @@ const AdminPanel = () => {
       fetchUsers();
       fetchWorkspaces();
     }
-  }, [tab, fetchQueue, fetchEmailUsage, fetchResubscribes]);
+  }, [tab, fetchQueue, fetchEmailUsage, fetchResubscribes, fetchFinance]);
 
   useEffect(() => {
     if (tab !== 'queue') return undefined;
     const interval = setInterval(fetchQueue, 10000);
     return () => clearInterval(interval);
   }, [tab, fetchQueue]);
+
+  const fetchPresence = useCallback(async () => {
+    try {
+      const r = await axios.get(`${API}/admin/presence`, auth());
+      const byId = new Map((r.data?.users || []).map(p => [p.id, p.last_active_at]));
+      if (r.data?.window_seconds) setPresenceWindow(r.data.window_seconds);
+      setUsers(prev => prev.map(u =>
+        byId.has(u.id) ? { ...u, last_active_at: byId.get(u.id) } : u
+      ));
+    } catch {
+      // presence is best-effort; ignore transient failures
+    }
+  }, []);
+
+  useEffect(() => {
+    if (tab !== 'admins') return undefined;
+    fetchPresence();
+    const interval = setInterval(fetchPresence, 15000);
+    return () => clearInterval(interval);
+  }, [tab, fetchPresence]);
 
   const fetchPlans = async () => {
     setLoading(true);
@@ -252,6 +311,28 @@ const AdminPanel = () => {
     if (status === 'paused') return 'role-pill role-pill--member';
     return 'role-pill';
   };
+
+  const isUserOnline = (u) => {
+    if (!u.last_active_at) return false;
+    const last = new Date(u.last_active_at).getTime();
+    return Number.isFinite(last) && (Date.now() - last) <= presenceWindow * 1000;
+  };
+
+  const timeAgo = (value) => {
+    if (!value) return 'never';
+    const then = new Date(value).getTime();
+    if (!Number.isFinite(then)) return 'never';
+    const secs = Math.max(0, Math.round((Date.now() - then) / 1000));
+    if (secs < 60) return 'just now';
+    const mins = Math.round(secs / 60);
+    if (mins < 60) return `${mins}m ago`;
+    const hours = Math.round(mins / 60);
+    if (hours < 24) return `${hours}h ago`;
+    const days = Math.round(hours / 24);
+    return `${days}d ago`;
+  };
+
+  const onlineCount = users.filter(isUserOnline).length;
 
   const fetchWorkspaces = async () => {
     setLoading(true);
@@ -436,54 +517,18 @@ const AdminPanel = () => {
     <Layout title="Admin panel">
       <div className="page-toolbar">
         <div className="page-toolbar__left">
-          <button
-            className={`btn btn--sm ${tab === 'workspaces' ? 'btn--primary' : 'btn--secondary'}`}
-            onClick={() => setTab('workspaces')}
-          >
-            <FaBuilding /> Workspaces
-          </button>
-          <button
-            className={`btn btn--sm ${tab === 'admins' ? 'btn--primary' : 'btn--secondary'}`}
-            onClick={() => setTab('admins')}
-          >
-            <FaUserShield /> Platform users
-          </button>
-          <button
-            className={`btn btn--sm ${tab === 'plans' ? 'btn--primary' : 'btn--secondary'}`}
-            onClick={() => setTab('plans')}
-          >
-            <FaCreditCard /> Plans
-          </button>
-          <button
-            className={`btn btn--sm ${tab === 'queue' ? 'btn--primary' : 'btn--secondary'}`}
-            onClick={() => setTab('queue')}
-          >
-            <FaTasks /> Queue
-          </button>
-          <button
-            className={`btn btn--sm ${tab === 'deliverability' ? 'btn--primary' : 'btn--secondary'}`}
-            onClick={() => setTab('deliverability')}
-          >
-            <FaChartBar /> Deliverability
-          </button>
-          <button
-            className={`btn btn--sm ${tab === 'email-usage' ? 'btn--primary' : 'btn--secondary'}`}
-            onClick={() => setTab('email-usage')}
-          >
-            <FaEnvelopeOpenText /> Email usage
-          </button>
-          <button
-            className={`btn btn--sm ${tab === 'resubscribes' ? 'btn--primary' : 'btn--secondary'}`}
-            onClick={() => setTab('resubscribes')}
-          >
-            <FaUndo /> Resubscribes
-          </button>
-          <button
-            className={`btn btn--sm ${tab === 'simulator' ? 'btn--primary' : 'btn--secondary'}`}
-            onClick={() => setTab('simulator')}
-          >
-            <FaFlask /> Simulator
-          </button>
+          {SECTION_TABS[section].map(key => {
+            const Icon = TAB_META[key].icon;
+            return (
+              <button
+                key={key}
+                className={`btn btn--sm ${tab === key ? 'btn--primary' : 'btn--secondary'}`}
+                onClick={() => setTab(key)}
+              >
+                <Icon /> {TAB_META[key].label}
+              </button>
+            );
+          })}
         </div>
         {tab === 'plans' && (
           <button className="btn btn--primary btn--sm" onClick={openCreatePlan}>+ New plan</button>
@@ -505,6 +550,11 @@ const AdminPanel = () => {
         )}
         {tab === 'resubscribes' && (
           <button className="btn btn--secondary btn--sm" onClick={fetchResubscribes} disabled={loading}>
+            <FaSync /> Refresh
+          </button>
+        )}
+        {tab === 'subscriptions' && (
+          <button className="btn btn--secondary btn--sm" onClick={fetchFinance} disabled={loading}>
             <FaSync /> Refresh
           </button>
         )}
@@ -845,46 +895,66 @@ const AdminPanel = () => {
       )}
 
       {tab === 'admins' && (
-        <div className="data-surface" style={{ overflowX: 'auto' }}>
+        <div className="data-surface">
+          <div className="presence-summary">
+            <span className="presence-dot presence-dot--online" />
+            <strong>{onlineCount}</strong>
+            <span className="presence-summary__label">
+              {onlineCount === 1 ? 'user online now' : 'users online now'}
+            </span>
+          </div>
           {loading ? (
             <div style={{ padding: 24 }}>Loading…</div>
           ) : (
-            <table className="admin-table">
+            <table className="admin-table admin-table--users">
               <thead>
-                <tr><th>Name</th><th>Email</th><th>Status</th><th>Joined</th><th></th></tr>
+                <tr><th>Name</th><th>Email</th><th>Status</th><th>Activity</th><th>Joined</th><th aria-label="Actions"></th></tr>
               </thead>
               <tbody>
                 {users.map(u => (
                   <tr key={u.id}>
                     <td>{u.name}</td>
-                    <td>{u.email}</td>
+                    <td><span className="cell-truncate" title={u.email}>{u.email}</span></td>
                     <td>{u.is_super_admin
                       ? <span className="role-pill role-pill--owner">super admin</span>
                       : <span className="role-pill role-pill--member">user</span>}</td>
+                    <td>
+                      {isUserOnline(u) ? (
+                        <span className="presence-badge presence-badge--online">
+                          <span className="presence-dot presence-dot--online" /> Online
+                        </span>
+                      ) : (
+                        <span className="presence-badge presence-badge--offline" title={u.last_active_at ? new Date(u.last_active_at).toLocaleString() : 'No activity recorded'}>
+                          <span className="presence-dot presence-dot--offline" /> Offline
+                          <span className="presence-badge__seen">· {timeAgo(u.last_active_at)}</span>
+                        </span>
+                      )}
+                    </td>
                     <td style={{ color: 'var(--text-muted)', fontSize: 13 }}>
                       {u.created_at ? new Date(u.created_at).toLocaleDateString() : '—'}
                     </td>
                     <td>
-                      <div style={{ display: 'flex', gap: 6, justifyContent: 'flex-end', flexWrap: 'wrap' }}>
-                        <button className="btn btn--secondary btn--sm" onClick={() => openEdit(u)} title="Edit user">
-                          <FaPen /> Edit
-                        </button>
-                        <button className="btn btn--secondary btn--sm" onClick={() => openPassword(u)} title="Reset password">
-                          <FaKey /> Password
-                        </button>
-                        {u.is_super_admin
-                          ? <button className="btn btn--danger btn--sm" onClick={() => demote(u)}>Demote</button>
-                          : <button className="btn btn--primary btn--sm" onClick={() => promote(u)}>Make admin</button>}
-                        {String(u.id) !== String(currentUserId) && (
-                          <button
-                            className="btn btn--danger btn--sm"
-                            onClick={() => deleteUser(u)}
-                            disabled={deleteUserId === u.id}
-                            title="Delete user"
-                          >
-                            <FaTrash /> {deleteUserId === u.id ? 'Deleting…' : 'Delete'}
+                      <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
+                        <RowActionsMenu>
+                          <button className="row-menu__item" onClick={() => openEdit(u)}>
+                            <FaPen /> Edit
                           </button>
-                        )}
+                          <button className="row-menu__item" onClick={() => openPassword(u)}>
+                            <FaKey /> Password
+                          </button>
+                          {u.is_super_admin
+                            ? <button className="row-menu__item row-menu__item--danger" onClick={() => demote(u)}><FaUserShield /> Demote</button>
+                            : <button className="row-menu__item" onClick={() => promote(u)}><FaUserShield /> Make admin</button>}
+                          {String(u.id) !== String(currentUserId) && (
+                            <button
+                              className="row-menu__item row-menu__item--danger"
+                              onClick={() => deleteUser(u)}
+                              disabled={deleteUserId === u.id}
+                            >
+                              <FaTrash /> {deleteUserId === u.id ? 'Deleting…' : 'Delete'}
+                            </button>
+                          )}
+                        </RowActionsMenu>
                       </div>
                     </td>
                   </tr>
@@ -961,6 +1031,10 @@ const AdminPanel = () => {
       {tab === 'simulator' && (
         <AdminSimulatorContactsPanel users={users} workspaces={workspaces} auth={auth} />
       )}
+
+      {tab === 'subscriptions' && (
+        <SubscriptionsPanel data={financeData} loading={loading} />
+      )}
     </Layout>
   );
 };
@@ -1033,6 +1107,123 @@ const Stat = ({ label, value }) => (
   </div>
 );
 
+const formatMoneyMap = (map) => {
+  if (!map || Object.keys(map).length === 0) return '—';
+  return Object.entries(map)
+    .map(([currency, cents]) => `${currencySymbol(currency)}${(cents / 100).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`)
+    .join(' · ');
+};
+
+const planAmount = (plan) => {
+  if (!plan) return '—';
+  const per = plan.interval === 'year' ? '/yr' : '/mo';
+  return `${currencySymbol(plan.currency)}${(plan.price_cents / 100).toFixed(2)} ${(plan.currency || 'usd').toUpperCase()}${per}`;
+};
+
+const SubscriptionsPanel = ({ data, loading }) => {
+  if (loading && !data) {
+    return <div className="data-surface" style={{ padding: 24 }}>Loading…</div>;
+  }
+  if (!data) {
+    return (
+      <div className="empty-state">
+        <FaFileInvoiceDollar className="empty-state__icon" />
+        <h3 className="empty-state__title">No finance data</h3>
+        <p style={{ color: 'var(--text-muted)', fontSize: 14 }}>Could not load subscription and revenue data.</p>
+      </div>
+    );
+  }
+
+  const subs = data.subscriptions || [];
+  const revenueValue = data.revenue_to_date
+    ? formatMoneyMap(data.revenue_to_date)
+    : (data.revenue_error || 'Unavailable');
+  const isLive = data.stripe_mode === 'live';
+
+  return (
+    <>
+      {data.stripe_mode && (
+        <div style={{ marginBottom: 12 }}>
+          <span
+            title={isLive
+              ? 'Connected to live Stripe keys. These are real payments.'
+              : 'Connected to test/sandbox Stripe keys. These are test payments, not real money.'}
+            style={{
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: 6,
+              padding: '4px 10px',
+              borderRadius: 999,
+              fontSize: 12,
+              fontWeight: 600,
+              letterSpacing: 0.3,
+              textTransform: 'uppercase',
+              color: isLive ? '#047857' : '#b45309',
+              background: isLive ? 'rgba(16, 185, 129, 0.12)' : 'rgba(245, 158, 11, 0.12)',
+              border: `1px solid ${isLive ? 'rgba(16, 185, 129, 0.35)' : 'rgba(245, 158, 11, 0.35)'}`,
+            }}
+          >
+            <span style={{ width: 7, height: 7, borderRadius: '50%', background: isLive ? '#10b981' : '#f59e0b' }} />
+            {isLive ? 'Stripe: Live mode' : 'Stripe: Test mode'}
+          </span>
+        </div>
+      )}
+
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: 12, marginBottom: 16 }}>
+        <Stat label="Active subscriptions" value={formatCount(data.active_subscriptions)} />
+        <Stat label="Revenue to date" value={revenueValue} />
+        <Stat label="Expected next month" value={formatMoneyMap(data.expected_next_month)} />
+      </div>
+
+      {data.mrr && Object.keys(data.mrr).length > 0 && (
+        <div style={{ marginBottom: 16, fontSize: 13, color: 'var(--text-muted)' }}>
+          Current monthly recurring revenue: <strong style={{ color: 'var(--text-primary)' }}>{formatMoneyMap(data.mrr)}</strong>
+        </div>
+      )}
+
+      <div className="data-surface">
+        <div style={{ padding: '14px 16px', borderBottom: '1px solid var(--glass-border)', fontWeight: 600 }}>
+          Active subscribers
+        </div>
+        {subs.length === 0 ? (
+          <div style={{ padding: 24, color: 'var(--text-muted)' }}>No active subscriptions</div>
+        ) : (
+          <table className="admin-table admin-table--users">
+            <thead>
+              <tr>
+                <th>Customer</th><th>Plan</th><th>Amount</th><th>Status</th><th>Renews</th><th>Scheduled change</th>
+              </tr>
+            </thead>
+            <tbody>
+              {subs.map(s => (
+                <tr key={s.id}>
+                  <td>
+                    <div style={{ fontWeight: 600 }}>{s.name}</div>
+                    <span className="cell-truncate" title={s.email} style={{ color: 'var(--text-muted)', fontSize: 12 }}>{s.email}</span>
+                  </td>
+                  <td>{s.plan?.name || '—'}</td>
+                  <td style={{ fontVariantNumeric: 'tabular-nums' }}>{planAmount(s.plan)}</td>
+                  <td><span className="role-pill role-pill--member">{s.status || '—'}</span></td>
+                  <td style={{ color: 'var(--text-muted)', fontSize: 13 }}>
+                    {s.current_period_end ? new Date(s.current_period_end).toLocaleDateString() : '—'}
+                  </td>
+                  <td style={{ fontSize: 13 }}>
+                    {s.canceled_at
+                      ? <span style={{ color: 'var(--danger, #dc2626)' }}>Cancels at period end</span>
+                      : s.next_plan_name
+                        ? <span style={{ color: '#d97706' }}>Downgrades to {s.next_plan_name}</span>
+                        : <span style={{ color: 'var(--text-muted)' }}>—</span>}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
+      </div>
+    </>
+  );
+};
+
 const ResubscribesPanel = ({ rows, loading, onDelete, deletingId }) => {
   if (loading && rows.length === 0) {
     return <div className="data-surface" style={{ padding: 24 }}>Loading…</div>;
@@ -1099,6 +1290,68 @@ const ResubscribesPanel = ({ rows, loading, onDelete, deletingId }) => {
 const thStyle = { textAlign: 'left', padding: '10px 14px', fontSize: 11, textTransform: 'uppercase', letterSpacing: '0.06em', fontWeight: 700, color: 'var(--text-muted)' };
 const tdStyle = { padding: '12px 14px', fontSize: 14, color: 'var(--text-primary)' };
 
+const RowActionsMenu = ({ children }) => {
+  const [open, setOpen] = useState(false);
+  const [pos, setPos] = useState({ top: 0, left: 0 });
+  const triggerRef = useRef(null);
+  const menuRef = useRef(null);
+  const MENU_WIDTH = 190;
+
+  useEffect(() => {
+    if (!open) return undefined;
+    const onDocMouseDown = (e) => {
+      if (menuRef.current?.contains(e.target) || triggerRef.current?.contains(e.target)) return;
+      setOpen(false);
+    };
+    const close = () => setOpen(false);
+    document.addEventListener('mousedown', onDocMouseDown);
+    window.addEventListener('scroll', close, true);
+    window.addEventListener('resize', close);
+    return () => {
+      document.removeEventListener('mousedown', onDocMouseDown);
+      window.removeEventListener('scroll', close, true);
+      window.removeEventListener('resize', close);
+    };
+  }, [open]);
+
+  const toggle = () => {
+    if (!open && triggerRef.current) {
+      const r = triggerRef.current.getBoundingClientRect();
+      setPos({ top: r.bottom + 4, left: Math.max(8, r.right - MENU_WIDTH) });
+    }
+    setOpen(o => !o);
+  };
+
+  return (
+    <>
+      <button
+        ref={triggerRef}
+        type="button"
+        className="row-menu__trigger"
+        onClick={toggle}
+        aria-label="Actions"
+        aria-haspopup="menu"
+        aria-expanded={open}
+        title="Actions"
+      >
+        <FaEllipsisV />
+      </button>
+      {open && createPortal(
+        <div
+          ref={menuRef}
+          className="row-menu__dropdown"
+          role="menu"
+          style={{ position: 'fixed', top: pos.top, left: pos.left, width: MENU_WIDTH }}
+          onClick={() => setOpen(false)}
+        >
+          {children}
+        </div>,
+        document.querySelector('.app-shell') || document.body
+      )}
+    </>
+  );
+};
+
 const QueueJobTable = ({ title, jobs, emptyMessage, formatJobTime, showException, onRetry, retryingId }) => (
   <div className="data-surface" style={{ overflowX: 'auto', marginBottom: 16 }}>
     <div style={{ padding: '14px 16px', borderBottom: '1px solid var(--glass-border)', fontWeight: 600 }}>{title}</div>
@@ -1109,6 +1362,7 @@ const QueueJobTable = ({ title, jobs, emptyMessage, formatJobTime, showException
         <thead>
           <tr>
             <th>Job</th>
+            <th>Owner</th>
             <th>Queue</th>
             <th>Status</th>
             <th>Created</th>
@@ -1121,6 +1375,7 @@ const QueueJobTable = ({ title, jobs, emptyMessage, formatJobTime, showException
           {jobs.map((job) => (
             <tr key={job.id}>
               <td style={{ fontSize: 13 }}>{job.name}</td>
+              <td style={{ fontSize: 13 }}>{job.owner_email || '—'}</td>
               <td>{job.queue}</td>
               <td>{job.status || '—'}</td>
               <td style={{ color: 'var(--text-muted)', fontSize: 13 }}>{formatJobTime(job.created_at)}</td>

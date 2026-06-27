@@ -8,7 +8,7 @@ use App\Models\Campaign;
 use App\Models\Contact;
 use App\Models\Workspace;
 use App\Support\CampaignAudience;
-use App\Support\PlanLimits;
+use App\Support\CampaignSendGuard;
 use App\Support\EmailHtml;
 use App\Support\WorkspaceSending;
 use App\Services\CampaignEngagementService;
@@ -423,27 +423,18 @@ class CampaignController extends Controller
 
     private function planLimitErrorForSend(Workspace $workspace, Campaign $campaign): ?JsonResponse
     {
-        $owner = $workspace->owner;
-        if (!$owner) {
+        $info = CampaignSendGuard::monthlyLimitInfo($workspace, $campaign);
+        if ($info === null) {
             return null;
         }
 
-        $limits = PlanLimits::for($owner);
-        $used = PlanLimits::emailsUsedThisMonth($owner);
-        $audience = PlanLimits::recipientsForCampaign($campaign);
-        $monthlyLimit = $limits['emails_per_month_limit'];
-        if ($monthlyLimit !== null && ($used + $audience) > $monthlyLimit) {
-            $remaining = max(0, $monthlyLimit - $used);
-            return response()->json([
-                'message' => "Sending this campaign would exceed your monthly email limit ({$monthlyLimit}) on the {$limits['plan_name']} plan. You have {$remaining} email(s) left and this campaign would send to {$audience} contacts. Upgrade your plan to send more.",
-                'limit_reached' => 'emails_per_month',
-                'used' => $used,
-                'limit' => $monthlyLimit,
-                'audience' => $audience,
-            ], 402);
-        }
-
-        return null;
+        return response()->json([
+            'message' => "Sending this campaign would exceed your monthly email limit ({$info['limit']}) on the {$info['plan_name']} plan. You have {$info['remaining']} email(s) left and this campaign would send to {$info['audience']} contacts. Upgrade your plan to send more.",
+            'limit_reached' => 'emails_per_month',
+            'used' => $info['used'],
+            'limit' => $info['limit'],
+            'audience' => $info['audience'],
+        ], 402);
     }
 
     private function authorizeCampaign(Workspace $workspace, Campaign $campaign): void

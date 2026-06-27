@@ -21,3 +21,9 @@ Schedule::call(function () {
 })->dailyAt('03:00');
 
 Schedule::command('gdpr:apply-retention-policies')->dailyAt('02:00');
+
+// Dispatch recurring newsletters whose next run time has arrived.
+Schedule::command('newsletters:dispatch-due')->everyMinute()->withoutOverlapping();
+
+// Dispatch one-time scheduled campaigns whose scheduled_at has passed.
+Schedule::command('campaigns:dispatch-scheduled')->everyMinute()->withoutOverlapping();
