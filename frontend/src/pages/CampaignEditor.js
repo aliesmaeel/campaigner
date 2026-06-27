@@ -35,6 +35,7 @@ export default function CampaignEditor() {
   const [selectedTemplateHtml, setSelectedTemplateHtml] = useState('');
   const [selectedTemplateJson, setSelectedTemplateJson] = useState('');
   const [editorMode, setEditorMode] = useState(false);
+  const [editorInit, setEditorInit] = useState({ html: '', json: '' });
   const [savedHtml, setSavedHtml]   = useState('');
   const [savedJson, setSavedJson]   = useState('');
 
@@ -233,6 +234,9 @@ export default function CampaignEditor() {
       );
       setSavedHtml(html);
       setSavedJson(json);
+      setSelectedTemplate('custom');
+      setSelectedTemplateHtml('');
+      setSelectedTemplateJson('');
       setEditorMode(false);
       setStep(2);
     } catch (e) { setError(e.response?.data?.message || 'Failed to save design'); }
@@ -319,6 +323,9 @@ export default function CampaignEditor() {
     if (hasNewTemplateSelection && savedHtml) {
       if (!window.confirm('Replace your current design with the selected template?')) return;
     }
+    setEditorInit(hasNewTemplateSelection
+      ? { html: selectedTemplateHtml, json: selectedTemplateJson }
+      : { html: savedHtml, json: savedJson });
     setEditorMode(true);
   };
 
@@ -334,8 +341,8 @@ export default function CampaignEditor() {
       <div style={{ position: 'fixed', inset: 0, zIndex: 1000, background: '#1a1a2e', display: 'flex', flexDirection: 'column' }}>
         <div style={{ flex: 1, overflow: 'hidden' }}>
           <EasyEmailEditor
-            initialHtml={savedHtml || selectedTemplateHtml}
-            initialJson={savedJson || selectedTemplateJson || null}
+            initialHtml={editorInit.html}
+            initialJson={editorInit.json || null}
             subject={details.subject}
             onSave={handleDesignSave}
             onSaveTemplate={handleSaveTemplate}
@@ -482,7 +489,7 @@ export default function CampaignEditor() {
               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 12 }}>
                 <span style={{ fontSize: 14, color: '#22c55e', fontWeight: 600 }}>✓ Email design saved</span>
                 {!isSent && (
-                  <button className="btn btn--secondary btn--sm" onClick={() => setEditorMode(true)}>Edit Design</button>
+                  <button className="btn btn--secondary btn--sm" onClick={() => { setEditorInit({ html: savedHtml, json: savedJson }); setEditorMode(true); }}>Edit Design</button>
                 )}
               </div>
               <iframe

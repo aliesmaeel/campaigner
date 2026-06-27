@@ -45,6 +45,7 @@ export default function NewsletterEditor() {
   const [selectedTemplateHtml, setSelectedTemplateHtml] = useState('');
   const [selectedTemplateJson, setSelectedTemplateJson] = useState('');
   const [editorMode, setEditorMode] = useState(false);
+  const [editorInit, setEditorInit] = useState({ html: '', json: '' });
   const [savedHtml, setSavedHtml] = useState('');
   const [savedJson, setSavedJson] = useState('');
 
@@ -177,6 +178,9 @@ export default function NewsletterEditor() {
       );
       setSavedHtml(html);
       setSavedJson(json);
+      setSelectedTemplate('custom');
+      setSelectedTemplateHtml('');
+      setSelectedTemplateJson('');
       setEditorMode(false);
       setStep(2);
     } catch (e) { setError(e.response?.data?.message || 'Failed to save design'); }
@@ -315,6 +319,9 @@ export default function NewsletterEditor() {
     if (hasNewTemplateSelection && savedHtml) {
       if (!window.confirm('Replace your current design with the selected template?')) return;
     }
+    setEditorInit(hasNewTemplateSelection
+      ? { html: selectedTemplateHtml, json: selectedTemplateJson }
+      : { html: savedHtml, json: savedJson });
     setEditorMode(true);
   };
 
@@ -329,8 +336,8 @@ export default function NewsletterEditor() {
       <div style={{ position: 'fixed', inset: 0, zIndex: 1000, background: '#1a1a2e', display: 'flex', flexDirection: 'column' }}>
         <div style={{ flex: 1, overflow: 'hidden' }}>
           <EasyEmailEditor
-            initialHtml={savedHtml || selectedTemplateHtml}
-            initialJson={savedJson || selectedTemplateJson || null}
+            initialHtml={editorInit.html}
+            initialJson={editorInit.json || null}
             subject={details.subject}
             onSave={handleDesignSave}
             onSaveTemplate={handleSaveTemplate}
@@ -400,6 +407,9 @@ export default function NewsletterEditor() {
       {step === 0 && (
         <div className="camp-card">
           <h3 className="camp-card__title">Newsletter Details</h3>
+          <p style={{ fontSize: 13, color: 'var(--text-muted)', marginTop: -4, marginBottom: 20 }}>
+            Changes apply to future sends only — emails already sent are not affected.
+          </p>
           <div className="luxury-modal-field">
             <label className="luxury-modal-label">Newsletter Name *</label>
             <input className="luxury-modal-input" value={details.name} onChange={e => setDetails({ ...details, name: e.target.value })} />
@@ -443,12 +453,15 @@ export default function NewsletterEditor() {
       {step === 1 && (
         <div className="camp-card">
           <h3 className="camp-card__title">Email Design</h3>
+          <p style={{ fontSize: 13, color: 'var(--text-muted)', marginTop: -4, marginBottom: 20 }}>
+            Changes apply to future sends only — emails already sent are not affected.
+          </p>
 
           {savedHtml && (
             <div style={{ marginBottom: 24 }}>
               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 12 }}>
                 <span style={{ fontSize: 14, color: '#22c55e', fontWeight: 600 }}>✓ Email design saved</span>
-                <button className="btn btn--secondary btn--sm" onClick={() => setEditorMode(true)}>Edit Design</button>
+                <button className="btn btn--secondary btn--sm" onClick={() => { setEditorInit({ html: savedHtml, json: savedJson }); setEditorMode(true); }}>Edit Design</button>
               </div>
               <iframe
                 srcDoc={savedHtml}
