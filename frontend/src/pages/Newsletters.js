@@ -48,6 +48,60 @@ const scheduleLabel = (n) => {
   return `Weekly · ${DOW_SHORT[n.day_of_week ?? 1]} · ${n.send_time}`;
 };
 
+const relativeWhen = (date) => {
+  const now = new Date();
+  const diffMs = date - now;
+  const diffDays = Math.round(diffMs / 86400000);
+  if (diffMs < 0) return 'Now';
+  if (diffDays === 0) return 'Today';
+  if (diffDays === 1) return 'Tomorrow';
+  if (diffDays < 7) return `In ${diffDays} days`;
+  if (diffDays < 14) return 'Next week';
+  return `In ${Math.round(diffDays / 7)} weeks`;
+};
+
+const UpcomingSends = ({ newsletters, workspaceId, navigate }) => {
+  const upcoming = newsletters
+    .filter(n => n.status === 'active' && n.next_run_at)
+    .map(n => ({ ...n, _next: new Date(n.next_run_at) }))
+    .sort((a, b) => a._next - b._next);
+
+  if (upcoming.length === 0) return null;
+
+  return (
+    <div className="upcoming-sends">
+      <div className="upcoming-sends__header">
+        <span className="upcoming-sends__title">Upcoming sends</span>
+        <span className="upcoming-sends__count">{upcoming.length} scheduled</span>
+      </div>
+      <div className="upcoming-sends__list">
+        {upcoming.map(n => (
+          <button
+            key={n.id}
+            type="button"
+            className="upcoming-send-row"
+            onClick={() => navigate(`/workspaces/${workspaceId}/newsletters/${n.id}/edit`)}
+          >
+            <span className="upcoming-send-row__dot" />
+            <span className="upcoming-send-row__main">
+              <span className="upcoming-send-row__name">{n.name}</span>
+              <span className="upcoming-send-row__schedule">{scheduleLabel(n)}</span>
+            </span>
+            <span className="upcoming-send-row__when">
+              <span className="upcoming-send-row__date">
+                {n._next.toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' })}
+                {', '}
+                {n._next.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })}
+              </span>
+              <span className="upcoming-send-row__rel">{relativeWhen(n._next)}</span>
+            </span>
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+};
+
 const blankForm = () => ({
   name: '',
   subject: '',
@@ -260,6 +314,8 @@ export default function Newsletters() {
           </div>
         ))}
       </div>
+
+      {!loading && <UpcomingSends newsletters={newsletters} workspaceId={workspaceId} navigate={navigate} />}
 
       <div className="data-surface">
         {loading ? <SkeletonRows /> : newsletters.length === 0 ? (

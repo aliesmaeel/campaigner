@@ -8,6 +8,7 @@ export const PUBLIC_NAV_ITEMS = [
   { label: 'Who we are', hash: 'who-we-are' },
   { label: 'Features', hash: 'features' },
   { label: 'Forms', hash: 'forms' },
+  { label: 'Newsletters', hash: 'newsletters' },
   { label: 'Designs', hash: 'designs' },
   { label: 'Pricing', hash: 'pricing' },
   { label: 'About', to: '/about' },

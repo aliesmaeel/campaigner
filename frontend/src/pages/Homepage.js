@@ -120,6 +120,7 @@ const Homepage = () => {
             { t: 'Export engagement data', d: 'Download CSV lists of contacts who opened, clicked, unsubscribed, or reported spam.', i: '📥' },
             { t: 'Website form integration', d: 'Connect any website form with one embed snippet. Submissions flow straight into your contacts with smart field mapping, rate limiting, and GDPR consent tracking.', i: '🔗', isNew: true },
             { t: 'Automated email cycles', d: 'Trigger a welcome email and a full drip sequence the moment someone submits your form — with tags, custom delays, and your own templates.', i: '🔄', isNew: true },
+            { t: 'Scheduled newsletters', d: 'Set up recurring newsletters that send themselves every week or month — pick the day, time, and timezone once, then let them run on autopilot.', i: '🗞️', isNew: true },
           ].map(f => (
             <div key={f.t} style={{ ...styles.featureCard, ...(f.isNew ? styles.featureCardNew : {}) }}>
               <div style={styles.featureIconRow}>
@@ -293,6 +294,87 @@ const Homepage = () => {
         </div>
       </section>
 
+      <section id="newsletters" style={styles.newsletterSection}>
+        <div style={styles.newsletterInner} className="tracking-inner">
+          <div style={styles.trackingCopy}>
+            <span style={styles.newsletterEyebrow}>New · Recurring newsletters</span>
+            <h2 style={styles.trackingH2}>Schedule a newsletter once — it sends itself, forever</h2>
+            <p style={styles.trackingLead}>
+              Design your email, choose how often it goes out, and Campaigner takes it from there.
+              Whether it's a weekly digest or a monthly update, your audience hears from you on time —
+              automatically, in their timezone.
+            </p>
+            <ul style={styles.trackingList}>
+              {[
+                { t: 'Weekly or monthly cadence', d: 'Pick a day of the week or day of the month and the exact send time — set it once and forget it.' },
+                { t: 'Timezone-aware delivery', d: 'Newsletters go out at the right local time, so your 9am send really lands at 9am.' },
+                { t: 'Pause, resume, or send now', d: 'Stay in control. Pause a schedule, resume it later, or fire off an instant send between cycles.' },
+                { t: 'Targeted audiences', d: 'Send to everyone or to specific tagged segments — each newsletter reaches exactly the right contacts.' },
+              ].map((item) => (
+                <li key={item.t} style={styles.trackingListItem}>
+                  <span style={styles.trackingCheck}>✓</span>
+                  <div>
+                    <div style={styles.trackingItemTitle}>{item.t}</div>
+                    <div style={styles.trackingItemDesc}>{item.d}</div>
+                  </div>
+                </li>
+              ))}
+            </ul>
+            <Link to="/signup" style={{ ...styles.btnPrimaryLg, display: 'inline-block', marginTop: 28 }}>
+              Schedule your first newsletter →
+            </Link>
+          </div>
+          <div style={styles.newsletterPreview}>
+            <div style={styles.nlCard}>
+              <div style={styles.nlCardHeader}>
+                <div>
+                  <div style={styles.nlCardTitle}>Weekly Digest</div>
+                  <div style={styles.nlCardSubject}>Your weekly roundup 🗞️</div>
+                </div>
+                <span style={styles.nlActiveBadge}>● Active</span>
+              </div>
+              <div style={styles.nlMetaRow}>
+                <div style={styles.nlMetaCell}>
+                  <div style={styles.nlMetaLabel}>Schedule</div>
+                  <div style={styles.nlMetaValue}>Weekly · Mon · 09:00</div>
+                </div>
+                <div style={styles.nlMetaCell}>
+                  <div style={styles.nlMetaLabel}>Timezone</div>
+                  <div style={styles.nlMetaValue}>Europe/London</div>
+                </div>
+              </div>
+              <div style={styles.nlMetaRow}>
+                <div style={styles.nlMetaCell}>
+                  <div style={styles.nlMetaLabel}>Audience</div>
+                  <div style={styles.nlMetaValue}>All contacts</div>
+                </div>
+                <div style={styles.nlMetaCell}>
+                  <div style={styles.nlMetaLabel}>Next run</div>
+                  <div style={styles.nlMetaValue}>Mon, 9:00 AM</div>
+                </div>
+              </div>
+            </div>
+            <div style={styles.nlScheduleCard}>
+              <div style={styles.trackingPreviewTitle}>Upcoming sends</div>
+              {[
+                { date: 'Mon, Jun 30', label: 'This week', status: 'Scheduled' },
+                { date: 'Mon, Jul 7', label: 'Next week', status: 'Scheduled' },
+                { date: 'Mon, Jul 14', label: 'In 2 weeks', status: 'Scheduled' },
+              ].map((row) => (
+                <div key={row.date} style={styles.nlSendRow}>
+                  <span style={styles.nlSendDot} />
+                  <div style={styles.nlSendInfo}>
+                    <span style={styles.nlSendDate}>{row.date}</span>
+                    <span style={styles.nlSendLabel}>{row.label}</span>
+                  </div>
+                  <span style={styles.nlSendStatus}>{row.status}</span>
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+      </section>
+
       <DesignShowcase />
 
       <section id="pricing" style={styles.section}>
@@ -453,6 +535,26 @@ const styles = {
   cycleDay: { fontSize: 12, fontWeight: 700, width: 44, flexShrink: 0 },
   cycleDot: { width: 8, height: 8, borderRadius: '50%', background: '#cbd5e1', flexShrink: 0 },
   cycleStepTitle: { fontSize: 14, color: '#334155', fontWeight: 500 },
+  newsletterSection: { padding: '80px 24px', background: 'linear-gradient(180deg, #FFFFFF 0%, #EEF4FF 100%)' },
+  newsletterInner: { maxWidth: 1100, margin: '0 auto', display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 48, alignItems: 'center' },
+  newsletterEyebrow: { display: 'inline-block', padding: '6px 14px', borderRadius: 999, background: 'rgba(37,99,235,0.12)', color: '#2563EB', fontWeight: 700, fontSize: 12, letterSpacing: 0.3, marginBottom: 16 },
+  newsletterPreview: { display: 'flex', flexDirection: 'column', gap: 14 },
+  nlCard: { background: 'rgba(255,255,255,0.92)', backdropFilter: 'blur(12px)', border: '1px solid rgba(15,23,42,0.08)', borderRadius: 16, padding: 22, boxShadow: '0 20px 50px rgba(15,23,42,0.08)' },
+  nlCardHeader: { display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 12, marginBottom: 18 },
+  nlCardTitle: { fontSize: 17, fontWeight: 700, color: '#0F172A' },
+  nlCardSubject: { fontSize: 13, color: '#94a3b8', marginTop: 3 },
+  nlActiveBadge: { fontSize: 11, fontWeight: 700, color: '#16a34a', background: 'rgba(22,163,74,0.1)', padding: '5px 11px', borderRadius: 999, whiteSpace: 'nowrap', flexShrink: 0 },
+  nlMetaRow: { display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12, marginBottom: 12 },
+  nlMetaCell: { background: '#F7F9FC', borderRadius: 10, padding: '10px 12px' },
+  nlMetaLabel: { fontSize: 10, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.06em', color: '#94a3b8', marginBottom: 4 },
+  nlMetaValue: { fontSize: 13, fontWeight: 600, color: '#0F172A' },
+  nlScheduleCard: { background: 'rgba(255,255,255,0.92)', backdropFilter: 'blur(12px)', border: '1px solid rgba(15,23,42,0.08)', borderRadius: 16, padding: 22, boxShadow: '0 20px 50px rgba(15,23,42,0.08)' },
+  nlSendRow: { display: 'flex', alignItems: 'center', gap: 12, padding: '10px 0', borderBottom: '1px solid rgba(15,23,42,0.05)' },
+  nlSendDot: { width: 9, height: 9, borderRadius: '50%', background: '#2563EB', flexShrink: 0 },
+  nlSendInfo: { display: 'flex', flexDirection: 'column', flex: 1 },
+  nlSendDate: { fontSize: 14, fontWeight: 600, color: '#0F172A' },
+  nlSendLabel: { fontSize: 12, color: '#94a3b8', marginTop: 1 },
+  nlSendStatus: { fontSize: 11, fontWeight: 600, color: '#2563EB', background: 'rgba(37,99,235,0.1)', padding: '4px 10px', borderRadius: 999, flexShrink: 0 },
   section: { padding: '80px 24px', maxWidth: 1100, margin: '0 auto' },
   aboutCard: {
     maxWidth: 720,

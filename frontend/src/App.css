@@ -3650,6 +3650,49 @@ select.luxury-modal-input { appearance: none; cursor: pointer; }
 .campaign-stat-card__value { font-size: 26px; font-weight: 700; line-height: 1; }
 .campaign-stat-card__label { font-size: 12px; color: #6b7280; margin-top: 4px; text-transform: uppercase; letter-spacing: 0.05em; }
 
+.upcoming-sends {
+  background: var(--bg-card, rgba(255,255,255,0.03));
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 16px 20px;
+  margin-bottom: 20px;
+}
+.upcoming-sends__header {
+  display: flex; align-items: baseline; justify-content: space-between; gap: 12px;
+  margin-bottom: 8px;
+}
+.upcoming-sends__title {
+  font-size: 13px; font-weight: 700; color: var(--text-primary);
+  text-transform: uppercase; letter-spacing: 0.05em;
+}
+.upcoming-sends__count { font-size: 12px; color: var(--text-muted); font-weight: 600; }
+.upcoming-sends__list { display: flex; flex-direction: column; }
+.upcoming-send-row {
+  display: flex; align-items: center; gap: 12px; width: 100%;
+  padding: 12px 6px; background: none; border: none; cursor: pointer;
+  border-top: 1px solid var(--border); text-align: left;
+  font: inherit; color: inherit;
+}
+.upcoming-send-row:first-child { border-top: none; }
+.upcoming-send-row:hover { background: var(--bg-row-hover); border-radius: 8px; }
+.upcoming-send-row__dot {
+  width: 8px; height: 8px; border-radius: 50%; background: #2563EB; flex-shrink: 0;
+}
+.upcoming-send-row__main { display: flex; flex-direction: column; flex: 1; min-width: 0; }
+.upcoming-send-row__name {
+  font-size: 14px; font-weight: 600; color: var(--text-primary);
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.upcoming-send-row__schedule { font-size: 12px; color: var(--text-muted); margin-top: 2px; }
+.upcoming-send-row__when {
+  display: flex; flex-direction: column; align-items: flex-end; flex-shrink: 0; text-align: right;
+}
+.upcoming-send-row__date { font-size: 13px; font-weight: 600; color: var(--text-primary); }
+.upcoming-send-row__rel {
+  font-size: 11px; font-weight: 600; color: #2563EB;
+  background: rgba(37,99,235,0.1); padding: 2px 8px; border-radius: 999px; margin-top: 4px;
+}
+
 .campaign-report-funnel {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
