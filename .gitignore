@@ -5,3 +5,7 @@ stop-project
 scripts/dev-start.sh
 scripts/dev-stop.sh
 scripts/test-form.html
+
+# Cursor agent skills tooling (local only)
+/skills-lock.json
+/.agents/
