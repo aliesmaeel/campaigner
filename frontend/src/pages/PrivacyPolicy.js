@@ -1,6 +1,6 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
-import { SITE_NAME, SUPPORT_EMAIL, PRIVACY_EMAIL, WHO_WE_ARE, APP_EXPLANATION } from '../constants/site';
+import { SITE_NAME, CONTACT_EMAIL, WHO_WE_ARE, APP_EXPLANATION } from '../constants/site';
 import PublicHeader from '../components/PublicHeader';
 
 const LAST_UPDATED = '29 May 2026';
@@ -22,7 +22,7 @@ export default function PrivacyPolicy() {
           <p style={S.p}>
             {SITE_NAME} (“we”, “us”) is the data controller for personal data processed when you use this website and our
             SaaS application. For privacy enquiries contact{' '}
-            <a href={`mailto:${PRIVACY_EMAIL}`} style={S.link}>{PRIVACY_EMAIL}</a>.
+            <a href={`mailto:${CONTACT_EMAIL}`} style={S.link}>{CONTACT_EMAIL}</a>.
           </p>
         </section>
 
@@ -42,7 +42,7 @@ export default function PrivacyPolicy() {
             <li><strong>Usage data:</strong> login timestamps, IP address, device/browser type, actions within the app (for security and support).</li>
             <li><strong>Contact lists:</strong> email addresses and optional fields uploaded by customers for their campaigns.</li>
             <li><strong>Email engagement:</strong> opens, clicks, bounces, complaints, and unsubscribe events for campaigns sent through the platform.</li>
-            <li><strong>Support communications:</strong> messages you send to {SUPPORT_EMAIL}.</li>
+            <li><strong>Support communications:</strong> messages you send to {CONTACT_EMAIL}.</li>
           </ul>
         </section>
 
@@ -93,7 +93,7 @@ export default function PrivacyPolicy() {
             If you are in the UK or EEA you may have the right to access, rectify, erase, restrict, object, and port your
             personal data, and to withdraw consent where processing is consent-based. You may lodge a complaint with the UK
             Information Commissioner’s Office (ICO) at <a href="https://ico.org.uk" style={S.link} target="_blank" rel="noopener noreferrer">ico.org.uk</a>.
-            To exercise your rights, email <a href={`mailto:${PRIVACY_EMAIL}`} style={S.link}>{PRIVACY_EMAIL}</a>.
+            To exercise your rights, email <a href={`mailto:${CONTACT_EMAIL}`} style={S.link}>{CONTACT_EMAIL}</a>.
           </p>
         </section>
 

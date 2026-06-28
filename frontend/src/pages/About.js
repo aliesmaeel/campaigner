@@ -1,6 +1,6 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
-import { SITE_NAME, SUPPORT_EMAIL, WHO_WE_ARE, APP_EXPLANATION } from '../constants/site';
+import { SITE_NAME, CONTACT_EMAIL, WHO_WE_ARE, APP_EXPLANATION } from '../constants/site';
 import PublicHeader from '../components/PublicHeader';
 
 const LAST_UPDATED = '29 May 2026';
@@ -102,7 +102,7 @@ export default function About() {
           <h2 style={S.h2}>Contact</h2>
           <p style={S.p}>
             Operator: {SITE_NAME}<br />
-            Support: <a href={`mailto:${SUPPORT_EMAIL}`} style={S.link}>{SUPPORT_EMAIL}</a><br />
+            Contact us: <a href={`mailto:${CONTACT_EMAIL}`} style={S.link}>{CONTACT_EMAIL}</a><br />
             Privacy: <Link to="/privacy-policy" style={S.link}>Privacy Policy</Link>
           </p>
         </section>

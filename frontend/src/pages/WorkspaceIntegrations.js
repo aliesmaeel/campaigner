@@ -489,7 +489,7 @@ window.CampaignerConfig = {
         <div className="camp-card-full">
           <h2 style={{ fontSize: 16, marginTop: 0 }}>Field mapping</h2>
           <p style={{ color: 'var(--text-muted)', fontSize: 13, marginBottom: 16 }}>
-            Map your website form fields to Campaigner contact fields. Saved per API key — used when that key submits forms.
+            Map your website form fields to SwiftCampaign contact fields. Saved per API key — used when that key submits forms.
           </p>
 
           <div className="luxury-modal-field" style={{ marginBottom: 16 }}>
@@ -509,7 +509,7 @@ window.CampaignerConfig = {
 
           <h3 style={{ fontSize: 14, marginBottom: 8 }}>Field mapping</h3>
           <p style={{ color: 'var(--text-muted)', fontSize: 12, marginTop: 0, marginBottom: 12 }}>
-            For each Campaigner field, enter the <code>name</code> attribute from your HTML form.
+            For each SwiftCampaign field, enter the <code>name</code> attribute from your HTML form.
             Leave blank if your form does not have that field. Use commas for multiple aliases (e.g. <code>email, user_email</code>).
           </p>
 
@@ -517,7 +517,7 @@ window.CampaignerConfig = {
             <table className="camp-table" style={{ width: '100%', minWidth: 560 }}>
               <thead>
                 <tr>
-                  <th style={{ width: '28%' }}>Campaigner field</th>
+                  <th style={{ width: '28%' }}>SwiftCampaign field</th>
                   <th style={{ width: '32%' }}>Description</th>
                   <th>Your form field name(s)</th>
                 </tr>

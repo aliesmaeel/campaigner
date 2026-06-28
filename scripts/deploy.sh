@@ -28,7 +28,7 @@ php artisan storage:link 2>/dev/null || true
 echo "==> Frontend"
 cd "$ROOT/frontend"
 npm ci
-export REACT_APP_API_URL="${REACT_APP_API_URL:?Set REACT_APP_API_URL, e.g. https://mailcampaign.cloud/api}"
+export REACT_APP_API_URL="${REACT_APP_API_URL:?Set REACT_APP_API_URL, e.g. https://swiftcampaign.cloud/api}"
 npm run build
 
 DEPLOY_INFO="$ROOT/frontend/build/deploy-version.txt"

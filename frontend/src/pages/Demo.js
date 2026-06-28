@@ -22,7 +22,7 @@ const Demo = () => {
         <span style={styles.eyebrow}>Live demo</span>
         <h1 style={styles.h1}>Explore the workspace — no signup required</h1>
         <p style={styles.lead}>
-          This is a read-only preview. Switch tabs below to see what teams actually build inside Campaigner.
+          This is a read-only preview. Switch tabs below to see what teams actually build inside SwiftCampaign.
         </p>
       </div>
 

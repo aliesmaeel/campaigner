@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { API_BASE as API } from '../config';
 import axios from 'axios';
 import { Link, useNavigate } from 'react-router-dom';
-import { SITE_NAME, WHO_WE_ARE, APP_EXPLANATION } from '../constants/site';
+import { SITE_NAME, WHO_WE_ARE, APP_EXPLANATION, CONTACT_EMAIL } from '../constants/site';
 import PublicHeader from '../components/PublicHeader';
 import DesignShowcase from '../components/DesignShowcase';
 
@@ -46,7 +46,7 @@ const Homepage = () => {
               <span style={{ ...styles.dot, background: '#ef4444' }} />
               <span style={{ ...styles.dot, background: '#f59e0b' }} />
               <span style={{ ...styles.dot, background: '#10b981' }} />
-              <span style={styles.previewUrl}>campaigner.app/workspaces/acme/reports</span>
+              <span style={styles.previewUrl}>mailicampaign.cloud/workspaces/acme/reports</span>
             </div>
             <div style={styles.previewBody}>
               <div style={styles.previewSidebar}>
@@ -140,7 +140,7 @@ const Homepage = () => {
             <span style={styles.trackingEyebrow}>Engagement insights</span>
             <h2 style={styles.trackingH2}>Know exactly how your audience responds</h2>
             <p style={styles.trackingLead}>
-              Stop guessing after you hit send. Campaigner tracks opens and link clicks for every
+              Stop guessing after you hit send. SwiftCampaign tracks opens and link clicks for every
               campaign, then turns that data into clear reports you can act on.
             </p>
             <ul style={styles.trackingList}>
@@ -267,7 +267,7 @@ const Homepage = () => {
             <span style={styles.formsEyebrow}>New · Forms &amp; automation</span>
             <h2 style={styles.trackingH2}>Turn website visitors into nurtured contacts — automatically</h2>
             <p style={styles.trackingLead}>
-              Connect any website form to Campaigner and let new leads flow straight into your audience.
+              Connect any website form to SwiftCampaign and let new leads flow straight into your audience.
               Every submission can kick off an automated email cycle, so the right message goes out
               without you lifting a finger.
             </p>
@@ -300,7 +300,7 @@ const Homepage = () => {
             <span style={styles.newsletterEyebrow}>New · Recurring newsletters</span>
             <h2 style={styles.trackingH2}>Schedule a newsletter once — it sends itself, forever</h2>
             <p style={styles.trackingLead}>
-              Design your email, choose how often it goes out, and Campaigner takes it from there.
+              Design your email, choose how often it goes out, and SwiftCampaign takes it from there.
               Whether it's a weekly digest or a monthly update, your audience hears from you on time —
               automatically, in their timezone.
             </p>
@@ -414,7 +414,7 @@ const Homepage = () => {
       </section>
 
       <footer style={styles.footer}>
-        <div>© {new Date().getFullYear()} Campaigner. Crafted with care.</div>
+        <div>© {new Date().getFullYear()} SwiftCampaign. Crafted with care.</div>
         <div style={styles.footerLinks}>
           <Link to="/about" style={styles.footerLink}>About</Link>
           <Link to="/demo" style={styles.footerLink}>Demo</Link>
@@ -422,6 +422,7 @@ const Homepage = () => {
           <Link to="/signup" style={styles.footerLink}>Sign up</Link>
           <Link to="/privacy-policy" style={styles.footerLink}>Privacy</Link>
           <Link to="/refund-policy" style={styles.footerLink}>Refund policy</Link>
+          <a href={`mailto:${CONTACT_EMAIL}`} style={styles.footerLink}>Contact us</a>
         </div>
       </footer>
     </div>
