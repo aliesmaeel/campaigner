@@ -116,6 +116,9 @@ Route::middleware('auth:sanctum')->group(function () {
         // Billing & finance dashboard (active subs, revenue, projections)
         Route::get('/finance', [AdminFinanceController::class, 'index']);
 
+        // AWS spend (Cost Explorer unblended cost) per billing month
+        Route::get('/aws-cost', [\App\Http\Controllers\AdminAwsCostController::class, 'index']);
+
         Route::post('/simulator-contacts', [AdminSimulatorContactsController::class, 'store']);
 
         // Queue monitor (Horizon data for super admin dashboard)

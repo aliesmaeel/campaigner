@@ -3,14 +3,14 @@ import { createPortal } from 'react-dom';
 import { useParams } from 'react-router-dom';
 import { API_BASE as API } from '../config';
 import axios from 'axios';
-import { FaBuilding, FaUserShield, FaArrowLeft, FaPen, FaKey, FaCreditCard, FaTrash, FaSync, FaTasks, FaExternalLinkAlt, FaRedo, FaChartBar, FaFlask, FaEnvelopeOpenText, FaUndo, FaEllipsisV, FaFileInvoiceDollar } from 'react-icons/fa';
+import { FaBuilding, FaUserShield, FaArrowLeft, FaPen, FaKey, FaCreditCard, FaTrash, FaSync, FaTasks, FaExternalLinkAlt, FaRedo, FaChartBar, FaFlask, FaEnvelopeOpenText, FaUndo, FaEllipsisV, FaFileInvoiceDollar, FaAws } from 'react-icons/fa';
 import Layout from '../components/Layout';
 import AdminDeliverabilityPanel from '../components/AdminDeliverabilityPanel';
 import AdminSimulatorContactsPanel from '../components/AdminSimulatorContactsPanel';
 
 const SECTION_TABS = {
   operations: ['workspaces', 'admins', 'queue', 'deliverability', 'email-usage', 'resubscribes', 'simulator'],
-  billing: ['plans', 'subscriptions'],
+  billing: ['plans', 'subscriptions', 'aws-costs'],
 };
 
 const TAB_META = {
@@ -23,6 +23,7 @@ const TAB_META = {
   simulator: { label: 'Simulator', icon: FaFlask },
   plans: { label: 'Plans', icon: FaCreditCard },
   subscriptions: { label: 'Subscriptions', icon: FaFileInvoiceDollar },
+  'aws-costs': { label: 'AWS costs', icon: FaAws },
 };
 
 const AdminPanel = () => {
@@ -60,6 +61,12 @@ const AdminPanel = () => {
   const [resubDeleteId, setResubDeleteId] = useState(null);
   const [presenceWindow, setPresenceWindow] = useState(45);
   const [financeData, setFinanceData] = useState(null);
+  const [awsCost, setAwsCost] = useState(null);
+  const [awsCostError, setAwsCostError] = useState('');
+  const [awsCostMonth, setAwsCostMonth] = useState(() => {
+    const now = new Date();
+    return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+  });
 
   const auth = () => ({ headers: { Authorization: `Bearer ${localStorage.getItem('token')}` } });
 
@@ -140,6 +147,20 @@ const AdminPanel = () => {
     }
   }, []);
 
+  const fetchAwsCost = useCallback(async (month) => {
+    setLoading(true);
+    setAwsCostError('');
+    try {
+      const r = await axios.get(`${API}/admin/aws-cost`, { ...auth(), params: { month } });
+      setAwsCost(r.data);
+    } catch (err) {
+      setAwsCost(null);
+      setAwsCostError(err.response?.data?.message || 'Failed to load AWS cost data');
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
   useEffect(() => {
     setTab(prev => (SECTION_TABS[section].includes(prev) ? prev : SECTION_TABS[section][0]));
   }, [section]);
@@ -149,6 +170,7 @@ const AdminPanel = () => {
     if (tab === 'admins') fetchUsers();
     if (tab === 'plans') fetchPlans();
     if (tab === 'subscriptions') fetchFinance();
+    if (tab === 'aws-costs') fetchAwsCost(awsCostMonth);
     if (tab === 'queue') fetchQueue();
     if (tab === 'email-usage') fetchEmailUsage();
     if (tab === 'resubscribes') fetchResubscribes();
@@ -160,7 +182,7 @@ const AdminPanel = () => {
       fetchUsers();
       fetchWorkspaces();
     }
-  }, [tab, fetchQueue, fetchEmailUsage, fetchResubscribes, fetchFinance]);
+  }, [tab, awsCostMonth, fetchQueue, fetchEmailUsage, fetchResubscribes, fetchFinance, fetchAwsCost]);
 
   useEffect(() => {
     if (tab !== 'queue') return undefined;
@@ -555,6 +577,11 @@ const AdminPanel = () => {
         )}
         {tab === 'subscriptions' && (
           <button className="btn btn--secondary btn--sm" onClick={fetchFinance} disabled={loading}>
+            <FaSync /> Refresh
+          </button>
+        )}
+        {tab === 'aws-costs' && (
+          <button className="btn btn--secondary btn--sm" onClick={() => fetchAwsCost(awsCostMonth)} disabled={loading}>
             <FaSync /> Refresh
           </button>
         )}
@@ -1035,6 +1062,15 @@ const AdminPanel = () => {
       {tab === 'subscriptions' && (
         <SubscriptionsPanel data={financeData} loading={loading} />
       )}
+      {tab === 'aws-costs' && (
+        <AwsCostPanel
+          cost={awsCost}
+          loading={loading}
+          error={awsCostError}
+          month={awsCostMonth}
+          onMonthChange={setAwsCostMonth}
+        />
+      )}
     </Layout>
   );
 };
@@ -1093,6 +1129,78 @@ const EmailUsagePanel = ({ usage, loading }) => {
           Max send rate: {usage.max_send_rate ? `${usage.max_send_rate}/sec` : '—'} · Region: {usage.region || '—'}
         </div>
       </div>
+    </>
+  );
+};
+
+const buildMonthOptions = (count = 12) => {
+  const out = [];
+  const now = new Date();
+  for (let i = 0; i < count; i += 1) {
+    const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
+    const value = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+    const label = d.toLocaleDateString(undefined, { month: 'long', year: 'numeric' });
+    out.push({ value, label });
+  }
+  return out;
+};
+
+const AwsCostPanel = ({ cost, loading, error, month, onMonthChange }) => {
+  const monthOptions = buildMonthOptions(12);
+  const amount = cost
+    ? `${(cost.unit || 'USD')} ${Number(cost.amount || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
+    : '—';
+  const selectedLabel = monthOptions.find(o => o.value === month)?.label || month;
+
+  return (
+    <>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 16, flexWrap: 'wrap' }}>
+        <label htmlFor="aws-cost-month" style={{ fontSize: 13, color: 'var(--text-muted)', fontWeight: 600 }}>
+          Billing month
+        </label>
+        <select
+          id="aws-cost-month"
+          className="input"
+          value={month}
+          onChange={(e) => onMonthChange(e.target.value)}
+          style={{ maxWidth: 220 }}
+        >
+          {monthOptions.map(o => (
+            <option key={o.value} value={o.value}>{o.label}</option>
+          ))}
+        </select>
+      </div>
+
+      {error ? (
+        <div className="data-surface" style={{ padding: 16, marginBottom: 12, color: 'var(--danger)' }}>
+          {error}
+        </div>
+      ) : loading && !cost ? (
+        <div className="data-surface" style={{ padding: 24 }}>Loading…</div>
+      ) : (
+        <div className="data-surface" style={{ padding: 24 }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 8 }}>
+            <FaAws style={{ fontSize: 20, color: '#ff9900' }} />
+            <span style={{ fontWeight: 600 }}>AWS spend — {selectedLabel}</span>
+            {cost?.estimated && (
+              <span style={{
+                fontSize: 11, fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.06em',
+                color: '#d97706', background: 'rgba(217,119,6,0.12)', border: '1px solid rgba(217,119,6,0.3)',
+                borderRadius: 999, padding: '2px 8px',
+              }}>
+                Estimated
+              </span>
+            )}
+          </div>
+          <div style={{ fontSize: 40, fontWeight: 700, fontVariantNumeric: 'tabular-nums', fontFamily: "'Poppins', sans-serif" }}>
+            {amount}
+          </div>
+          <p style={{ marginTop: 16, marginBottom: 0, fontSize: 12, color: 'var(--text-muted)' }}>
+            Total unblended cost from AWS Cost Explorer. This may differ slightly from the final invoice;
+            the current month is an estimate until the billing period closes.
+          </p>
+        </div>
+      )}
     </>
   );
 };
