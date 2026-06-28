@@ -1013,7 +1013,7 @@ button.bg-green-600:hover {
   backdrop-filter: blur(24px) saturate(180%);
   border: 1px solid rgba(255, 255, 255, 0.6);
   border-radius: 16px;
-  padding: 1.5rem 1.75rem;
+  padding: 1.25rem 1.75rem;
   width: 100%;
   max-width: 400px;
   box-shadow: 0 12px 40px rgba(15, 23, 42, 0.12), 0 2px 8px rgba(15, 23, 42, 0.06);
@@ -1040,15 +1040,15 @@ button.bg-green-600:hover {
 
 .luxury-header {
   text-align: center;
-  margin-bottom: 1.25rem;
+  margin-bottom: 0.875rem;
 }
 
 .luxury-title {
   font-family: 'Poppins', system-ui, sans-serif;
-  font-size: 1.5rem;
+  font-size: 1.375rem;
   font-weight: 700;
   color: #0F172A;
-  margin: 0 0 0.25rem 0;
+  margin: 0 0 0.2rem 0;
   letter-spacing: -0.02em;
 }
 
@@ -1062,7 +1062,7 @@ button.bg-green-600:hover {
 .luxury-form {
   display: flex;
   flex-direction: column;
-  gap: 0.75rem;
+  gap: 0.625rem;
 }
 
 .luxury-form .luxury-alert {
@@ -1091,7 +1091,7 @@ button.bg-green-600:hover {
   display: flex;
   align-items: center;
   justify-content: center;
-  margin: 0.5rem 0;
+  margin: 0.25rem 0;
   color: #94a3b8;
   font-size: 0.75rem;
 }
@@ -1104,7 +1104,7 @@ button.bg-green-600:hover {
   gap: 0.5rem;
   background: #fff;
   color: #0F172A;
-  padding: 0.625rem 0.75rem;
+  padding: 0.55rem 0.75rem;
   border: 1px solid rgba(15, 23, 42, 0.12);
   border-radius: 8px;
   font-weight: 600;
@@ -1139,7 +1139,7 @@ button.bg-green-600:hover {
 .luxury-field {
   display: flex;
   flex-direction: column;
-  gap: 0.35rem;
+  gap: 0.3rem;
 }
 
 .luxury-label {
@@ -1150,7 +1150,7 @@ button.bg-green-600:hover {
 }
 
 .luxury-input {
-  padding: 0.625rem 0.875rem;
+  padding: 0.55rem 0.875rem;
   border: 1px solid #e5e7eb;
   border-radius: 8px;
   font-size: 0.9375rem;
@@ -1201,7 +1201,7 @@ button.bg-green-600:hover {
   background: linear-gradient(135deg, var(--accent), #3B82F6);
   color: #ffffff;
   border: none;
-  padding: 0.625rem 1.25rem;
+  padding: 0.6rem 1.25rem;
   border-radius: 8px;
   font-size: 0.9375rem;
   font-weight: 700;
@@ -1247,8 +1247,8 @@ button.bg-green-600:hover {
 
 .luxury-footer {
   text-align: center;
-  margin-top: 1rem;
-  padding-top: 1rem;
+  margin-top: 0.75rem;
+  padding-top: 0.75rem;
   border-top: 1px solid #e5e7eb;
 }
 
