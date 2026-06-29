@@ -11,7 +11,7 @@ class Campaign extends Model
     protected $fillable = [
         'workspace_id', 'user_id', 'name', 'subject', 'from_name', 'from_email',
         'reply_to', 'content_html', 'content_json', 'status', 'audience_type',
-        'audience_tag_ids', 'scheduled_at', 'sent_at',
+        'audience_tag_ids', 'scheduled_at', 'timezone', 'sent_at',
         'total_recipients', 'sent_count', 'failed_count',
     ];
 

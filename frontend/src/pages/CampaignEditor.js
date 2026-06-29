@@ -9,10 +9,16 @@ import EasyEmailEditor from '../components/EasyEmailEditor';
 import { TEMPLATES } from '../email-editor/emailStarters';
 import { loadProTemplateManifest, loadProTemplateData } from '../email-editor/proTemplates';
 import { suggestedFromEmail } from '../utils/suggestedFromEmail';
+import { TIMEZONES } from './Newsletters';
 
 export { TEMPLATES };
 // ─── Step indicators ─────────────────────────────────────────────────────────
 const STEPS = ['Details', 'Design', 'Audience', 'Review'];
+
+const guessTimezone = () => {
+  try { return Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC'; }
+  catch { return 'UTC'; }
+};
 
 // ─── Main CampaignEditor component ──────────────────────────────────────────
 export default function CampaignEditor() {
@@ -60,6 +66,7 @@ export default function CampaignEditor() {
   // Step 3 — schedule
   const [sendType, setSendType]       = useState('now'); // 'now' | 'schedule'
   const [scheduledAt, setScheduledAt] = useState('');
+  const [scheduleTz, setScheduleTz]   = useState(guessTimezone());
 
   const [sendingStatus, setSendingStatus] = useState(null);
   const fromEmailManual = useRef(false);
@@ -292,7 +299,7 @@ export default function CampaignEditor() {
       if (sendType === 'schedule' && scheduledAt) {
         await axios.post(
           `${API_BASE}/workspaces/${workspaceId}/campaigns/${campaignId}/schedule`,
-          { scheduled_at: scheduledAt },
+          { scheduled_at: scheduledAt, timezone: scheduleTz },
           { headers: headers() }
         );
       } else {
@@ -760,29 +767,61 @@ export default function CampaignEditor() {
           <div style={{ marginTop: 24 }}>
             <label className="luxury-modal-label">When to send</label>
             <div style={{ display: 'flex', gap: 10, marginTop: 8, marginBottom: 16 }}>
-              {['now', 'schedule'].map(t => (
-                <button
-                  key={t}
-                  type="button"
-                  className={sendType === t ? 'luxury-modal-submit' : 'luxury-modal-cancel'}
-                  style={{ flex: 1 }}
-                  onClick={() => setSendType(t)}
-                >
-                  {t === 'now' ? 'Send Now' : 'Schedule'}
-                </button>
-              ))}
+              {['now', 'schedule'].map(t => {
+                const active = sendType === t;
+                return (
+                  <button
+                    key={t}
+                    type="button"
+                    aria-pressed={active}
+                    style={{
+                      flex: 1,
+                      padding: '12px 16px',
+                      borderRadius: 10,
+                      cursor: 'pointer',
+                      fontWeight: active ? 700 : 500,
+                      border: active ? '2px solid #6366f1' : '1px solid var(--border, #d1d5db)',
+                      background: active ? 'rgba(99,102,241,0.12)' : 'transparent',
+                      color: active ? '#4338ca' : 'var(--text-muted, #6b7280)',
+                      boxShadow: active ? '0 2px 8px rgba(99,102,241,0.18)' : 'none',
+                      transition: 'all 0.15s ease',
+                    }}
+                    onClick={() => setSendType(t)}
+                  >
+                    {active ? '✓ ' : ''}{t === 'now' ? 'Send Now' : 'Schedule'}
+                  </button>
+                );
+              })}
             </div>
             {sendType === 'schedule' && (
-              <div className="luxury-modal-field">
-                <label className="luxury-modal-label">Schedule Date &amp; Time</label>
-                <input
-                  type="datetime-local"
-                  className="luxury-modal-input"
-                  value={scheduledAt}
-                  min={new Date(Date.now() + 60000).toISOString().slice(0, 16)}
-                  onChange={e => setScheduledAt(e.target.value)}
-                />
-              </div>
+              <>
+                <div className="luxury-modal-field">
+                  <label className="luxury-modal-label">Schedule Date &amp; Time</label>
+                  <input
+                    type="datetime-local"
+                    className="luxury-modal-input"
+                    value={scheduledAt}
+                    min={(() => {
+                      const d = new Date(Date.now() + 60000 - new Date().getTimezoneOffset() * 60000);
+                      return d.toISOString().slice(0, 16);
+                    })()}
+                    onChange={e => setScheduledAt(e.target.value)}
+                  />
+                </div>
+                <div className="luxury-modal-field">
+                  <label className="luxury-modal-label">Timezone</label>
+                  <select
+                    className="luxury-modal-input"
+                    value={scheduleTz}
+                    onChange={e => setScheduleTz(e.target.value)}
+                  >
+                    {!TIMEZONES.includes(scheduleTz) && scheduleTz && (
+                      <option value={scheduleTz}>{scheduleTz}</option>
+                    )}
+                    {TIMEZONES.map(tz => <option key={tz} value={tz}>{tz}</option>)}
+                  </select>
+                </div>
+              </>
             )}
           </div>
           )}

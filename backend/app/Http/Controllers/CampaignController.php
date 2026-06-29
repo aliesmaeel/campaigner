@@ -14,6 +14,7 @@ use App\Support\WorkspaceSending;
 use App\Services\CampaignEngagementService;
 use Illuminate\Http\Request;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Validator;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
@@ -252,7 +253,8 @@ class CampaignController extends Controller
         $this->authorizeCampaign($workspace, $campaign);
 
         $validator = Validator::make($request->all(), [
-            'scheduled_at' => 'required|date|after:now',
+            'scheduled_at' => 'required|date',
+            'timezone'     => 'required|timezone',
         ]);
 
         if ($validator->fails()) {
@@ -263,9 +265,19 @@ class CampaignController extends Controller
             return response()->json(['message' => 'Campaign has no content. Please design your email first.'], 422);
         }
 
+        $when = Carbon::parse($request->scheduled_at, $request->timezone)->utc();
+
+        if (! $when->isFuture()) {
+            return response()->json([
+                'message' => 'Validation failed',
+                'errors'  => ['scheduled_at' => ['The scheduled time must be in the future.']],
+            ], 422);
+        }
+
         $campaign->update([
             'status'       => 'scheduled',
-            'scheduled_at' => $request->scheduled_at,
+            'scheduled_at' => $when,
+            'timezone'     => $request->timezone,
         ]);
 
         return response()->json(['message' => 'Campaign scheduled successfully', 'campaign' => $campaign->fresh()]);
