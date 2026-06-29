@@ -2,21 +2,24 @@
 
 namespace App\Http\Controllers;
 
-use App\Jobs\SendCampaign;
+use App\Jobs\SendBlast;
 use App\Mail\CampaignMail;
-use App\Models\Campaign;
 use App\Models\Contact;
 use App\Models\Newsletter;
+use App\Models\NewsletterRun;
 use App\Models\Workspace;
 use App\Support\CampaignAudience;
 use App\Support\CampaignSendGuard;
 use App\Support\EmailHtml;
+use App\Services\CampaignEngagementService;
+use App\Services\NewsletterEngagementService;
 use App\Support\NewsletterScheduler;
 use App\Support\WorkspaceSending;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Validator;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class NewsletterController extends Controller
 {
@@ -132,7 +135,7 @@ class NewsletterController extends Controller
 
         $contact = $this->previewContact($workspace);
 
-        $campaign = new Campaign([
+        $run = new NewsletterRun([
             'workspace_id' => $workspace->id,
             'subject'      => $newsletter->subject,
             'from_name'    => $newsletter->from_name,
@@ -140,9 +143,9 @@ class NewsletterController extends Controller
             'reply_to'     => $newsletter->reply_to,
             'content_html' => $newsletter->content_html,
         ]);
-        $campaign->id = 0;
+        $run->id = 0;
 
-        $html = CampaignMail::renderForContact($campaign, $contact);
+        $html = CampaignMail::renderForContact($run, $contact);
 
         return response()->json([
             'html'    => $html,
@@ -159,7 +162,7 @@ class NewsletterController extends Controller
             return response()->json(['message' => 'Newsletter has no content. Please design your email first.'], 422);
         }
 
-        $probe = new Campaign([
+        $probe = new NewsletterRun([
             'workspace_id'     => $newsletter->workspace_id,
             'from_email'       => $newsletter->from_email,
             'audience_type'    => $newsletter->audience_type,
@@ -194,19 +197,66 @@ class NewsletterController extends Controller
             ], 402);
         }
 
-        $campaign = app(NewsletterScheduler::class)->materializeCampaign($newsletter);
-        $campaign->update([
-            'content_html' => EmailHtml::hostImagesInHtml($campaign->content_html, $workspace->id),
+        $run = app(NewsletterScheduler::class)->materializeRun($newsletter);
+        $run->update([
+            'content_html' => EmailHtml::hostImagesInHtml($run->content_html, $workspace->id),
         ]);
-        $campaign->refresh();
+        $run->refresh();
 
-        $recipients = CampaignAudience::count($campaign);
-        SendCampaign::dispatch($campaign);
+        $recipients = CampaignAudience::count($run);
+        SendBlast::dispatch($run);
 
         return response()->json([
             'message'    => 'Newsletter queued for sending',
             'recipients' => $recipients,
         ]);
+    }
+
+    public function engagement(Workspace $workspace, Newsletter $newsletter, NewsletterEngagementService $engagement): JsonResponse
+    {
+        $this->authorizeWorkspaceAccess($workspace);
+        $this->authorizeNewsletter($workspace, $newsletter);
+
+        return response()->json($engagement->engagement($newsletter));
+    }
+
+    public function runEngagement(Workspace $workspace, Newsletter $newsletter, NewsletterRun $run, CampaignEngagementService $engagement): JsonResponse
+    {
+        $this->authorizeWorkspaceAccess($workspace);
+        $this->authorizeNewsletter($workspace, $newsletter);
+        $this->authorizeRun($newsletter, $run);
+
+        return response()->json($engagement->engagement($run));
+    }
+
+    public function runEngagementExport(Request $request, Workspace $workspace, Newsletter $newsletter, NewsletterRun $run, CampaignEngagementService $engagement): StreamedResponse
+    {
+        $this->authorizeWorkspaceAccess($workspace);
+        $this->authorizeNewsletter($workspace, $newsletter);
+        $this->authorizeRun($newsletter, $run);
+
+        $validated = $request->validate([
+            'type'     => 'required|in:opens,clicks,unsubscribes,spam_reports',
+            'link_url' => 'nullable|string|max:2048',
+        ]);
+
+        $type    = $validated['type'];
+        $linkUrl = $validated['link_url'] ?? null;
+
+        $filename = $engagement->exportFilename($run, $type, $linkUrl);
+
+        return response()->streamDownload(
+            function () use ($engagement, $run, $type, $linkUrl) {
+                $handle = fopen('php://output', 'w');
+                if ($handle === false) {
+                    return;
+                }
+                $engagement->streamExport($run, $type, $handle, $linkUrl);
+                fclose($handle);
+            },
+            $filename,
+            ['Content-Type' => 'text/csv; charset=UTF-8'],
+        );
     }
 
     private function rules(bool $creating): array
@@ -283,6 +333,13 @@ class NewsletterController extends Controller
     {
         if ($newsletter->workspace_id !== $workspace->id) {
             abort(404, 'Newsletter not found');
+        }
+    }
+
+    private function authorizeRun(Newsletter $newsletter, NewsletterRun $run): void
+    {
+        if ($run->newsletter_id !== $newsletter->id) {
+            abort(404, 'Newsletter run not found');
         }
     }
 

@@ -4,11 +4,13 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\MorphTo;
 
 class EmailEngagementEvent extends Model
 {
     protected $fillable = [
-        'email_send_id', 'campaign_id', 'contact_id', 'email', 'ses_message_id',
+        'email_send_id', 'sendable_type', 'sendable_id', 'workspace_id',
+        'contact_id', 'email', 'ses_message_id',
         'event_type', 'link_url', 'ip_address', 'user_agent', 'meta', 'occurred_at',
     ];
 
@@ -22,9 +24,9 @@ class EmailEngagementEvent extends Model
         return $this->belongsTo(EmailSend::class);
     }
 
-    public function campaign(): BelongsTo
+    public function sendable(): MorphTo
     {
-        return $this->belongsTo(Campaign::class);
+        return $this->morphTo();
     }
 
     public function contact(): BelongsTo

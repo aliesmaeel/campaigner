@@ -188,7 +188,7 @@ class AdminHorizonController extends Controller
             $command = @unserialize($serialized);
 
             $workspace = match (true) {
-                $command instanceof \App\Jobs\SendCampaign => $command->campaign?->workspace,
+                $command instanceof \App\Jobs\SendBlast => $command->blast?->workspace,
                 $command instanceof \App\Jobs\ProcessContactImport => $command->import?->workspace,
                 $command instanceof \App\Jobs\ProcessFormLifecycleStep =>
                     \App\Models\FormLifecycleEnrollment::find($command->enrollmentId)?->workspace,

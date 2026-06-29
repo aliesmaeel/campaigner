@@ -2,7 +2,7 @@
 
 namespace App\Http\Controllers;
 
-use App\Jobs\SendCampaign;
+use App\Jobs\SendBlast;
 use App\Mail\CampaignMail;
 use App\Models\Campaign;
 use App\Models\Contact;
@@ -213,7 +213,7 @@ class CampaignController extends Controller
 
         $recipients = CampaignAudience::count($campaign);
         $campaign->update(['scheduled_at' => null]);
-        SendCampaign::dispatch($campaign);
+        SendBlast::dispatch($campaign);
 
         return response()->json([
             'message'    => 'Campaign queued for sending',
@@ -365,7 +365,7 @@ class CampaignController extends Controller
 
         $recipients = CampaignAudience::count($copy);
         $copy->update(['scheduled_at' => null]);
-        SendCampaign::dispatch($copy);
+        SendBlast::dispatch($copy);
 
         return response()->json([
             'message'    => 'Campaign relaunched and queued for sending',

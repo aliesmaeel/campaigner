@@ -2,9 +2,11 @@
 
 namespace App\Http\Controllers;
 
+use App\Contracts\Sendable;
 use App\Models\Campaign;
 use App\Models\Contact;
 use App\Models\EmailSuppression;
+use App\Models\NewsletterRun;
 use App\Services\EmailEngagementRecorder;
 use App\Services\GdprService;
 use Illuminate\Http\Request;
@@ -16,9 +18,21 @@ class PublicUnsubscribeController extends Controller
         private GdprService $gdprService,
     ) {}
 
-    public function show(Request $request, Contact $contact, Campaign $campaign)
+    public function show(Request $request, Contact $contact, int $campaign)
     {
-        if ($campaign->workspace_id !== $contact->workspace_id) {
+        // Resolved loosely: previously-sent emails may reference a blast that no
+        // longer exists, but the recipient must still be able to unsubscribe.
+        return $this->unsubscribe($contact, Campaign::find($campaign), $campaign);
+    }
+
+    public function run(Request $request, Contact $contact, int $run)
+    {
+        return $this->unsubscribe($contact, NewsletterRun::find($run), $run);
+    }
+
+    private function unsubscribe(Contact $contact, ?Sendable $blast, int $blastId)
+    {
+        if ($blast && $blast->workspace_id !== $contact->workspace_id) {
             abort(404);
         }
 
@@ -29,8 +43,13 @@ class PublicUnsubscribeController extends Controller
 
         EmailSuppression::suppress($contact->email, 'manual', 'unsubscribe_link');
 
+        $sendableType = $blast?->getMorphClass();
+        $sendableId   = $blast?->getKey() ?? $blastId;
+
         $send = $contact->emailSends()
-            ->where('campaign_id', $campaign->id)
+            ->when($sendableType, fn ($q) => $q
+                ->where('sendable_type', $sendableType)
+                ->where('sendable_id', $sendableId))
             ->latest('id')
             ->first();
 
@@ -39,10 +58,12 @@ class PublicUnsubscribeController extends Controller
             $send?->ses_message_id,
             $contact->email,
             [
-                'occurred_at'  => now(),
-                'campaign_id'  => $campaign->id,
-                'contact_id'   => $contact->id,
-                'meta'         => ['source' => 'link'],
+                'occurred_at'   => now(),
+                'sendable_type' => $sendableType,
+                'sendable_id'   => $blast?->getKey(),
+                'workspace_id'  => $contact->workspace_id,
+                'contact_id'    => $contact->id,
+                'meta'          => ['source' => 'link'],
             ],
         );
 
@@ -50,7 +71,7 @@ class PublicUnsubscribeController extends Controller
 
         return view('unsubscribe', [
             'email'    => $contact->email,
-            'campaign' => $campaign->name,
+            'campaign' => $blast?->name ?? 'our mailing list',
         ]);
     }
 

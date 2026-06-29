@@ -2,7 +2,7 @@
 
 namespace App\Support;
 
-use App\Models\Campaign;
+use App\Contracts\Sendable;
 use App\Models\Contact;
 use App\Models\EmailSend;
 use App\Models\FormLifecycleSend;
@@ -77,7 +77,7 @@ class PlanLimits
 
         $start = Carbon::now()->startOfMonth();
 
-        return (int) EmailSend::whereHas('campaign', fn ($q) => $q->whereIn('workspace_id', $workspaceIds))
+        return (int) EmailSend::whereIn('workspace_id', $workspaceIds)
             ->where('created_at', '>=', $start)
             ->where('status', 'sent')
             ->count();
@@ -124,9 +124,9 @@ class PlanLimits
         return null;
     }
 
-    public static function recipientsForCampaign(Campaign $campaign): int
+    public static function recipientsForCampaign(Sendable $blast): int
     {
-        return CampaignAudience::count($campaign);
+        return CampaignAudience::count($blast);
     }
 
     public static function usage(User $user): array

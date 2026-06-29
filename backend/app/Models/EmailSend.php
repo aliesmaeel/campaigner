@@ -5,11 +5,12 @@ namespace App\Models;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\MorphTo;
 
 class EmailSend extends Model
 {
     protected $fillable = [
-        'campaign_id', 'contact_id', 'email',
+        'sendable_type', 'sendable_id', 'workspace_id', 'contact_id', 'email',
         'status', 'ses_message_id', 'error', 'sent_at',
     ];
 
@@ -17,9 +18,9 @@ class EmailSend extends Model
         'sent_at' => 'datetime',
     ];
 
-    public function campaign(): BelongsTo
+    public function sendable(): MorphTo
     {
-        return $this->belongsTo(Campaign::class);
+        return $this->morphTo();
     }
 
     public function contact(): BelongsTo

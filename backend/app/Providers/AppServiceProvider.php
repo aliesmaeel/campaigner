@@ -2,6 +2,9 @@
 
 namespace App\Providers;
 
+use App\Models\Campaign;
+use App\Models\NewsletterRun;
+use Illuminate\Database\Eloquent\Relations\Relation;
 use Illuminate\Support\ServiceProvider;
 
 class AppServiceProvider extends ServiceProvider
@@ -19,6 +22,11 @@ class AppServiceProvider extends ServiceProvider
      */
     public function boot(): void
     {
-        //
+        // Stable morph aliases for the polymorphic `sendable` relation on
+        // email_sends / email_engagement_events.
+        Relation::enforceMorphMap([
+            'campaign'       => Campaign::class,
+            'newsletter_run' => NewsletterRun::class,
+        ]);
     }
 }

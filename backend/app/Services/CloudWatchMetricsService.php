@@ -221,15 +221,15 @@ class CloudWatchMetricsService
         string $range,
     ): array {
         $query = EmailSend::query()
-            ->whereBetween('email_sends.created_at', [$startAt, $endAt])
-            ->join('campaigns', 'campaigns.id', '=', 'email_sends.campaign_id');
+            ->whereBetween('email_sends.created_at', [$startAt, $endAt]);
 
         if ($campaignId) {
-            $query->where('campaigns.id', $campaignId);
+            $query->where('email_sends.sendable_type', (new \App\Models\Campaign)->getMorphClass())
+                ->where('email_sends.sendable_id', $campaignId);
         } elseif ($workspaceId) {
-            $query->where('campaigns.workspace_id', $workspaceId);
+            $query->where('email_sends.workspace_id', $workspaceId);
         } elseif ($userId) {
-            $query->join('workspaces', 'workspaces.id', '=', 'campaigns.workspace_id')
+            $query->join('workspaces', 'workspaces.id', '=', 'email_sends.workspace_id')
                 ->where('workspaces.owner_id', $userId);
         }
 

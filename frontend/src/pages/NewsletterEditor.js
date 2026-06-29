@@ -694,6 +694,9 @@ export default function NewsletterEditor() {
               <button type="button" className="btn btn--secondary" onClick={handleDownloadPreview} disabled={busy || !savedHtml}>
                 ⬇ Download HTML preview
               </button>
+              <button type="button" className="btn btn--secondary" onClick={() => navigate(`/workspaces/${workspaceId}/newsletters/${newsletterId}/reports`)}>
+                📊 View reports
+              </button>
               <button type="button" className="btn btn--secondary" onClick={toggleStatus} disabled={busy}>
                 {status === 'active' ? '⏸ Pause' : '▶ Resume'}
               </button>

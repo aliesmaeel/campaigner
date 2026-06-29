@@ -488,7 +488,7 @@ export default function CampaignEditor() {
 
       {/* ── Step 1: Design ── */}
       {step === 1 && (
-        <div className="camp-card">
+        <div className="camp-card--full">
           <h3 className="camp-card__title">Email Design</h3>
 
           {savedHtml && (

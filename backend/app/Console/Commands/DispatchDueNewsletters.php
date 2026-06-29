@@ -2,9 +2,9 @@
 
 namespace App\Console\Commands;
 
-use App\Jobs\SendCampaign;
-use App\Models\Campaign;
+use App\Jobs\SendBlast;
 use App\Models\Newsletter;
+use App\Models\NewsletterRun;
 use App\Support\CampaignSendGuard;
 use App\Support\EmailHtml;
 use App\Support\NewsletterScheduler;
@@ -65,7 +65,7 @@ class DispatchDueNewsletters extends Command
             return false;
         }
 
-        $probe = new Campaign([
+        $probe = new NewsletterRun([
             'workspace_id'     => $newsletter->workspace_id,
             'from_email'       => $newsletter->from_email,
             'audience_type'    => $newsletter->audience_type,
@@ -84,13 +84,13 @@ class DispatchDueNewsletters extends Command
             return false;
         }
 
-        $campaign = $scheduler->materializeCampaign($newsletter);
-        $campaign->update([
-            'content_html' => EmailHtml::hostImagesInHtml($campaign->content_html, $workspace->id),
+        $run = $scheduler->materializeRun($newsletter);
+        $run->update([
+            'content_html' => EmailHtml::hostImagesInHtml($run->content_html, $workspace->id),
         ]);
-        $campaign->refresh();
+        $run->refresh();
 
-        SendCampaign::dispatch($campaign);
+        SendBlast::dispatch($run);
 
         $newsletter->update([
             'last_run_at' => $now,

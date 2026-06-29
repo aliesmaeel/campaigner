@@ -2,12 +2,15 @@
 
 namespace App\Models;
 
+use App\Contracts\Sendable;
+use App\Models\Concerns\HasBlastSends;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
-use Illuminate\Database\Eloquent\Relations\HasMany;
 
-class Campaign extends Model
+class Campaign extends Model implements Sendable
 {
+    use HasBlastSends;
+
     protected $fillable = [
         'workspace_id', 'user_id', 'name', 'subject', 'from_name', 'from_email',
         'reply_to', 'content_html', 'content_json', 'status', 'audience_type',
@@ -30,10 +33,5 @@ class Campaign extends Model
     public function user(): BelongsTo
     {
         return $this->belongsTo(User::class);
-    }
-
-    public function engagementEvents(): HasMany
-    {
-        return $this->hasMany(EmailEngagementEvent::class);
     }
 }

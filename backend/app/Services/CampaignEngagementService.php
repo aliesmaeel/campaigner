@@ -2,7 +2,7 @@
 
 namespace App\Services;
 
-use App\Models\Campaign;
+use App\Contracts\Sendable;
 use App\Models\Contact;
 use App\Models\EmailEngagementEvent;
 use App\Models\EmailSend;
@@ -11,20 +11,20 @@ use Illuminate\Support\Facades\DB;
 
 class CampaignEngagementService
 {
-    public function engagement(Campaign $campaign): array
+    public function engagement(Sendable $blast): array
     {
-        $summary = $this->summary($campaign);
+        $summary = $this->summary($blast);
 
         return [
             'summary' => $summary,
-            'links'   => $this->linkPerformance($campaign, (int) $summary['delivered'], (int) $summary['recipients']),
+            'links'   => $this->linkPerformance($blast, (int) $summary['delivered'], (int) $summary['recipients']),
         ];
     }
 
-    public function summary(Campaign $campaign): array
+    public function summary(Sendable $blast): array
     {
-        $base  = EmailEngagementEvent::where('campaign_id', $campaign->id);
-        $sends = EmailSend::where('campaign_id', $campaign->id);
+        $base  = EmailEngagementEvent::where('sendable_type', $blast->getMorphClass())->where('sendable_id', $blast->getKey());
+        $sends = EmailSend::where('sendable_type', $blast->getMorphClass())->where('sendable_id', $blast->getKey());
 
         $bounced    = (clone $sends)->where('status', 'bounced')->count();
         $complained = (clone $sends)->where('status', 'complained')->count();
@@ -44,8 +44,8 @@ class CampaignEngagementService
             : 0.0;
 
         return [
-            'recipients'         => $campaign->total_recipients,
-            'sent'               => $campaign->sent_count,
+            'recipients'         => $blast->total_recipients,
+            'sent'               => $blast->sent_count,
             'delivered'          => $delivered,
             'failed'             => $failed,
             'bounced'            => $bounced,
@@ -63,19 +63,20 @@ class CampaignEngagementService
             'bounce_rate'        => $rate($bounced, $attempted),
             'complaint_rate'     => $attempted > 0 ? round(100 * $complained / $attempted, 3) : 0.0,
             'unsubscribe_rate'   => $rate($unsubscribes, $delivered),
-            'sent_at'            => $campaign->sent_at?->toIso8601String(),
+            'sent_at'            => $blast->sent_at?->toIso8601String(),
         ];
     }
 
     /** @return list<array{link_url: string, clicks: int, unique_clicks: int, click_rate: float, click_rate_of_recipients: float, in_template: bool}> */
-    public function linkPerformance(Campaign $campaign, int $delivered, int $recipients): array
+    public function linkPerformance(Sendable $blast, int $delivered, int $recipients): array
     {
         $rate = static fn (int $num, int $den): float => $den > 0
             ? round(100 * $num / $den, 2)
             : 0.0;
 
         $clickStats = EmailEngagementEvent::query()
-            ->where('campaign_id', $campaign->id)
+            ->where('sendable_type', $blast->getMorphClass())
+            ->where('sendable_id', $blast->getKey())
             ->where('event_type', 'click')
             ->whereNotNull('link_url')
             ->where('link_url', '!=', '')
@@ -88,7 +89,7 @@ class CampaignEngagementService
             $statsByNorm[$this->normalizeLink($row->link_url)] = $row;
         }
 
-        $templateLinks = $this->extractTemplateLinks($campaign);
+        $templateLinks = $this->extractTemplateLinks($blast);
         $seen          = [];
         $rows          = [];
 
@@ -129,9 +130,9 @@ class CampaignEngagementService
     }
 
     /** @return list<string> */
-    private function extractTemplateLinks(Campaign $campaign): array
+    private function extractTemplateLinks(Sendable $blast): array
     {
-        $html = $campaign->content_html ?? '';
+        $html = $blast->content_html ?? '';
         if ($html === '') {
             return [];
         }
@@ -216,9 +217,9 @@ class CampaignEngagementService
         };
     }
 
-    public function exportFilename(Campaign $campaign, string $type, ?string $linkUrl = null): string
+    public function exportFilename(Sendable $blast, string $type, ?string $linkUrl = null): string
     {
-        $slug = preg_replace('/[^a-z0-9]+/i', '-', strtolower($campaign->name)) ?: 'campaign';
+        $slug = preg_replace('/[^a-z0-9]+/i', '-', strtolower($blast->name)) ?: 'campaign';
         $base = trim($slug, '-') . "-{$type}";
 
         if ($linkUrl) {
@@ -229,7 +230,7 @@ class CampaignEngagementService
         return $base . '.csv';
     }
 
-    public function streamExport(Campaign $campaign, string $type, $handle, ?string $linkUrl = null): void
+    public function streamExport(Sendable $blast, string $type, $handle, ?string $linkUrl = null): void
     {
         fputcsv($handle, $this->exportHeaders($type));
 
@@ -241,7 +242,7 @@ class CampaignEngagementService
             default        => throw new \InvalidArgumentException("Unknown export type: {$type}"),
         };
 
-        $query = $this->exportQuery($campaign->id, $eventType, $type, $linkUrl);
+        $query = $this->exportQuery($blast, $eventType, $type, $linkUrl);
 
         $query->orderBy('email')->chunk(500, function ($rows) use ($handle, $type) {
             $contactIds = $rows->pluck('contact_id')->filter()->unique()->values();
@@ -256,10 +257,11 @@ class CampaignEngagementService
         });
     }
 
-    private function exportQuery(int $campaignId, string $eventType, string $exportType, ?string $linkUrl = null): Builder
+    private function exportQuery(Sendable $blast, string $eventType, string $exportType, ?string $linkUrl = null): Builder
     {
         $base = DB::table('email_engagement_events')
-            ->where('campaign_id', $campaignId)
+            ->where('sendable_type', $blast->getMorphClass())
+            ->where('sendable_id', $blast->getKey())
             ->where('event_type', $eventType);
 
         if ($linkUrl && $exportType === 'clicks') {

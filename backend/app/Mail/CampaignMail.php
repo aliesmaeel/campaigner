@@ -2,7 +2,7 @@
 
 namespace App\Mail;
 
-use App\Models\Campaign;
+use App\Contracts\Sendable;
 use App\Models\Contact;
 use App\Support\EmailHtml;
 use Illuminate\Bus\Queueable;
@@ -17,7 +17,7 @@ class CampaignMail extends Mailable
     use Queueable;
 
     public function __construct(
-        public Campaign $campaign,
+        public Sendable $blast,
         public Contact $contact,
     ) {}
 
@@ -47,25 +47,25 @@ class CampaignMail extends Mailable
     }
 
     /** HTML exactly as sent to a recipient (for preview / debug). */
-    public static function renderForContact(Campaign $campaign, Contact $contact): string
+    public static function renderForContact(Sendable $blast, Contact $contact): string
     {
-        return (new self($campaign, $contact))->renderBodyHtml();
+        return (new self($blast, $contact))->renderBodyHtml();
     }
 
-    public static function personalizedSubject(Campaign $campaign, Contact $contact): string
+    public static function personalizedSubject(Sendable $blast, Contact $contact): string
     {
-        return strtr($campaign->subject ?? '', self::mergeTags($contact));
+        return strtr($blast->subject ?? '', self::mergeTags($contact));
     }
 
     public function envelope(): Envelope
     {
         $envelope = new Envelope(
-            from: new Address($this->campaign->from_email, $this->campaign->from_name),
-            subject: self::personalizedSubject($this->campaign, $this->contact),
+            from: new Address($this->blast->from_email, $this->blast->from_name),
+            subject: self::personalizedSubject($this->blast, $this->contact),
         );
 
-        if (!empty($this->campaign->reply_to)) {
-            $envelope->replyTo = [new Address($this->campaign->reply_to)];
+        if (!empty($this->blast->reply_to)) {
+            $envelope->replyTo = [new Address($this->blast->reply_to)];
         }
 
         return $envelope;
@@ -83,7 +83,7 @@ class CampaignMail extends Mailable
 
     public function renderBodyHtml(): string
     {
-        return $this->renderPersonalization($this->campaign->content_html ?? '');
+        return $this->renderPersonalization($this->blast->content_html ?? '');
     }
 
     private function renderPersonalization(string $template): string
@@ -104,12 +104,12 @@ class CampaignMail extends Mailable
             ? null
             : $this->defaultUnsubscribeFooter($href);
 
-        $html = EmailHtml::prepareForSend($template, $footer, $this->campaign->workspace_id);
+        $html = EmailHtml::prepareForSend($template, $footer, $this->blast->workspace_id);
 
         return EmailHtml::prepareForSend(
             $this->ensureUnsubscribeAnchors($html, $href),
             null,
-            $this->campaign->workspace_id,
+            $this->blast->workspace_id,
         );
     }
 
@@ -118,9 +118,16 @@ class CampaignMail extends Mailable
         $base = config('services.campaigner.unsubscribe_url') ?: config('app.url');
         URL::forceRootUrl(rtrim($base, '/'));
 
+        if ($this->blast->getMorphClass() === 'newsletter_run') {
+            return URL::signedRoute('unsubscribe.run', [
+                'contact' => $this->contact->id,
+                'run'     => $this->blast->getKey(),
+            ], absolute: true);
+        }
+
         return URL::signedRoute('unsubscribe.show', [
             'contact'  => $this->contact->id,
-            'campaign' => $this->campaign->id,
+            'campaign' => $this->blast->getKey(),
         ], absolute: true);
     }
 

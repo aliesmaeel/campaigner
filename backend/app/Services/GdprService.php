@@ -199,7 +199,7 @@ class GdprService
                 ->get(['consent_type', 'granted', 'consented_at', 'withdrawn_at'])
                 ->toArray(),
             'emails_received' => $contact->emailSends()
-                ->get(['campaign_id', 'status', 'created_at'])
+                ->get(['sendable_type', 'sendable_id', 'status', 'created_at'])
                 ->toArray(),
             'engagement' => $engagement->toArray(),
         ];

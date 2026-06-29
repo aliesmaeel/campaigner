@@ -3,7 +3,7 @@ import { suggestedFromEmail } from '../utils/suggestedFromEmail';
 import { API_BASE } from '../config';
 import axios from 'axios';
 import { useParams, useNavigate } from 'react-router-dom';
-import { FaPlus, FaEdit, FaTrash, FaPause, FaPlay, FaRegNewspaper, FaPaperPlane } from 'react-icons/fa';
+import { FaPlus, FaEdit, FaTrash, FaPause, FaPlay, FaRegNewspaper, FaPaperPlane, FaChartLine } from 'react-icons/fa';
 import { FiX } from 'react-icons/fi';
 import Layout from '../components/Layout';
 import SendingDomainBanner from '../components/SendingDomainBanner';
@@ -19,6 +19,39 @@ const DOW_SHORT = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 const guessTimezone = () => {
   try { return Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC'; }
   catch { return 'UTC'; }
+};
+
+// Suggest a schedule for "today, ~2 minutes from now" in the given timezone,
+// so a freshly created newsletter is ready to fire almost immediately.
+const suggestedSchedule = (tz) => {
+  const when = new Date(Date.now() + 2 * 60 * 1000);
+  const dowMap = { Sun: 0, Mon: 1, Tue: 2, Wed: 3, Thu: 4, Fri: 5, Sat: 6 };
+  try {
+    const parts = Object.fromEntries(
+      new Intl.DateTimeFormat('en-US', {
+        timeZone: tz,
+        hour12: false,
+        weekday: 'short',
+        day: '2-digit',
+        hour: '2-digit',
+        minute: '2-digit',
+      }).formatToParts(when).map((p) => [p.type, p.value])
+    );
+    const hour = parts.hour === '24' ? '00' : parts.hour;
+    return {
+      day_of_week: dowMap[parts.weekday] ?? 1,
+      day_of_month: Math.min(28, Number(parts.day) || 1),
+      send_time: `${hour}:${parts.minute}`,
+    };
+  } catch {
+    const hh = String(when.getHours()).padStart(2, '0');
+    const mm = String(when.getMinutes()).padStart(2, '0');
+    return {
+      day_of_week: when.getDay(),
+      day_of_month: Math.min(28, when.getDate()),
+      send_time: `${hh}:${mm}`,
+    };
+  }
 };
 
 const FALLBACK_TIMEZONES = [
@@ -102,18 +135,19 @@ const UpcomingSends = ({ newsletters, workspaceId, navigate }) => {
   );
 };
 
-const blankForm = () => ({
-  name: '',
-  subject: '',
-  from_name: '',
-  from_email: '',
-  reply_to: '',
-  frequency: 'weekly',
-  day_of_week: 1,
-  day_of_month: 1,
-  send_time: '09:00',
-  timezone: guessTimezone(),
-});
+const blankForm = () => {
+  const timezone = guessTimezone();
+  return {
+    name: '',
+    subject: '',
+    from_name: '',
+    from_email: '',
+    reply_to: '',
+    frequency: 'weekly',
+    timezone,
+    ...suggestedSchedule(timezone),
+  };
+};
 
 const SkeletonRows = () => (
   <div className="skeleton-table">
@@ -372,6 +406,14 @@ export default function Newsletters() {
                       <div style={{ display: 'flex', gap: 4, justifyContent: 'flex-end' }}>
                         <button className="row-action row-action--edit" title="Edit" onClick={() => navigate(`/workspaces/${workspaceId}/newsletters/${n.id}/edit`)}>
                           <FaEdit />
+                        </button>
+                        <button
+                          className="row-action"
+                          style={{ color: '#0ea5e9' }}
+                          title="Reports"
+                          onClick={() => navigate(`/workspaces/${workspaceId}/newsletters/${n.id}/reports`)}
+                        >
+                          <FaChartLine />
                         </button>
                         <button
                           className="row-action"

@@ -19,7 +19,8 @@ class AdminDeliverabilityController extends Controller
             ->whereExists(function ($query) {
                 $query->select(DB::raw(1))
                     ->from('email_sends')
-                    ->whereColumn('email_sends.campaign_id', 'campaigns.id');
+                    ->where('email_sends.sendable_type', (new Campaign)->getMorphClass())
+                    ->whereColumn('email_sends.sendable_id', 'campaigns.id');
             })
             ->with('workspace:id,name,owner_id')
             ->orderByDesc('campaigns.created_at')

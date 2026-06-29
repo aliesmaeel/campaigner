@@ -54,6 +54,10 @@ Route::get('/plans', [\App\Http\Controllers\PlanController::class, 'publicIndex'
 Route::get('/unsubscribe/{contact}/{campaign}', [PublicUnsubscribeController::class, 'show'])
     ->middleware('signed')
     ->name('unsubscribe.show');
+// Public unsubscribe link from newsletter run emails (signed URL, no auth)
+Route::get('/unsubscribe/run/{contact}/{run}', [PublicUnsubscribeController::class, 'run'])
+    ->middleware('signed')
+    ->name('unsubscribe.run');
 Route::get('/unsubscribe/contact/{contact}', [PublicUnsubscribeController::class, 'showContact'])
     ->middleware('signed')
     ->name('unsubscribe.contact');
@@ -206,6 +210,9 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::post('workspaces/{workspace}/newsletters', [NewsletterController::class, 'store'])
         ->middleware('workspace.permission:campaigns.send');
     Route::get('workspaces/{workspace}/newsletters/{newsletter}', [NewsletterController::class, 'show']);
+    Route::get('workspaces/{workspace}/newsletters/{newsletter}/engagement', [NewsletterController::class, 'engagement']);
+    Route::get('workspaces/{workspace}/newsletters/{newsletter}/runs/{run}/engagement', [NewsletterController::class, 'runEngagement']);
+    Route::get('workspaces/{workspace}/newsletters/{newsletter}/runs/{run}/engagement/export', [NewsletterController::class, 'runEngagementExport']);
     Route::put('workspaces/{workspace}/newsletters/{newsletter}', [NewsletterController::class, 'update'])
         ->middleware('workspace.permission:campaigns.send');
     Route::delete('workspaces/{workspace}/newsletters/{newsletter}', [NewsletterController::class, 'destroy'])

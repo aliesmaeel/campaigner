@@ -2,7 +2,7 @@
 
 namespace App\Console\Commands;
 
-use App\Jobs\SendCampaign;
+use App\Jobs\SendBlast;
 use App\Models\Campaign;
 use App\Support\CampaignSendGuard;
 use App\Support\EmailHtml;
@@ -73,7 +73,7 @@ class DispatchScheduledCampaigns extends Command
         ]);
         $campaign->refresh();
 
-        SendCampaign::dispatch($campaign);
+        SendBlast::dispatch($campaign);
 
         return true;
     }

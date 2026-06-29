@@ -2,8 +2,8 @@
 
 namespace App\Support;
 
-use App\Models\Campaign;
 use App\Models\Newsletter;
+use App\Models\NewsletterRun;
 use Illuminate\Support\Carbon;
 
 class NewsletterScheduler
@@ -44,15 +44,16 @@ class NewsletterScheduler
     }
 
     /**
-     * Create a one-off Campaign snapshot from a newsletter, ready to be dispatched.
+     * Create a one-off NewsletterRun snapshot from a newsletter, ready to be dispatched.
      */
-    public function materializeCampaign(Newsletter $newsletter): Campaign
+    public function materializeRun(Newsletter $newsletter): NewsletterRun
     {
         $date = Carbon::now($newsletter->timezone ?: 'UTC')->format('Y-m-d');
 
-        return Campaign::create([
+        return NewsletterRun::create([
             'workspace_id'     => $newsletter->workspace_id,
             'user_id'          => $newsletter->user_id,
+            'newsletter_id'    => $newsletter->id,
             'name'             => "{$newsletter->name} - {$date}",
             'subject'          => $newsletter->subject,
             'from_name'        => $newsletter->from_name,

@@ -33,13 +33,17 @@ class EmailEngagementRecorder
             ? Carbon::parse($attrs['occurred_at'])
             : now();
 
-        $campaignId = $send?->campaign_id ?? ($attrs['campaign_id'] ?? null);
-        $contactId  = $send?->contact_id ?? ($attrs['contact_id'] ?? null);
-        unset($attrs['campaign_id'], $attrs['contact_id']);
+        $sendableType = $send?->sendable_type ?? ($attrs['sendable_type'] ?? null);
+        $sendableId   = $send?->sendable_id ?? ($attrs['sendable_id'] ?? null);
+        $workspaceId  = $send?->workspace_id ?? ($attrs['workspace_id'] ?? null);
+        $contactId    = $send?->contact_id ?? ($attrs['contact_id'] ?? null);
+        unset($attrs['sendable_type'], $attrs['sendable_id'], $attrs['workspace_id'], $attrs['contact_id']);
 
         return EmailEngagementEvent::create([
             'email_send_id'  => $send?->id,
-            'campaign_id'    => $campaignId,
+            'sendable_type'  => $sendableType,
+            'sendable_id'    => $sendableId,
+            'workspace_id'   => $workspaceId,
             'contact_id'     => $contactId,
             'email'          => $email,
             'ses_message_id' => $sesMessageId,
