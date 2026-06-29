@@ -29,17 +29,33 @@ echo "==> Frontend"
 cd "$ROOT/frontend"
 npm ci
 export REACT_APP_API_URL="${REACT_APP_API_URL:?Set REACT_APP_API_URL, e.g. https://swiftcampaign.cloud/api}"
-npm run build
 
-DEPLOY_INFO="$ROOT/frontend/build/deploy-version.txt"
+mkdir -p "$ROOT/frontend/releases"
+RELEASE_DIR="$ROOT/frontend/releases/$(date -u +%Y%m%d%H%M%S)"
+BUILD_PATH="$RELEASE_DIR" npm run build
+
+DEPLOY_INFO="$RELEASE_DIR/deploy-version.txt"
 {
   echo "deployed_at=$(date -u +%Y-%m-%dT%H:%M:%SZ)"
   echo "commit=$(git rev-parse HEAD)"
   echo "message=$(git log -1 --format=%s)"
 } > "$DEPLOY_INFO"
+
+# First run only: build/ is a real dir from the old in-place scheme; make it a symlink.
+if [ -d "$ROOT/frontend/build" ] && [ ! -L "$ROOT/frontend/build" ]; then
+  rm -rf "$ROOT/frontend/build"
+fi
+
+# Atomic swap: nginx docroot ($ROOT/frontend/build) always points at a complete build.
+ln -sfn "$RELEASE_DIR" "$ROOT/frontend/build.tmp"
+mv -Tf "$ROOT/frontend/build.tmp" "$ROOT/frontend/build"
+
+# Keep the 3 most recent releases.
+ls -1dt "$ROOT/frontend/releases"/*/ 2>/dev/null | tail -n +4 | xargs -r rm -rf
+
 echo "==> Frontend build"
-echo "    index:  $ROOT/frontend/build/index.html ($(stat -c '%y' "$ROOT/frontend/build/index.html" 2>/dev/null || stat -f '%Sm' "$ROOT/frontend/build/index.html"))"
-echo "    marker: $DEPLOY_INFO"
+echo "    release: $RELEASE_DIR"
+echo "    live:    $ROOT/frontend/build -> $(readlink "$ROOT/frontend/build")"
 cat "$DEPLOY_INFO"
 
 echo "==> Done. Nginx document root must be: $ROOT/frontend/build"
