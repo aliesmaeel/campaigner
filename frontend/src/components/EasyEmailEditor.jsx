@@ -22,6 +22,7 @@ import { enhancePreviewHtml } from '../email-editor/previewStyles';
 import MobilePreviewActivator from '../email-editor/MobilePreviewActivator';
 import EmailEditorPanelResizer from '../email-editor/EmailEditorPanelResizer';
 import ImageGalleryModal from './ImageGalleryModal';
+import ImportHtmlModal from './ImportHtmlModal';
 
 function EmailStylesSync({ formApi }) {
   const syncingRef = useRef(false);
@@ -63,11 +64,13 @@ export default function EasyEmailEditor({
   backLabel = '← Back',
   toolbarTitle,
   backDisabled = false,
+  onImportDesign,
 }) {
   const formApiRef = useRef(null);
   const frameRef = useRef(null);
   const [frameHeight, setFrameHeight] = useState(0);
   const [galleryOpen, setGalleryOpen] = useState(false);
+  const [importOpen, setImportOpen] = useState(false);
 
   const { data: initialData, legacyMode } = useMemo(
     () => {
@@ -197,6 +200,16 @@ export default function EasyEmailEditor({
               Image Gallery
             </button>
           )}
+          {onImportDesign && (
+            <button
+              type="button"
+              className="email-editor-toolbar__action"
+              onClick={() => setImportOpen(true)}
+              title="Import HTML or MJML"
+            >
+              Import HTML
+            </button>
+          )}
         </div>
         <div className="email-editor-toolbar__right">
           {onSaveTemplate && (
@@ -255,6 +268,18 @@ export default function EasyEmailEditor({
           workspaceId={workspaceId}
           onClose={() => setGalleryOpen(false)}
           onSelect={handleGallerySelect}
+        />
+      )}
+
+      {onImportDesign && (
+        <ImportHtmlModal
+          open={importOpen}
+          onClose={() => setImportOpen(false)}
+          subject={initialSubject}
+          onImport={(template) => {
+            setImportOpen(false);
+            onImportDesign(template);
+          }}
         />
       )}
     </div>

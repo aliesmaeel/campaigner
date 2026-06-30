@@ -6,6 +6,7 @@ import { FiX } from 'react-icons/fi';
 import Layout from '../components/Layout';
 import SendingDomainBanner from '../components/SendingDomainBanner';
 import EasyEmailEditor from '../components/EasyEmailEditor';
+import ImportHtmlModal from '../components/ImportHtmlModal';
 import { TEMPLATES } from '../email-editor/emailStarters';
 import { loadProTemplateManifest, loadProTemplateData } from '../email-editor/proTemplates';
 import { suggestedFromEmail } from '../utils/suggestedFromEmail';
@@ -48,6 +49,8 @@ export default function NewsletterEditor() {
   const [editorInit, setEditorInit] = useState({ html: '', json: '' });
   const [savedHtml, setSavedHtml] = useState('');
   const [savedJson, setSavedJson] = useState('');
+  const [editorKey, setEditorKey] = useState(0);
+  const [importHtmlOpen, setImportHtmlOpen] = useState(false);
 
   const [proTemplates, setProTemplates] = useState([]);
   const [proLoading, setProLoading] = useState(true);
@@ -315,6 +318,23 @@ export default function NewsletterEditor() {
 
   const hasNewTemplateSelection = selectedTemplate && selectedTemplate !== 'custom';
 
+  const handleHtmlImport = (template) => {
+    if (savedHtml && !window.confirm('Replace your current design with the imported HTML?')) return;
+    const json = JSON.stringify(template);
+    setSelectedTemplate('imported');
+    setSelectedTemplateHtml('');
+    setSelectedTemplateJson(json);
+    setEditorKey(k => k + 1);
+    setEditorInit({ html: '', json });
+    setImportHtmlOpen(false);
+    setEditorMode(true);
+  };
+
+  const handleEditorHtmlImport = (template) => {
+    setEditorKey(k => k + 1);
+    setEditorInit({ html: '', json: JSON.stringify(template) });
+  };
+
   const openEditor = () => {
     if (hasNewTemplateSelection && savedHtml) {
       if (!window.confirm('Replace your current design with the selected template?')) return;
@@ -336,6 +356,7 @@ export default function NewsletterEditor() {
       <div style={{ position: 'fixed', inset: 0, zIndex: 1000, background: '#1a1a2e', display: 'flex', flexDirection: 'column' }}>
         <div style={{ flex: 1, overflow: 'hidden' }}>
           <EasyEmailEditor
+            key={editorKey}
             initialHtml={editorInit.html}
             initialJson={editorInit.json || null}
             subject={details.subject}
@@ -345,6 +366,7 @@ export default function NewsletterEditor() {
             onBack={() => setEditorMode(false)}
             backLabel="← Back"
             toolbarTitle={details.name}
+            onImportDesign={handleEditorHtmlImport}
           />
         </div>
         {showSaveTemplateModal && (
@@ -477,6 +499,18 @@ export default function NewsletterEditor() {
           {!savedHtml && (
             <p style={{ color: 'var(--text-muted)', fontSize: 14, marginBottom: 20 }}>Choose a starting template or start from scratch.</p>
           )}
+
+          <section style={{ marginBottom: 24 }}>
+            <p style={{ fontSize: 11, color: 'var(--text-muted)', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.06em', marginBottom: 12 }}>
+              Import
+            </p>
+            <button type="button" className="btn btn--secondary" onClick={() => setImportHtmlOpen(true)}>
+              Import HTML / MJML
+            </button>
+            <p style={{ margin: '8px 0 0', fontSize: 13, color: 'var(--text-muted)' }}>
+              Paste existing email HTML to convert it into editable blocks.
+            </p>
+          </section>
 
           <section style={{ marginBottom: 24 }}>
             <p style={{ fontSize: 11, color: 'var(--text-muted)', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.06em', marginBottom: 12 }}>Quick start</p>
@@ -769,6 +803,13 @@ export default function NewsletterEditor() {
           </div>
         </div>
       )}
+
+      <ImportHtmlModal
+        open={importHtmlOpen}
+        onClose={() => setImportHtmlOpen(false)}
+        onImport={handleHtmlImport}
+        subject={details.subject}
+      />
     </Layout>
   );
 }

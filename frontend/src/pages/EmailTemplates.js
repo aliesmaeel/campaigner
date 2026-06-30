@@ -2,10 +2,11 @@ import React, { useState, useEffect } from 'react';
 import { API_BASE } from '../config';
 import axios from 'axios';
 import { useParams } from 'react-router-dom';
-import { FaPlus, FaEdit, FaTrash, FaPaintBrush } from 'react-icons/fa';
+import { FaPlus, FaEdit, FaTrash, FaPaintBrush, FaCode } from 'react-icons/fa';
 import { FiX } from 'react-icons/fi';
 import Layout from '../components/Layout';
 import EasyEmailEditor from '../components/EasyEmailEditor';
+import ImportHtmlModal from '../components/ImportHtmlModal';
 import { TEMPLATES } from '../email-editor/emailStarters';
 import { loadProTemplateManifest, loadProTemplateData } from '../email-editor/proTemplates';
 
@@ -34,6 +35,7 @@ export default function EmailTemplates() {
   const [proLoading, setProLoading] = useState(true);
   const [openingProId, setOpeningProId] = useState(null);
   const [proSearch, setProSearch] = useState('');
+  const [importHtmlOpen, setImportHtmlOpen] = useState(false);
 
   const token = () => localStorage.getItem('token');
   const headers = () => ({ Authorization: `Bearer ${token()}` });
@@ -98,6 +100,18 @@ export default function EmailTemplates() {
     setEditorHtml('');
     setEditorJson(starter?.data ? JSON.stringify(starter.data) : '');
     setError(null);
+  };
+
+  const handleHtmlImport = (template) => {
+    setImportHtmlOpen(false);
+    setPickerOpen(false);
+    openEditorFromStarter({ data: template });
+  };
+
+  const handleEditorHtmlImport = (template) => {
+    setEditorKey(k => k + 1);
+    setEditorHtml('');
+    setEditorJson(JSON.stringify(template));
   };
 
   const openProTemplate = async (meta) => {
@@ -269,6 +283,7 @@ export default function EmailTemplates() {
               backLabel="← Back to templates"
               toolbarTitle={editing.id ? `Editing: ${editing.name}` : 'New template'}
               backDisabled={saving}
+              onImportDesign={handleEditorHtmlImport}
             />
           </div>
         </div>
@@ -285,9 +300,14 @@ export default function EmailTemplates() {
             Design reusable email layouts for your campaigns.
           </p>
         </div>
-        <button type="button" className="btn btn--primary" data-tour="templates-new" onClick={openNewPicker}>
-          <FaPlus style={{ marginRight: 6 }} /> New template
-        </button>
+        <div style={{ display: 'flex', gap: 8 }}>
+          <button type="button" className="btn btn--secondary" onClick={() => setImportHtmlOpen(true)}>
+            <FaCode style={{ marginRight: 6 }} /> Import HTML
+          </button>
+          <button type="button" className="btn btn--primary" data-tour="templates-new" onClick={openNewPicker}>
+            <FaPlus style={{ marginRight: 6 }} /> New template
+          </button>
+        </div>
       </div>
 
       {error && <div className="import-error-msg" style={{ marginBottom: 16 }}>{error}</div>}
@@ -438,6 +458,17 @@ export default function EmailTemplates() {
               <button type="button" className="luxury-modal-close" onClick={() => setPickerOpen(false)}><FiX /></button>
             </div>
             <div className="template-picker-section">
+              <p className="template-picker-section__label">Import</p>
+              <button
+                type="button"
+                className="btn btn--secondary"
+                style={{ margin: '0 4px 8px' }}
+                onClick={() => { setPickerOpen(false); setImportHtmlOpen(true); }}
+              >
+                <FaCode style={{ marginRight: 6 }} /> Import HTML / MJML
+              </button>
+            </div>
+            <div className="template-picker-section">
               <p className="template-picker-section__label">Quick start</p>
               <div className="template-gallery" style={{ padding: '0 4px 8px' }}>
                 {TEMPLATES.map(t => (
@@ -496,6 +527,12 @@ export default function EmailTemplates() {
       )}
 
       {metaModal}
+
+      <ImportHtmlModal
+        open={importHtmlOpen}
+        onClose={() => setImportHtmlOpen(false)}
+        onImport={handleHtmlImport}
+      />
     </Layout>
   );
 }
