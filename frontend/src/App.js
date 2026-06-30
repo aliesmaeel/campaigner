@@ -15,6 +15,7 @@ const ResetPassword  = lazy(() => import('./pages/ResetPassword'));
 const GoogleCallback = lazy(() => import('./pages/GoogleCallback'));
 const Workspaces     = lazy(() => import('./pages/Workspaces'));
 const Contacts       = lazy(() => import('./pages/Contacts'));
+const Tags           = lazy(() => import('./pages/Tags'));
 const Campaigns      = lazy(() => import('./pages/Campaigns'));
 const CampaignEditor = lazy(() => import('./pages/CampaignEditor'));
 const Newsletters    = lazy(() => import('./pages/Newsletters'));
@@ -69,6 +70,7 @@ function App() {
           <Route path="/auth/google/callback" element={<GoogleCallback />} />
           <Route path="/workspaces" element={token ? <Workspaces /> : <Navigate to="/login" />} />
           <Route path="/workspaces/:workspaceId/contacts"  element={token ? <Contacts />  : <Navigate to="/login" />} />
+          <Route path="/workspaces/:workspaceId/tags"     element={token ? <Tags />     : <Navigate to="/login" />} />
           <Route path="/workspaces/:workspaceId/campaigns" element={token ? <Campaigns /> : <Navigate to="/login" />} />
           <Route path="/workspaces/:workspaceId/campaigns/:campaignId/edit" element={token ? <CampaignEditor /> : <Navigate to="/login" />} />
           <Route path="/workspaces/:workspaceId/newsletters" element={token ? <Newsletters /> : <Navigate to="/login" />} />

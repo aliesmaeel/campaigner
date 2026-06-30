@@ -17,7 +17,36 @@ class ContactNormalizationService
         'business_type' => ['business type', 'business_type', 'businesstype', 'industry', 'sector', 'business category', 'business_category'],
         'subject'       => ['subject', 'topic', 'regarding', 're', 'subject line', 'subject_line'],
         'job_title'     => ['job title', 'job_title', 'position', 'role', 'job role', 'title'],
+        'tags'          => ['tags', 'tag', 'labels', 'label', 'categories', 'category', 'groups', 'group', 'segments', 'segment'],
     ];
+
+    /**
+     * Parse a spreadsheet tags cell into individual tag names.
+     *
+     * @return list<string>
+     */
+    public function parseTags(string $value): array
+    {
+        $tags = [];
+        $seen = [];
+
+        foreach (preg_split('/\s*,\s*/', $value) as $part) {
+            $tag = trim($part, " \t\n\r\0\x0B\"'");
+
+            if ($tag === '') {
+                continue;
+            }
+
+            $key = strtolower($tag);
+
+            if (! isset($seen[$key])) {
+                $seen[$key] = true;
+                $tags[] = $tag;
+            }
+        }
+
+        return $tags;
+    }
 
     /**
      * Map CSV/XLSX header row to column indices (import flow).
@@ -70,6 +99,15 @@ class ContactNormalizationService
 
             if (str_starts_with($field, 'custom:')) {
                 $customFields[substr($field, 7)] = $value;
+            } elseif ($field === 'tags') {
+                $parsedTags = $this->parseTags($value);
+
+                if (! empty($parsedTags)) {
+                    $data['_tags'] = array_values(array_unique(array_merge(
+                        $data['_tags'] ?? [],
+                        $parsedTags
+                    )));
+                }
             } else {
                 $this->assignStandardField($data, $field, $value);
             }

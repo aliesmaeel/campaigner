@@ -4,6 +4,7 @@ namespace App\Jobs;
 
 use App\Models\Contact;
 use App\Models\ContactImport;
+use App\Models\ContactTag;
 use App\Services\ContactNormalizationService;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
@@ -129,6 +130,8 @@ class ProcessContactImport implements ShouldQueue
         foreach ($chunk as $rowIndex => $row) {
             try {
                 $contactData = $normalizer->mapRowToContactData($row, $fieldMapping);
+                $tags = $contactData['_tags'] ?? [];
+                unset($contactData['_tags']);
 
                 if (empty($contactData['email'])) {
                     throw new \Exception('Email is required');
@@ -144,14 +147,32 @@ class ProcessContactImport implements ShouldQueue
 
                 if ($existingContact) {
                     $existingContact->update(array_filter($contactData));
+                    $contact = $existingContact;
                     $successful++;
                 } else {
-                    Contact::create(array_merge($contactData, [
+                    $contact = Contact::create(array_merge($contactData, [
                         'workspace_id' => $this->import->workspace_id,
                         'subscribed_at' => now(),
                         'is_active' => true,
                     ]));
                     $successful++;
+                }
+
+                if (! empty($tags)) {
+                    $tagIds = [];
+
+                    foreach ($tags as $tagName) {
+                        $tag = ContactTag::firstOrCreate(
+                            [
+                                'workspace_id' => $this->import->workspace_id,
+                                'name' => $tagName,
+                            ],
+                            ['color' => '#6366f1']
+                        );
+                        $tagIds[] = $tag->id;
+                    }
+
+                    $contact->tags()->syncWithoutDetaching($tagIds);
                 }
 
             } catch (\Exception $e) {

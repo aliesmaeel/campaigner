@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\AdminContactTransferController;
 use App\Http\Controllers\AdminController;
 use App\Http\Controllers\AdminDeliverabilityController;
 use App\Http\Controllers\AdminFinanceController;
@@ -124,6 +125,11 @@ Route::middleware('auth:sanctum')->group(function () {
         Route::get('/aws-cost', [\App\Http\Controllers\AdminAwsCostController::class, 'index']);
 
         Route::post('/simulator-contacts', [AdminSimulatorContactsController::class, 'store']);
+
+        Route::get('/contact-transfers', [AdminContactTransferController::class, 'index']);
+        Route::post('/contact-transfers/preview', [AdminContactTransferController::class, 'preview']);
+        Route::post('/contact-transfers', [AdminContactTransferController::class, 'store']);
+        Route::get('/contact-transfers/{transfer}', [AdminContactTransferController::class, 'show']);
 
         // Queue monitor (Horizon data for super admin dashboard)
         Route::prefix('queue')->group(function () {

@@ -3,19 +3,21 @@ import { createPortal } from 'react-dom';
 import { useParams } from 'react-router-dom';
 import { API_BASE as API } from '../config';
 import axios from 'axios';
-import { FaBuilding, FaUserShield, FaArrowLeft, FaPen, FaKey, FaCreditCard, FaTrash, FaSync, FaTasks, FaExternalLinkAlt, FaRedo, FaChartBar, FaFlask, FaEnvelopeOpenText, FaUndo, FaEllipsisV, FaFileInvoiceDollar, FaAws } from 'react-icons/fa';
+import { FaBuilding, FaUserShield, FaArrowLeft, FaPen, FaKey, FaCreditCard, FaTrash, FaSync, FaTasks, FaExternalLinkAlt, FaRedo, FaChartBar, FaFlask, FaEnvelopeOpenText, FaUndo, FaEllipsisV, FaFileInvoiceDollar, FaAws, FaExchangeAlt } from 'react-icons/fa';
 import Layout from '../components/Layout';
 import AdminDeliverabilityPanel from '../components/AdminDeliverabilityPanel';
 import AdminSimulatorContactsPanel from '../components/AdminSimulatorContactsPanel';
+import AdminContactTransferPanel from '../components/AdminContactTransferPanel';
 
 const SECTION_TABS = {
-  operations: ['workspaces', 'admins', 'queue', 'deliverability', 'email-usage', 'resubscribes', 'simulator'],
+  operations: ['workspaces', 'admins', 'contact-transfer', 'queue', 'deliverability', 'email-usage', 'resubscribes', 'simulator'],
   billing: ['plans', 'subscriptions', 'aws-costs'],
 };
 
 const TAB_META = {
   workspaces: { label: 'Workspaces', icon: FaBuilding },
   admins: { label: 'Platform users', icon: FaUserShield },
+  'contact-transfer': { label: 'Contact transfer', icon: FaExchangeAlt },
   queue: { label: 'Queue', icon: FaTasks },
   deliverability: { label: 'Deliverability', icon: FaChartBar },
   'email-usage': { label: 'Email usage', icon: FaEnvelopeOpenText },
@@ -180,6 +182,9 @@ const AdminPanel = () => {
     }
     if (tab === 'simulator') {
       fetchUsers();
+      fetchWorkspaces();
+    }
+    if (tab === 'contact-transfer') {
       fetchWorkspaces();
     }
   }, [tab, awsCostMonth, fetchQueue, fetchEmailUsage, fetchResubscribes, fetchFinance, fetchAwsCost]);
@@ -1057,6 +1062,10 @@ const AdminPanel = () => {
 
       {tab === 'simulator' && (
         <AdminSimulatorContactsPanel users={users} workspaces={workspaces} auth={auth} />
+      )}
+
+      {tab === 'contact-transfer' && (
+        <AdminContactTransferPanel workspaces={workspaces} auth={auth} />
       )}
 
       {tab === 'subscriptions' && (

@@ -784,7 +784,7 @@ const Contacts = () => {
     noData: { style: { background: 'transparent' } },
   };
 
-  const knownFields = ['email','e-mail','name','full name','fullname','first name','firstname','last name','lastname','phone','mobile','phone mobile','tel'];
+  const knownFields = ['email','e-mail','name','full name','fullname','first name','firstname','last name','lastname','phone','mobile','phone mobile','tel','tags','tag','labels','label'];
 
   return (
     <Layout title="Contacts">

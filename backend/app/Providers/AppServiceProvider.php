@@ -4,6 +4,7 @@ namespace App\Providers;
 
 use App\Models\Campaign;
 use App\Models\NewsletterRun;
+use App\Models\User;
 use Illuminate\Database\Eloquent\Relations\Relation;
 use Illuminate\Support\ServiceProvider;
 
@@ -27,6 +28,7 @@ class AppServiceProvider extends ServiceProvider
         Relation::enforceMorphMap([
             'campaign'       => Campaign::class,
             'newsletter_run' => NewsletterRun::class,
+            'user'           => User::class,
         ]);
     }
 }
