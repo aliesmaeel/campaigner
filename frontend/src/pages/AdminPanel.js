@@ -8,6 +8,7 @@ import Layout from '../components/Layout';
 import AdminDeliverabilityPanel from '../components/AdminDeliverabilityPanel';
 import AdminSimulatorContactsPanel from '../components/AdminSimulatorContactsPanel';
 import AdminContactTransferPanel from '../components/AdminContactTransferPanel';
+import AdminUserInvoicesModal from '../components/AdminUserInvoicesModal';
 
 const SECTION_TABS = {
   operations: ['workspaces', 'admins', 'contact-transfer', 'queue', 'deliverability', 'email-usage', 'resubscribes', 'simulator'],
@@ -63,6 +64,7 @@ const AdminPanel = () => {
   const [resubDeleteId, setResubDeleteId] = useState(null);
   const [presenceWindow, setPresenceWindow] = useState(45);
   const [financeData, setFinanceData] = useState(null);
+  const [invoiceUser, setInvoiceUser] = useState(null);
   const [awsCost, setAwsCost] = useState(null);
   const [awsCostError, setAwsCostError] = useState('');
   const [awsCostMonth, setAwsCostMonth] = useState(() => {
@@ -974,6 +976,9 @@ const AdminPanel = () => {
                           <button className="row-menu__item" onClick={() => openPassword(u)}>
                             <FaKey /> Password
                           </button>
+                          <button className="row-menu__item" onClick={() => setInvoiceUser({ id: u.id, name: u.name, email: u.email })}>
+                            <FaFileInvoiceDollar /> Invoices
+                          </button>
                           {u.is_super_admin
                             ? <button className="row-menu__item row-menu__item--danger" onClick={() => demote(u)}><FaUserShield /> Demote</button>
                             : <button className="row-menu__item" onClick={() => promote(u)}><FaUserShield /> Make admin</button>}
@@ -1069,7 +1074,7 @@ const AdminPanel = () => {
       )}
 
       {tab === 'subscriptions' && (
-        <SubscriptionsPanel data={financeData} loading={loading} />
+        <SubscriptionsPanel data={financeData} loading={loading} onOpenInvoices={setInvoiceUser} />
       )}
       {tab === 'aws-costs' && (
         <AwsCostPanel
@@ -1078,6 +1083,14 @@ const AdminPanel = () => {
           error={awsCostError}
           month={awsCostMonth}
           onMonthChange={setAwsCostMonth}
+        />
+      )}
+
+      {invoiceUser && (
+        <AdminUserInvoicesModal
+          user={invoiceUser}
+          auth={auth}
+          onClose={() => setInvoiceUser(null)}
         />
       )}
     </Layout>
@@ -1237,7 +1250,7 @@ const planAmount = (plan) => {
   return `${currencySymbol(plan.currency)}${(plan.price_cents / 100).toFixed(2)} ${(plan.currency || 'usd').toUpperCase()}${per}`;
 };
 
-const SubscriptionsPanel = ({ data, loading }) => {
+const SubscriptionsPanel = ({ data, loading, onOpenInvoices }) => {
   if (loading && !data) {
     return <div className="data-surface" style={{ padding: 24 }}>Loading…</div>;
   }
@@ -1308,7 +1321,7 @@ const SubscriptionsPanel = ({ data, loading }) => {
           <table className="admin-table admin-table--users">
             <thead>
               <tr>
-                <th>Customer</th><th>Plan</th><th>Amount</th><th>Status</th><th>Renews</th><th>Scheduled change</th>
+                <th>Customer</th><th>Plan</th><th>Amount</th><th>Status</th><th>Renews</th><th>Scheduled change</th><th />
               </tr>
             </thead>
             <tbody>
@@ -1330,6 +1343,15 @@ const SubscriptionsPanel = ({ data, loading }) => {
                       : s.next_plan_name
                         ? <span style={{ color: '#d97706' }}>Downgrades to {s.next_plan_name}</span>
                         : <span style={{ color: 'var(--text-muted)' }}>—</span>}
+                  </td>
+                  <td>
+                    <button
+                      type="button"
+                      className="btn btn--secondary btn--sm"
+                      onClick={() => onOpenInvoices?.({ id: s.id, name: s.name, email: s.email, plan: s.plan })}
+                    >
+                      <FaFileInvoiceDollar style={{ marginRight: 4 }} /> Invoices
+                    </button>
                   </td>
                 </tr>
               ))}

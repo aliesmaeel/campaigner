@@ -111,6 +111,8 @@ Route::middleware('auth:sanctum')->group(function () {
 
         // Subscription cancellation on behalf of a customer (support flow)
         Route::post('/users/{user}/cancel-subscription', [\App\Http\Controllers\SubscriptionController::class, 'adminCancelSubscription']);
+        Route::get('/users/{user}/invoices', [\App\Http\Controllers\SubscriptionController::class, 'adminUserInvoices']);
+        Route::post('/users/{user}/invoices', [\App\Http\Controllers\SubscriptionController::class, 'adminCreateInvoice']);
 
         Route::get('/deliverability/campaigns', [AdminDeliverabilityController::class, 'campaigns']);
         Route::get('/deliverability/metrics', [AdminDeliverabilityController::class, 'index']);

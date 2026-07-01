@@ -5,8 +5,6 @@ import { Link } from 'react-router-dom';
 import { FaArrowLeft, FaFileInvoiceDollar, FaDownload, FaExternalLinkAlt } from 'react-icons/fa';
 import Layout from '../components/Layout';
 
-
-
 export default function BillingHistory() {
   const [invoices, setInvoices] = useState(null);
   const [error, setError] = useState('');

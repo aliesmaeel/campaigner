@@ -4,7 +4,9 @@ namespace App\Http\Controllers;
 
 use App\Models\Plan;
 use App\Models\User;
+use App\Support\InvoiceBranding;
 use App\Support\PlanLimits;
+use App\Services\StripeInvoiceBrandingService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Log;
@@ -374,20 +376,139 @@ class SubscriptionController extends Controller
     public function invoices(Request $request)
     {
         $user = $request->user();
-        if (!$user->stripe_customer_id) {
-            return response()->json(['data' => []]);
-        }
 
         try {
-            $invoices = $this->stripe()->invoices->all([
-                'customer' => $user->stripe_customer_id,
-                'limit' => 50,
-            ]);
+            $data = $this->listStripeInvoicesForUser($user);
         } catch (\Throwable $e) {
             return response()->json(['message' => 'Could not load invoices: ' . $e->getMessage()], 502);
         }
 
-        $data = collect($invoices->data ?? [])->map(fn ($inv) => [
+        return response()->json(['data' => $data]);
+    }
+
+    /**
+     * Super-admin: list a customer's Stripe invoices (same shape as /billing/invoices).
+     */
+    public function adminUserInvoices(User $user)
+    {
+        try {
+            $data = $this->listStripeInvoicesForUser($user);
+        } catch (\Throwable $e) {
+            return response()->json(['message' => 'Could not load invoices: ' . $e->getMessage()], 502);
+        }
+
+        return response()->json([
+            'data' => $data,
+            'stripe_customer_id' => $user->stripe_customer_id,
+        ]);
+    }
+
+    /**
+     * Super-admin: create a one-off Stripe invoice for a customer.
+     * The invoice appears in the customer's Billing history like subscription invoices.
+     */
+    public function adminCreateInvoice(Request $request, User $user)
+    {
+        $data = $request->validate([
+            'description' => 'required|string|max:500',
+            'amount_cents' => 'required|integer|min:1',
+            'currency' => 'required|string|in:usd,gbp,eur',
+            'collection_method' => 'sometimes|in:send_invoice,charge_automatically',
+            'days_until_due' => 'sometimes|integer|min:1|max:90',
+        ]);
+
+        $user->loadMissing('plan');
+        $currency = strtolower($data['currency']);
+        if ($user->plan?->currency) {
+            $currency = strtolower($user->plan->currency);
+        }
+
+        try {
+            $user = $this->ensureStripeCustomer($user);
+            $stripe = $this->stripe();
+
+            $collectionMethod = $data['collection_method'] ?? 'send_invoice';
+            $invoiceParams = [
+                'customer' => $user->stripe_customer_id,
+                'auto_advance' => false,
+                'collection_method' => $collectionMethod,
+                'footer' => InvoiceBranding::footer(),
+                'metadata' => [
+                    'created_by' => 'admin',
+                    'admin_user_id' => (string) $request->user()->id,
+                    'user_id' => (string) $user->id,
+                ],
+            ];
+
+            if ($collectionMethod === 'send_invoice') {
+                $invoiceParams['days_until_due'] = $data['days_until_due'] ?? 30;
+            }
+
+            $invoice = $stripe->invoices->create($invoiceParams);
+
+            $stripe->invoiceItems->create([
+                'customer' => $user->stripe_customer_id,
+                'invoice' => $invoice->id,
+                'amount' => $data['amount_cents'],
+                'currency' => $currency,
+                'description' => $data['description'],
+            ]);
+
+            if ($invoice->status === 'draft') {
+                $invoice = $stripe->invoices->finalizeInvoice($invoice->id, []);
+            }
+
+            $invoice = $stripe->invoices->retrieve($invoice->id, []);
+
+            return response()->json([
+                'message' => 'Invoice created. The customer can view it under Billing history.',
+                'invoice' => $this->formatStripeInvoice($invoice),
+            ], 201);
+        } catch (\Throwable $e) {
+            return response()->json(['message' => 'Could not create invoice: ' . $e->getMessage()], 502);
+        }
+    }
+
+    private function ensureStripeCustomer(User $user): User
+    {
+        if ($user->stripe_customer_id) {
+            return $user;
+        }
+
+        $customer = $this->stripe()->customers->create([
+            'email' => $user->email,
+            'name' => $user->name,
+            'metadata' => ['user_id' => (string) $user->id],
+        ]);
+
+        $user->update(['stripe_customer_id' => $customer->id]);
+
+        return $user->fresh();
+    }
+
+  /**
+     * @return list<array<string, mixed>>
+     */
+    private function listStripeInvoicesForUser(User $user): array
+    {
+        if (!$user->stripe_customer_id) {
+            return [];
+        }
+
+        $invoices = $this->stripe()->invoices->all([
+            'customer' => $user->stripe_customer_id,
+            'limit' => 50,
+        ]);
+
+        return collect($invoices->data ?? [])
+            ->map(fn ($inv) => $this->formatStripeInvoice($inv))
+            ->values()
+            ->all();
+    }
+
+    private function formatStripeInvoice($inv): array
+    {
+        return [
             'id' => $inv->id,
             'number' => $inv->number,
             'status' => $inv->status,
@@ -400,9 +521,7 @@ class SubscriptionController extends Controller
             'period_end' => $inv->period_end ?? null,
             'hosted_invoice_url' => $inv->hosted_invoice_url,
             'invoice_pdf' => $inv->invoice_pdf,
-        ]);
-
-        return response()->json(['data' => $data]);
+        ];
     }
 
     /**
@@ -452,6 +571,9 @@ class SubscriptionController extends Controller
                     break;
                 case 'customer.subscription.deleted':
                     $this->handleSubscriptionDeleted($event->data->object);
+                    break;
+                case 'invoice.created':
+                    $this->handleInvoiceCreated($event->data->object);
                     break;
             }
         } catch (\Throwable $e) {
@@ -514,5 +636,20 @@ class SubscriptionController extends Controller
         $user->update([
             'subscription_status' => 'canceled',
         ]);
+    }
+
+    private function handleInvoiceCreated($invoice): void
+    {
+        if (!isset($invoice->id)) {
+            return;
+        }
+
+        try {
+            app(StripeInvoiceBrandingService::class)->applyFooterToInvoice($invoice->id);
+        } catch (\Throwable $e) {
+            Log::warning('Failed to apply invoice branding footer: ' . $e->getMessage(), [
+                'invoice_id' => $invoice->id,
+            ]);
+        }
     }
 }
