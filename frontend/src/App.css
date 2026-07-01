@@ -4041,6 +4041,37 @@ select.luxury-modal-input { appearance: none; cursor: pointer; }
   object-fit: cover;
   object-position: top center;
 }
+.template-card__preview--html {
+  padding: 0;
+  min-height: 0;
+  height: 140px;
+  overflow: hidden;
+  position: relative;
+  background: #ffffff;
+  border-bottom: 1px solid rgba(255,255,255,0.08);
+  pointer-events: none;
+}
+.template-card__preview--html iframe {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 600px;
+  height: 900px;
+  border: 0;
+  transform: scale(0.267);
+  transform-origin: top left;
+}
+.template-card__preview--placeholder {
+  min-height: 140px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(37,99,235,0.08);
+  border-bottom: 3px solid var(--accent);
+  color: var(--accent);
+  font-size: 28px;
+  opacity: 0.7;
+}
 .template-card--loading {
   opacity: 0.65;
   pointer-events: none;
@@ -4060,6 +4091,61 @@ select.luxury-modal-input { appearance: none; cursor: pointer; }
   letter-spacing: 0.06em;
   color: var(--text-muted);
   margin: 0 0 8px;
+}
+.template-section {
+  margin-bottom: 24px;
+  border: 1px solid rgba(255,255,255,0.06);
+  border-radius: 12px;
+  padding: 12px 14px 14px;
+  background: rgba(255,255,255,0.02);
+}
+.template-section__header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.template-section__toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 0;
+  border: none;
+  background: none;
+  cursor: pointer;
+  color: var(--text-muted);
+  font: inherit;
+  text-align: left;
+}
+.template-section__toggle:hover {
+  color: var(--text-secondary);
+}
+.template-section__chevron {
+  font-size: 11px;
+  transition: transform 0.2s ease;
+  flex-shrink: 0;
+}
+.template-section__chevron--closed {
+  transform: rotate(-90deg);
+}
+.template-section__title {
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+.template-section__subtitle {
+  margin: 8px 0 12px 19px;
+  font-size: 13px;
+  color: var(--text-muted);
+}
+.template-section__body {
+  padding-left: 4px;
+}
+.template-section__search {
+  max-width: 220px;
+  margin: 0;
 }
 .luxury-modal--wide {
   max-width: 860px;

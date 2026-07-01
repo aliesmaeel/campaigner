@@ -2,13 +2,61 @@ import React, { useState, useEffect } from 'react';
 import { API_BASE } from '../config';
 import axios from 'axios';
 import { useParams } from 'react-router-dom';
-import { FaPlus, FaEdit, FaTrash, FaPaintBrush, FaCode } from 'react-icons/fa';
+import { FaPlus, FaEdit, FaTrash, FaCode, FaChevronDown } from 'react-icons/fa';
 import { FiX } from 'react-icons/fi';
 import Layout from '../components/Layout';
 import EasyEmailEditor from '../components/EasyEmailEditor';
 import ImportHtmlModal from '../components/ImportHtmlModal';
+import SavedTemplatePreview from '../components/SavedTemplatePreview';
 import { TEMPLATES } from '../email-editor/emailStarters';
 import { loadProTemplateManifest, loadProTemplateData } from '../email-editor/proTemplates';
+
+const DEFAULT_SECTIONS_OPEN = {
+  quickStart: true,
+  professional: true,
+  saved: true,
+};
+
+const SECTIONS_STORAGE_KEY = 'emailTemplates.sectionsOpen';
+
+function loadSectionsOpen() {
+  try {
+    const raw = localStorage.getItem(SECTIONS_STORAGE_KEY);
+    if (!raw) return DEFAULT_SECTIONS_OPEN;
+    const parsed = JSON.parse(raw);
+    return {
+      quickStart: typeof parsed.quickStart === 'boolean' ? parsed.quickStart : DEFAULT_SECTIONS_OPEN.quickStart,
+      professional: typeof parsed.professional === 'boolean' ? parsed.professional : DEFAULT_SECTIONS_OPEN.professional,
+      saved: typeof parsed.saved === 'boolean' ? parsed.saved : DEFAULT_SECTIONS_OPEN.saved,
+    };
+  } catch {
+    return DEFAULT_SECTIONS_OPEN;
+  }
+}
+
+function CollapsibleTemplateSection({ title, subtitle, open, onToggle, headerExtra, children }) {
+  return (
+    <section className="template-section">
+      <div className="template-section__header">
+        <button
+          type="button"
+          className="template-section__toggle"
+          onClick={onToggle}
+          aria-expanded={open}
+        >
+          <FaChevronDown
+            className={`template-section__chevron${open ? '' : ' template-section__chevron--closed'}`}
+            aria-hidden
+          />
+          <span className="template-section__title">{title}</span>
+        </button>
+        {open && headerExtra}
+      </div>
+      {open && subtitle && <p className="template-section__subtitle">{subtitle}</p>}
+      {open && <div className="template-section__body">{children}</div>}
+    </section>
+  );
+}
 
 export default function EmailTemplates() {
   const { workspaceId } = useParams();
@@ -36,6 +84,15 @@ export default function EmailTemplates() {
   const [openingProId, setOpeningProId] = useState(null);
   const [proSearch, setProSearch] = useState('');
   const [importHtmlOpen, setImportHtmlOpen] = useState(false);
+  const [sectionsOpen, setSectionsOpen] = useState(loadSectionsOpen);
+
+  useEffect(() => {
+    localStorage.setItem(SECTIONS_STORAGE_KEY, JSON.stringify(sectionsOpen));
+  }, [sectionsOpen]);
+
+  const toggleSection = (key) => {
+    setSectionsOpen((prev) => ({ ...prev, [key]: !prev[key] }));
+  };
 
   const token = () => localStorage.getItem('token');
   const headers = () => ({ Authorization: `Bearer ${token()}` });
@@ -312,10 +369,11 @@ export default function EmailTemplates() {
 
       {error && <div className="import-error-msg" style={{ marginBottom: 16 }}>{error}</div>}
 
-      <section style={{ marginBottom: 32 }}>
-        <p style={{ fontSize: 11, color: 'var(--text-muted)', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.06em', marginBottom: 12 }}>
-          Quick start
-        </p>
+      <CollapsibleTemplateSection
+        title="Quick start"
+        open={sectionsOpen.quickStart}
+        onToggle={() => toggleSection('quickStart')}
+      >
         <div className="template-gallery">
           {TEMPLATES.map(t => (
             <div
@@ -343,32 +401,31 @@ export default function EmailTemplates() {
             </div>
           ))}
         </div>
-      </section>
+      </CollapsibleTemplateSection>
 
-      <section style={{ marginBottom: 32 }}>
-        <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 12, marginBottom: 12 }}>
-          <div>
-            <p style={{ fontSize: 11, color: 'var(--text-muted)', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.06em', margin: 0 }}>
-              Professional templates{proTemplates.length > 0 ? ` (${proTemplates.length})` : ''}
-            </p>
-            <p style={{ margin: '4px 0 0', fontSize: 13, color: 'var(--text-muted)' }}>
-              Ready-made designs from{' '}
-              <a href="https://github.com/Easy-Email-Pro/email-templates" target="_blank" rel="noopener noreferrer" style={{ color: 'var(--accent)' }}>
-                Easy Email Pro
-              </a>
-            </p>
-          </div>
-          {proTemplates.length > 6 && (
-            <input
-              type="search"
-              className="luxury-modal-input"
-              placeholder="Search templates…"
-              value={proSearch}
-              onChange={(e) => setProSearch(e.target.value)}
-              style={{ maxWidth: 220, margin: 0 }}
-            />
-          )}
-        </div>
+      <CollapsibleTemplateSection
+        title={`Professional templates${proTemplates.length > 0 ? ` (${proTemplates.length})` : ''}`}
+        subtitle={(
+          <>
+            Ready-made designs from{' '}
+            <a href="https://github.com/Easy-Email-Pro/email-templates" target="_blank" rel="noopener noreferrer" style={{ color: 'var(--accent)' }}>
+              Easy Email Pro
+            </a>
+          </>
+        )}
+        open={sectionsOpen.professional}
+        onToggle={() => toggleSection('professional')}
+        headerExtra={proTemplates.length > 6 ? (
+          <input
+            type="search"
+            className="luxury-modal-input template-section__search"
+            placeholder="Search templates…"
+            value={proSearch}
+            onChange={(e) => setProSearch(e.target.value)}
+            onClick={(e) => e.stopPropagation()}
+          />
+        ) : null}
+      >
         {proLoading ? (
           <p style={{ color: 'var(--text-muted)' }}>Loading professional templates…</p>
         ) : proTemplates.length === 0 ? (
@@ -404,12 +461,13 @@ export default function EmailTemplates() {
             ))}
           </div>
         )}
-      </section>
+      </CollapsibleTemplateSection>
 
-      <section>
-        <p style={{ fontSize: 11, color: 'var(--text-muted)', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.06em', marginBottom: 12 }}>
-          My saved templates{templates.length > 0 ? ` (${templates.length})` : ''}
-        </p>
+      <CollapsibleTemplateSection
+        title={`My saved templates${templates.length > 0 ? ` (${templates.length})` : ''}`}
+        open={sectionsOpen.saved}
+        onToggle={() => toggleSection('saved')}
+      >
         {loading ? (
           <p style={{ color: 'var(--text-muted)' }}>Loading templates…</p>
         ) : templates.length === 0 ? (
@@ -423,14 +481,13 @@ export default function EmailTemplates() {
             {templates.map(t => (
               <div key={t.id} className="template-card" style={{ cursor: 'default' }}>
                 <div
-                  className="template-card__preview"
-                  style={{ background: 'rgba(37,99,235,0.08)', borderBottom: '3px solid var(--accent)', minHeight: 80, cursor: 'pointer' }}
                   onClick={() => openEditorExisting(t)}
                   role="button"
                   tabIndex={0}
                   onKeyDown={e => e.key === 'Enter' && openEditorExisting(t)}
+                  style={{ cursor: 'pointer' }}
                 >
-                  <FaPaintBrush style={{ fontSize: 28, color: 'var(--accent)', opacity: 0.7 }} />
+                  <SavedTemplatePreview html={t.content_html} />
                 </div>
                 <div className="template-card__info" onClick={() => openEditorExisting(t)} style={{ cursor: 'pointer' }}>
                   <div className="template-card__name">{t.name}</div>
@@ -448,7 +505,7 @@ export default function EmailTemplates() {
             ))}
           </div>
         )}
-      </section>
+      </CollapsibleTemplateSection>
 
       {pickerOpen && (
         <div className="luxury-modal-overlay" onClick={() => setPickerOpen(false)}>

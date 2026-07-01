@@ -17,7 +17,7 @@ class EmailTemplateController extends Controller
 
         $templates = $workspace->emailTemplates()
             ->orderBy('created_at', 'desc')
-            ->get(['id', 'name', 'description', 'category', 'created_at']);
+            ->get(['id', 'name', 'description', 'category', 'content_html', 'created_at']);
 
         return response()->json($templates);
     }
