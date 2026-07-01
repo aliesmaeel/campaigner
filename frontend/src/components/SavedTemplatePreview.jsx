@@ -12,7 +12,7 @@ export default function SavedTemplatePreview({ html }) {
 
   return (
     <div className="template-card__preview template-card__preview--html">
-      <iframe srcDoc={html} title="" tabIndex={-1} />
+      <iframe srcDoc={html} title="Email template preview" tabIndex={-1} />
     </div>
   );
 }
