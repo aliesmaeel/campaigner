@@ -3,15 +3,16 @@ import { createPortal } from 'react-dom';
 import { useParams } from 'react-router-dom';
 import { API_BASE as API } from '../config';
 import axios from 'axios';
-import { FaBuilding, FaUserShield, FaArrowLeft, FaPen, FaKey, FaCreditCard, FaTrash, FaSync, FaTasks, FaExternalLinkAlt, FaRedo, FaChartBar, FaFlask, FaEnvelopeOpenText, FaUndo, FaEllipsisV, FaFileInvoiceDollar, FaAws, FaExchangeAlt } from 'react-icons/fa';
+import { FaBuilding, FaUserShield, FaArrowLeft, FaPen, FaKey, FaCreditCard, FaTrash, FaSync, FaTasks, FaExternalLinkAlt, FaRedo, FaChartBar, FaFlask, FaEnvelopeOpenText, FaUndo, FaEllipsisV, FaFileInvoiceDollar, FaAws, FaExchangeAlt, FaFileAlt } from 'react-icons/fa';
 import Layout from '../components/Layout';
 import AdminDeliverabilityPanel from '../components/AdminDeliverabilityPanel';
 import AdminSimulatorContactsPanel from '../components/AdminSimulatorContactsPanel';
 import AdminContactTransferPanel from '../components/AdminContactTransferPanel';
 import AdminUserInvoicesModal from '../components/AdminUserInvoicesModal';
+import AdminProposalPanel from '../components/AdminProposalPanel';
 
 const SECTION_TABS = {
-  operations: ['workspaces', 'admins', 'contact-transfer', 'queue', 'deliverability', 'email-usage', 'resubscribes', 'simulator'],
+  operations: ['workspaces', 'admins', 'contact-transfer', 'queue', 'deliverability', 'email-usage', 'resubscribes', 'simulator', 'proposal'],
   billing: ['plans', 'subscriptions', 'aws-costs'],
 };
 
@@ -24,6 +25,7 @@ const TAB_META = {
   'email-usage': { label: 'Email usage', icon: FaEnvelopeOpenText },
   resubscribes: { label: 'Resubscribes', icon: FaUndo },
   simulator: { label: 'Simulator', icon: FaFlask },
+  proposal: { label: 'Proposal', icon: FaFileAlt },
   plans: { label: 'Plans', icon: FaCreditCard },
   subscriptions: { label: 'Subscriptions', icon: FaFileInvoiceDollar },
   'aws-costs': { label: 'AWS costs', icon: FaAws },
@@ -1071,6 +1073,10 @@ const AdminPanel = () => {
 
       {tab === 'contact-transfer' && (
         <AdminContactTransferPanel workspaces={workspaces} auth={auth} />
+      )}
+
+      {tab === 'proposal' && (
+        <AdminProposalPanel />
       )}
 
       {tab === 'subscriptions' && (
