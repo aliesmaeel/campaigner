@@ -1,84 +1,40 @@
 # SwiftCampaign Enterprise Proposal
 
-Self-contained HTML proposal document for enterprise sales. Used by the admin panel proposal preview (`GET /api/admin/proposal/preview`) to generate client-specific proposals.
+A visual, homepage-inspired HTML proposal for pitching SwiftCampaign to enterprise clients. Feature sections include UI mockups matching the live marketing site (reports, campaigns, forms, newsletters) plus real template thumbnails from the design gallery.
 
-## Opening the proposal
+## Quick start
 
-### From the admin panel
+1. **Super admin (recommended):** Admin → Operations → **Proposal** — fill client fields and click **Preview HTML**.
+2. **Direct:** Open [`index.html`](index.html) in any modern browser.
 
-1. Log in as a super admin and open **Admin Panel → Proposal**.
-2. Fill in client details (company name, date, account executive, custom terms).
-3. Click **Preview HTML** for an inline iframe preview, or **Open in new tab** for the full document.
+## Export to PDF
 
-The backend reads `docs/proposal/index.html`, replaces placeholders with your form values, and returns the rendered HTML.
+1. Open the preview in Chrome or Edge.
+2. Press **Ctrl+P** (or **Cmd+P** on macOS).
+3. Destination: **Save as PDF** · Paper: **A4** · Enable **Background graphics**.
 
-### Directly in a browser
+## Customize placeholders
 
-Open the file locally:
+| Placeholder | Example |
+|-------------|---------|
+| `[Client Company Name]` | Acme Corporation |
+| `[Proposal Date]` | 2 July 2026 |
+| `[Account Executive Name]` | Jane Smith |
+| `[Custom Enterprise Terms]` | Rich text in Admin → Proposal (bold, lists, links) |
 
-```bash
-xdg-open docs/proposal/index.html
-# or
-firefox docs/proposal/index.html
-```
+Find-and-replace in `index.html`, or use the admin Proposal panel (values injected via `GET /api/admin/proposal/preview`).
 
-Placeholders appear in amber italic until replaced via the admin preview API.
+## Document sections
 
-## Printing / saving as PDF
+1. Cover
+2. Summary
+3. **Reports** — engagement funnel mockup (homepage hero)
+4. **Campaigns** — 4-step editor mockup
+5. **Forms** — embed + automation flow (homepage forms section)
+6. **Newsletters** — recurring schedule mockup (homepage newsletters section)
+7. **Designs** — pro template thumbnails (homepage gallery)
+8. Enterprise highlights
+9. Pricing
+10. Next steps
 
-The document includes print CSS optimised for **A4** output. The sticky sidebar table of contents is hidden automatically in print.
-
-1. Open the proposal (admin preview or direct file).
-2. Use the browser print dialog (`Ctrl+P` / `Cmd+P`).
-3. Set destination to **Save as PDF** (or your system PDF printer).
-4. Recommended settings:
-   - Paper size: **A4**
-   - Margins: **Default** (the stylesheet uses 18 mm / 16 mm)
-   - Background graphics: **On** (preserves card styling in PDF)
-
-For client-facing PDFs, use the admin panel so placeholders are filled before printing.
-
-## Placeholders
-
-These four strings must appear exactly as shown in `index.html`. The admin API replaces them when values are provided.
-
-| Placeholder | Admin form field | Description |
-|-------------|------------------|-------------|
-| `[Client Company Name]` | Client company name | Appears on cover, CTA, and meta block |
-| `[Proposal Date]` | Proposal date | Cover meta and next-steps footer |
-| `[Account Executive Name]` | Account executive | Cover meta and CTA contact line |
-| `[Custom Enterprise Terms]` | Custom enterprise terms | Enterprise section (supports multiline) |
-
-Empty fields leave placeholders visible in amber italic styling.
-
-## Document structure
-
-| Section ID | Content |
-|------------|---------|
-| `cover` | Title page with meta definition list |
-| `executive-summary` | Overview and four stat boxes |
-| `problem-solution` | Challenge/solution columns and workflow diagram |
-| `platform-overview` | Six pillar cards |
-| `feature-catalog` | Plan matrix and 14 feature category blocks |
-| `enterprise` | Four enterprise pillars and custom terms |
-| `architecture` | Tech stack table and integration SVG |
-| `pricing` | Plan comparison table |
-| `implementation` | Four-week timeline |
-| `differentiators` | Six competitive differentiators |
-| `next-steps` | CTA box |
-| `appendix` | Permissions, API overview, glossary |
-
-## Branding
-
-- **Product:** SwiftCampaign
-- **Company:** Sophion Ltd
-- **Contact:** info@sophion.co.uk
-
-## File location
-
-```
-docs/proposal/index.html   ← template (this directory)
-docs/proposal/README.md    ← this file
-```
-
-The Laravel controller resolves the template at `dirname(base_path())/docs/proposal/index.html` (sibling of the `backend/` folder).
+Template images load from the same CDN URLs as the public homepage (`Easy-Email-Pro/email-templates` thumbnails). An internet connection is required for design thumbnails in preview/PDF.

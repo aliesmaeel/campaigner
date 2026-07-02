@@ -149,7 +149,7 @@ Route::middleware('auth:sanctum')->group(function () {
         Route::get('/resubscribes', [\App\Http\Controllers\AdminContactActivityController::class, 'resubscribes']);
         Route::delete('/resubscribes/{log}', [\App\Http\Controllers\AdminContactActivityController::class, 'destroyResubscribe']);
 
-        Route::get('/proposal/preview', [\App\Http\Controllers\AdminProposalController::class, 'preview']);
+        Route::match(['get', 'post'], '/proposal/preview', [\App\Http\Controllers\AdminProposalController::class, 'preview']);
     });
 
     // Subscription / checkout (user-scoped — one subscription per account)

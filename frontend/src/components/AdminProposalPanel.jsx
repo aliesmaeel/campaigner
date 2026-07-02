@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { API_BASE as API } from '../config';
 import axios from 'axios';
 import { FaExternalLinkAlt, FaEye, FaSync } from 'react-icons/fa';
+import ProposalRichTextEditor from './ProposalRichTextEditor';
 
 const STORAGE_KEY = 'swiftcampaign_proposal_draft';
 
@@ -67,9 +68,8 @@ const AdminProposalPanel = () => {
   };
 
   const fetchPreviewHtml = useCallback(async () => {
-    const response = await axios.get(`${API}/admin/proposal/preview`, {
+    const response = await axios.post(`${API}/admin/proposal/preview`, form, {
       ...auth(),
-      params: form,
       responseType: 'text',
     });
     return response.data;
@@ -156,16 +156,27 @@ const AdminProposalPanel = () => {
             />
           </label>
 
-          <label className="field admin-proposal__field--wide">
+          <div className="admin-proposal__terms">
             <span className="field__label">Custom enterprise terms</span>
-            <textarea
-              className="input"
-              rows={4}
+            <span className="admin-proposal__terms-hint">
+              Rich text shown in the Enterprise section of the proposal. Use lists and links as needed.
+            </span>
+            <ProposalRichTextEditor
               value={form.custom_enterprise_terms}
-              onChange={(e) => setField('custom_enterprise_terms', e.target.value)}
-              placeholder="Annual contract, 500k emails/month, dedicated SLA…"
+              onChange={(html) => setField('custom_enterprise_terms', html)}
+              placeholder={'Annual contract with 500k emails/month\nDedicated onboarding and priority support\nCustom SLA and volume pricing'}
             />
-          </label>
+            <div className="admin-proposal__terms-actions">
+              <button
+                type="button"
+                className="btn btn--secondary btn--sm"
+                onClick={() => setField('custom_enterprise_terms', '')}
+                disabled={loading || !form.custom_enterprise_terms}
+              >
+                Clear terms
+              </button>
+            </div>
+          </div>
         </div>
 
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 16 }}>
@@ -210,8 +221,24 @@ const AdminProposalPanel = () => {
           grid-template-columns: repeat(2, minmax(0, 1fr));
           gap: 16px;
         }
-        .admin-proposal__field--wide {
+        .admin-proposal__terms {
           grid-column: 1 / -1;
+          padding: 16px;
+          border: 1px dashed rgba(251, 191, 36, 0.35);
+          background: rgba(251, 191, 36, 0.04);
+          border-radius: 12px;
+        }
+        .admin-proposal__terms-hint {
+          display: block;
+          font-size: 12px;
+          color: var(--text-muted);
+          margin: 4px 0 10px;
+        }
+        .admin-proposal__terms-actions {
+          display: flex;
+          flex-wrap: wrap;
+          gap: 8px;
+          margin-top: 10px;
         }
         .admin-proposal__preview-wrap {
           overflow: hidden;
