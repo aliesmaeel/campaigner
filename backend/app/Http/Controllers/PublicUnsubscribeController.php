@@ -30,6 +30,69 @@ class PublicUnsubscribeController extends Controller
         return $this->unsubscribe($contact, NewsletterRun::find($run), $run);
     }
 
+    /**
+     * Unsubscribe for test emails sent to arbitrary addresses (no contact record).
+     */
+    public function test(Request $request, int $campaign)
+    {
+        $email = strtolower(trim((string) $request->query('email', '')));
+        if ($email === '' || !filter_var($email, FILTER_VALIDATE_EMAIL)) {
+            abort(404);
+        }
+
+        $blast = Campaign::find($campaign);
+        if ($blast && !$blast->is_test) {
+            abort(404);
+        }
+
+        EmailSuppression::suppress($email, 'manual', 'unsubscribe_link');
+
+        $sendableType = $blast?->getMorphClass() ?? 'campaign';
+        $sendableId   = $blast?->getKey() ?? $campaign;
+
+        $send = \App\Models\EmailSend::query()
+            ->where('sendable_type', $sendableType)
+            ->where('sendable_id', $sendableId)
+            ->where('email', $email)
+            ->latest('id')
+            ->first();
+
+        $this->engagement->record(
+            'unsubscribe',
+            $send?->ses_message_id,
+            $email,
+            [
+                'occurred_at'   => now(),
+                'sendable_type' => $sendableType,
+                'sendable_id'   => $blast?->getKey(),
+                'workspace_id'  => $blast?->workspace_id ?? $send?->workspace_id,
+                'contact_id'    => $send?->contact_id,
+                'meta'          => ['source' => 'link', 'test_email' => true],
+            ],
+        );
+
+        // If this address is also a workspace contact, unsubscribe them too.
+        if ($blast) {
+            $contact = Contact::query()
+                ->where('workspace_id', $blast->workspace_id)
+                ->where('email', $email)
+                ->first();
+
+            if ($contact) {
+                $contact->update([
+                    'unsubscribed_at' => now(),
+                    'is_active'       => false,
+                ]);
+                $this->gdprService->withdrawConsent($contact);
+            }
+        }
+
+        return view('unsubscribe', [
+            'email'    => $email,
+            'campaign' => $blast?->name ?? 'our mailing list',
+        ]);
+    }
+
     private function unsubscribe(Contact $contact, ?Sendable $blast, int $blastId)
     {
         if ($blast && $blast->workspace_id !== $contact->workspace_id) {

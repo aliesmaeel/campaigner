@@ -11,19 +11,33 @@ class Campaign extends Model implements Sendable
 {
     use HasBlastSends;
 
+    public const MAX_TEST_RECIPIENTS = 10;
+
     protected $fillable = [
-        'workspace_id', 'user_id', 'name', 'subject', 'from_name', 'from_email',
+        'workspace_id', 'user_id', 'is_test', 'name', 'subject', 'from_name', 'from_email',
         'reply_to', 'content_html', 'content_json', 'status', 'audience_type',
-        'audience_tag_ids', 'scheduled_at', 'timezone', 'sent_at',
+        'audience_tag_ids', 'audience_emails', 'scheduled_at', 'timezone', 'sent_at',
         'total_recipients', 'sent_count', 'failed_count',
     ];
 
     protected $casts = [
+        'is_test'          => 'boolean',
         'content_json'     => 'array',
         'audience_tag_ids' => 'array',
+        'audience_emails'  => 'array',
         'scheduled_at'     => 'datetime',
         'sent_at'          => 'datetime',
     ];
+
+    public function scopeRegular($query)
+    {
+        return $query->where('is_test', false);
+    }
+
+    public function scopeTests($query)
+    {
+        return $query->where('is_test', true);
+    }
 
     public function workspace(): BelongsTo
     {

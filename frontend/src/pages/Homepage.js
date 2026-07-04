@@ -41,41 +41,41 @@ const Homepage = () => {
             <Link to="/signup" style={styles.btnPrimaryLg}>Start your free trial</Link>
             <Link to="/demo" style={styles.btnGhostLg}>See live demo →</Link>
           </div>
-          <div style={styles.heroPreview}>
-            <div style={styles.previewBar}>
+          <div style={styles.heroPreview} className="hero-preview">
+            <div style={styles.previewBar} className="hero-preview-bar">
               <span style={{ ...styles.dot, background: '#ef4444' }} />
               <span style={{ ...styles.dot, background: '#f59e0b' }} />
               <span style={{ ...styles.dot, background: '#10b981' }} />
-              <span style={styles.previewUrl}>mailicampaign.cloud/workspaces/acme/reports</span>
+              <span style={styles.previewUrl} className="hero-preview-url">mailicampaign.cloud/workspaces/acme/reports</span>
             </div>
-            <div style={styles.previewBody}>
-              <div style={styles.previewSidebar}>
+            <div style={styles.previewBody} className="hero-preview-body">
+              <div style={styles.previewSidebar} className="hero-preview-sidebar">
                 {['Dashboard','Contacts','Campaigns','Reports','Templates','Members'].map(i =>
                   <div key={i} style={{ ...styles.sidebarItem, ...(i === 'Reports' ? styles.sidebarItemActive : {}) }}>{i}</div>
                 )}
               </div>
-              <div style={styles.previewMain}>
-                <div style={styles.previewReportHeader}>
+              <div style={styles.previewMain} className="hero-preview-main">
+                <div style={styles.previewReportHeader} className="hero-preview-report-header">
                   <div>
                     <div style={styles.previewReportTitle}>Engagement report</div>
                     <div style={styles.previewReportSub}>Summer product launch</div>
                   </div>
                   <span style={styles.previewReportBadge}>Live tracking</span>
                 </div>
-                <div style={styles.statRow}>
+                <div style={styles.statRow} className="hero-stat-row">
                   {[
                     { l: 'Delivered', v: '4,820', c: '#22c55e' },
                     { l: 'Open rate', v: '38.4%', c: '#3b82f6' },
                     { l: 'Click rate', v: '9.2%', c: '#8b5cf6' },
                     { l: 'Unsubscribes', v: '12', c: '#fb923c' },
                   ].map(s => (
-                    <div key={s.l} style={styles.statCard}>
+                    <div key={s.l} style={styles.statCard} className="hero-stat-card">
                       <div style={styles.statLabel}>{s.l}</div>
-                      <div style={{ ...styles.statValue, color: s.c }}>{s.v}</div>
+                      <div style={{ ...styles.statValue, color: s.c }} className="hero-stat-value">{s.v}</div>
                     </div>
                   ))}
                 </div>
-                <div style={styles.chartCard}>
+                <div style={styles.chartCard} className="hero-chart-card">
                   <div style={styles.chartTitle}>Engagement funnel</div>
                   <div style={styles.funnelPreview}>
                     {[
@@ -491,9 +491,29 @@ const globalCss = `
   a { text-decoration: none; }
   @media (max-width: 900px) {
     .hero-h1 { font-size: 38px !important; }
-  }
-  @media (max-width: 900px) {
     .tracking-inner { grid-template-columns: 1fr !important; }
+    .hero-preview-body {
+      grid-template-columns: 1fr !important;
+      min-height: 0 !important;
+    }
+    .hero-preview-sidebar { display: none !important; }
+    .hero-preview-url {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      min-width: 0;
+      flex: 1;
+    }
+    .hero-preview-bar { min-width: 0; }
+    .hero-preview-main { padding: 14px !important; }
+    .hero-preview-report-header { flex-wrap: wrap; }
+    .hero-stat-row {
+      grid-template-columns: repeat(2, 1fr) !important;
+      gap: 8px !important;
+    }
+    .hero-stat-card { padding: 10px !important; min-width: 0; }
+    .hero-stat-value { font-size: 18px !important; }
+    .hero-chart-card { padding: 12px !important; }
   }
 `;
 
@@ -516,13 +536,13 @@ const styles = {
   heroPreview: { background: 'rgba(255,255,255,0.7)', backdropFilter: 'blur(20px)', border: '1px solid rgba(15,23,42,0.06)', borderRadius: 18, boxShadow: '0 30px 80px rgba(15,23,42,0.12)', overflow: 'hidden', textAlign: 'left' },
   previewBar: { display: 'flex', alignItems: 'center', gap: 8, padding: '12px 16px', borderBottom: '1px solid rgba(15,23,42,0.06)' },
   dot: { width: 10, height: 10, borderRadius: '50%' },
-  previewUrl: { marginLeft: 16, fontSize: 12, color: '#94a3b8' },
+  previewUrl: { marginLeft: 16, fontSize: 12, color: '#94a3b8', minWidth: 0 },
   previewBody: { display: 'grid', gridTemplateColumns: '180px 1fr', minHeight: 360 },
   previewSidebar: { padding: 16, borderRight: '1px solid rgba(15,23,42,0.06)', background: 'rgba(247,249,252,0.6)' },
   sidebarItem: { padding: '8px 10px', fontSize: 13, color: '#475569', borderRadius: 8 },
   sidebarItemActive: { background: 'rgba(37,99,235,0.1)', color: '#2563EB', fontWeight: 600 },
   previewMain: { padding: 20 },
-  previewReportHeader: { display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 16, gap: 12 },
+  previewReportHeader: { display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', marginBottom: 16, gap: 12 },
   previewReportTitle: { fontSize: 15, fontWeight: 700, color: '#0F172A' },
   previewReportSub: { fontSize: 12, color: '#94a3b8', marginTop: 2 },
   previewReportBadge: { fontSize: 11, fontWeight: 600, color: '#16a34a', background: 'rgba(22,163,74,0.1)', padding: '4px 10px', borderRadius: 999 },

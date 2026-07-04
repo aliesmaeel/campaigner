@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { API_BASE } from '../config';
 import axios from 'axios';
-import { useParams, useNavigate } from 'react-router-dom';
+import { useParams, useNavigate, useLocation } from 'react-router-dom';
 import { FiX } from 'react-icons/fi';
 import Layout from '../components/Layout';
 import SendingDomainBanner from '../components/SendingDomainBanner';
@@ -13,8 +13,21 @@ import { suggestedFromEmail } from '../utils/suggestedFromEmail';
 import { TIMEZONES } from './Newsletters';
 
 export { TEMPLATES };
+
+const MAX_TEST_RECIPIENTS = 10;
+
+const parseRecipientEmails = (text) => {
+  const parts = String(text || '')
+    .split(/[\s,;]+/)
+    .map(e => e.trim().toLowerCase())
+    .filter(Boolean);
+  const unique = [...new Set(parts)];
+  return unique.filter(e => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e)).slice(0, MAX_TEST_RECIPIENTS);
+};
+
 // ─── Step indicators ─────────────────────────────────────────────────────────
-const STEPS = ['Details', 'Design', 'Audience', 'Review'];
+const CAMPAIGN_STEPS = ['Details', 'Design', 'Audience', 'Review'];
+const TEST_STEPS = ['Details', 'Design', 'Recipients', 'Review'];
 
 const guessTimezone = () => {
   try { return Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC'; }
@@ -25,10 +38,18 @@ const guessTimezone = () => {
 export default function CampaignEditor() {
   const { workspaceId, campaignId } = useParams();
   const navigate = useNavigate();
+  const location = useLocation();
+  const isTest = location.pathname.includes('/test-emails');
+  const resource = isTest ? 'test-emails' : 'campaigns';
+  const STEPS = isTest ? TEST_STEPS : CAMPAIGN_STEPS;
+  const listPath = `/workspaces/${workspaceId}/${resource}`;
+  const reportPath = isTest
+    ? `/workspaces/${workspaceId}/test-emails/reports/${campaignId}`
+    : `/workspaces/${workspaceId}/reports/${campaignId}`;
 
   const [campaign, setCampaign] = useState(null);
   const [loading, setLoading]   = useState(true);
-  const [step, setStep]         = useState(0); // 0=Details 1=Design 2=Audience 3=Review
+  const [step, setStep]         = useState(0); // 0=Details 1=Design 2=Audience/Recipients 3=Review
   const [saving, setSaving]     = useState(false);
   const [sending, setSending]   = useState(false);
   const [error, setError]       = useState(null);
@@ -62,11 +83,12 @@ export default function CampaignEditor() {
   const [templateDesc, setTemplateDesc]                 = useState('');
   const [templateSaving, setTemplateSaving]             = useState(false);
 
-  // Step 2 — audience
+  // Step 2 — audience (campaigns) or recipients (test emails)
   const [audienceType, setAudienceType] = useState('all');
   const [audienceTagIds, setAudienceTagIds] = useState([]);
+  const [audienceEmailsText, setAudienceEmailsText] = useState('');
 
-  // Step 3 — schedule
+  // Step 3 — schedule (campaigns only)
   const [sendType, setSendType]       = useState('now'); // 'now' | 'schedule'
   const [scheduledAt, setScheduledAt] = useState('');
   const [scheduleTz, setScheduleTz]   = useState(guessTimezone());
@@ -144,7 +166,7 @@ export default function CampaignEditor() {
   const loadCampaign = async () => {
     try {
       const res = await axios.get(
-        `${API_BASE}/workspaces/${workspaceId}/campaigns/${campaignId}`,
+        `${API_BASE}/workspaces/${workspaceId}/${resource}/${campaignId}`,
         { headers: headers() }
       );
       const c = res.data;
@@ -153,14 +175,16 @@ export default function CampaignEditor() {
       setDetails({ name: c.name, subject: c.subject, from_name: c.from_name, from_email: c.from_email, reply_to: c.reply_to || '' });
       setSavedHtml(c.content_html || '');
       setSavedJson(c.content_json ? JSON.stringify(c.content_json) : '');
-      setAudienceType(c.audience_type || 'all');
+      setAudienceType(c.audience_type || (isTest ? 'emails' : 'all'));
       setAudienceTagIds(c.audience_tag_ids || []);
+      setAudienceEmailsText((c.audience_emails || []).join('\n'));
       if (c.content_html) setSelectedTemplate('custom');
-    } catch { setError('Failed to load campaign'); }
+    } catch { setError(isTest ? 'Failed to load test email' : 'Failed to load campaign'); }
     finally  { setLoading(false); }
   };
 
   const loadTags = async () => {
+    if (isTest) return;
     try {
       const res = await axios.get(
         `${API_BASE}/workspaces/${workspaceId}/tags`,
@@ -225,7 +249,7 @@ export default function CampaignEditor() {
     setError(null);
     try {
       await axios.put(
-        `${API_BASE}/workspaces/${workspaceId}/campaigns/${campaignId}`,
+        `${API_BASE}/workspaces/${workspaceId}/${resource}/${campaignId}`,
         details,
         { headers: headers() }
       );
@@ -238,7 +262,7 @@ export default function CampaignEditor() {
     setSaving(true);
     try {
       await axios.put(
-        `${API_BASE}/workspaces/${workspaceId}/campaigns/${campaignId}`,
+        `${API_BASE}/workspaces/${workspaceId}/${resource}/${campaignId}`,
         { content_html: html, content_json: JSON.parse(json) },
         { headers: headers() }
       );
@@ -255,12 +279,28 @@ export default function CampaignEditor() {
 
   const saveAudience = async () => {
     setSaving(true);
+    setError(null);
     try {
-      await axios.put(
-        `${API_BASE}/workspaces/${workspaceId}/campaigns/${campaignId}`,
-        { audience_type: audienceType, audience_tag_ids: audienceType === 'tags' ? audienceTagIds : [] },
-        { headers: headers() }
-      );
+      if (isTest) {
+        const emails = parseRecipientEmails(audienceEmailsText);
+        if (emails.length === 0) {
+          setError(`Add at least one valid recipient email (up to ${MAX_TEST_RECIPIENTS}).`);
+          setSaving(false);
+          return;
+        }
+        await axios.put(
+          `${API_BASE}/workspaces/${workspaceId}/${resource}/${campaignId}`,
+          { audience_emails: emails },
+          { headers: headers() }
+        );
+        setAudienceEmailsText(emails.join('\n'));
+      } else {
+        await axios.put(
+          `${API_BASE}/workspaces/${workspaceId}/${resource}/${campaignId}`,
+          { audience_type: audienceType, audience_tag_ids: audienceType === 'tags' ? audienceTagIds : [] },
+          { headers: headers() }
+        );
+      }
       setStep(3);
     } catch (e) { setError(e.response?.data?.message || 'Failed to save'); }
     finally { setSaving(false); }
@@ -283,10 +323,10 @@ export default function CampaignEditor() {
     setError(null);
     try {
       const res = await axios.get(
-        `${API_BASE}/workspaces/${workspaceId}/campaigns/${campaignId}/preview-html`,
+        `${API_BASE}/workspaces/${workspaceId}/${resource}/${campaignId}/preview-html`,
         { headers: headers() }
       );
-      const slug = (details.name || `campaign-${campaignId}`).replace(/[^\w.-]+/g, '-').toLowerCase();
+      const slug = (details.name || `${resource}-${campaignId}`).replace(/[^\w.-]+/g, '-').toLowerCase();
       downloadHtmlFile(res.data.html, `${slug}-send-preview.html`);
     } catch (e) {
       setError(e.response?.data?.message || 'Failed to generate preview HTML');
@@ -299,26 +339,29 @@ export default function CampaignEditor() {
     setSending(true);
     setError(null);
     try {
-      if (sendType === 'schedule' && scheduledAt) {
+      if (!isTest && sendType === 'schedule' && scheduledAt) {
         await axios.post(
-          `${API_BASE}/workspaces/${workspaceId}/campaigns/${campaignId}/schedule`,
+          `${API_BASE}/workspaces/${workspaceId}/${resource}/${campaignId}/schedule`,
           { scheduled_at: scheduledAt, timezone: scheduleTz },
           { headers: headers() }
         );
+        navigate(listPath);
       } else {
         await axios.post(
-          `${API_BASE}/workspaces/${workspaceId}/campaigns/${campaignId}/send`,
+          `${API_BASE}/workspaces/${workspaceId}/${resource}/${campaignId}/send`,
           {},
           { headers: headers() }
         );
+        navigate(isTest ? reportPath : listPath);
       }
-      navigate(`/workspaces/${workspaceId}/campaigns`);
     } catch (e) {
       setError(e.response?.data?.message || 'Failed to send');
     } finally {
       setSending(false);
     }
   };
+
+  const recipientEmails = parseRecipientEmails(audienceEmailsText);
 
   const filteredProTemplates = proSearch.trim()
     ? proTemplates.filter((t) => {
@@ -426,7 +469,7 @@ export default function CampaignEditor() {
   }
 
   return (
-    <Layout title={campaign?.name || 'Campaign Editor'}>
+    <Layout title={campaign?.name || (isTest ? 'Test email' : 'Campaign Editor')}>
       {/* Step indicator */}
       <div className="camp-steps">
         {STEPS.map((s, i) => (
@@ -452,14 +495,14 @@ export default function CampaignEditor() {
       {/* ── Step 0: Details ── */}
       {step === 0 && (
         <div className="camp-card">
-          <h3 className="camp-card__title">Campaign Details</h3>
+          <h3 className="camp-card__title">{isTest ? 'Test email details' : 'Campaign Details'}</h3>
           {isSent && (
             <p style={{ fontSize: 13, color: 'var(--text-muted)', marginBottom: 16 }}>
-              This campaign has been sent. Details cannot be changed.
+              This {isTest ? 'test email' : 'campaign'} has been sent. Details cannot be changed.
             </p>
           )}
           <div className="luxury-modal-field">
-            <label className="luxury-modal-label">Campaign Name *</label>
+            <label className="luxury-modal-label">{isTest ? 'Name *' : 'Campaign Name *'}</label>
             <input className="luxury-modal-input" value={details.name} onChange={e => setDetails({ ...details, name: e.target.value })} readOnly={isSent} />
           </div>
           <div className="luxury-modal-field">
@@ -495,7 +538,7 @@ export default function CampaignEditor() {
               <button
                 type="button"
                 className="btn btn--primary"
-                onClick={() => navigate(`/workspaces/${workspaceId}/reports/${campaignId}`)}
+                onClick={() => navigate(reportPath)}
               >
                 View Report →
               </button>
@@ -700,7 +743,7 @@ export default function CampaignEditor() {
             {!isSent && (
               savedHtml && !hasNewTemplateSelection ? (
                 <button className="btn btn--primary" onClick={() => setStep(2)}>
-                  Next: Audience →
+                  {isTest ? 'Next: Recipients →' : 'Next: Audience →'}
                 </button>
               ) : (
                 <button className="btn btn--primary" disabled={!selectedTemplate} onClick={openEditor}>
@@ -712,54 +755,88 @@ export default function CampaignEditor() {
         </div>
       )}
 
-      {/* ── Step 2: Audience ── */}
+      {/* ── Step 2: Audience / Recipients ── */}
       {step === 2 && (
         <div className="camp-card">
-          <h3 className="camp-card__title">Select Audience</h3>
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 12, marginBottom: 24 }}>
-            <label className="camp-radio">
-              <input type="radio" checked={audienceType === 'all'} onChange={() => setAudienceType('all')} disabled={isSent} />
-              <div className="camp-radio__body">
-                <div className="camp-radio__title">All Contacts</div>
-                <div className="camp-radio__desc">Send to every active contact in this workspace</div>
+          {isTest ? (
+            <>
+              <h3 className="camp-card__title">Recipients</h3>
+              <p style={{ fontSize: 13, color: 'var(--text-muted)', marginBottom: 16 }}>
+                Enter up to {MAX_TEST_RECIPIENTS} email addresses (one per line, or separated by commas). Recipients do not need to be workspace contacts.
+              </p>
+              <div className="luxury-modal-field">
+                <label className="luxury-modal-label">Email addresses *</label>
+                <textarea
+                  className="luxury-modal-input"
+                  rows={6}
+                  value={audienceEmailsText}
+                  onChange={e => setAudienceEmailsText(e.target.value)}
+                  placeholder={"you@example.com\nteammate@example.com"}
+                  readOnly={isSent}
+                  style={{ resize: 'vertical', fontFamily: 'inherit' }}
+                />
+                <p style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 6 }}>
+                  {recipientEmails.length} valid address{recipientEmails.length !== 1 ? 'es' : ''}
+                  {recipientEmails.length >= MAX_TEST_RECIPIENTS ? ` (max ${MAX_TEST_RECIPIENTS})` : ''}
+                </p>
               </div>
-            </label>
-            <label className="camp-radio">
-              <input type="radio" checked={audienceType === 'tags'} onChange={() => setAudienceType('tags')} disabled={isSent} />
-              <div className="camp-radio__body">
-                <div className="camp-radio__title">By Tags</div>
-                <div className="camp-radio__desc">Send only to contacts with specific tags</div>
+            </>
+          ) : (
+            <>
+              <h3 className="camp-card__title">Select Audience</h3>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 12, marginBottom: 24 }}>
+                <label className="camp-radio">
+                  <input type="radio" checked={audienceType === 'all'} onChange={() => setAudienceType('all')} disabled={isSent} />
+                  <div className="camp-radio__body">
+                    <div className="camp-radio__title">All Contacts</div>
+                    <div className="camp-radio__desc">Send to every active contact in this workspace</div>
+                  </div>
+                </label>
+                <label className="camp-radio">
+                  <input type="radio" checked={audienceType === 'tags'} onChange={() => setAudienceType('tags')} disabled={isSent} />
+                  <div className="camp-radio__body">
+                    <div className="camp-radio__title">By Tags</div>
+                    <div className="camp-radio__desc">Send only to contacts with specific tags</div>
+                  </div>
+                </label>
               </div>
-            </label>
-          </div>
 
-          {audienceType === 'tags' && (
-            <div className="luxury-modal-field">
-              <label className="luxury-modal-label">Select Tags</label>
-              {tags.length === 0 ? (
-                <p style={{ fontSize: 13, color: 'var(--text-muted)' }}>No tags in this workspace.</p>
-              ) : (
-                <div className="luxury-tag-selector">
-                  {tags.map(tag => (
-                    <label key={tag.id} className="luxury-tag-option">
-                      <input
-                        type="checkbox"
-                        checked={audienceTagIds.includes(tag.id)}
-                        onChange={e => setAudienceTagIds(prev => e.target.checked ? [...prev, tag.id] : prev.filter(id => id !== tag.id))}
-                        disabled={isSent}
-                      />
-                      <span className="luxury-tag-label" style={{ backgroundColor: tag.color }}>{tag.name}</span>
-                    </label>
-                  ))}
+              {audienceType === 'tags' && (
+                <div className="luxury-modal-field">
+                  <label className="luxury-modal-label">Select Tags</label>
+                  {tags.length === 0 ? (
+                    <p style={{ fontSize: 13, color: 'var(--text-muted)' }}>No tags in this workspace.</p>
+                  ) : (
+                    <div className="luxury-tag-selector">
+                      {tags.map(tag => (
+                        <label key={tag.id} className="luxury-tag-option">
+                          <input
+                            type="checkbox"
+                            checked={audienceTagIds.includes(tag.id)}
+                            onChange={e => setAudienceTagIds(prev => e.target.checked ? [...prev, tag.id] : prev.filter(id => id !== tag.id))}
+                            disabled={isSent}
+                          />
+                          <span className="luxury-tag-label" style={{ backgroundColor: tag.color }}>{tag.name}</span>
+                        </label>
+                      ))}
+                    </div>
+                  )}
                 </div>
               )}
-            </div>
+            </>
           )}
 
           <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: 16 }}>
             <button className="btn btn--secondary" onClick={() => setStep(1)}>← Back</button>
             {!isSent && (
-              <button className="btn btn--primary" onClick={saveAudience} disabled={saving || (audienceType === 'tags' && audienceTagIds.length === 0)}>
+              <button
+                className="btn btn--primary"
+                onClick={saveAudience}
+                disabled={
+                  saving
+                  || (isTest ? recipientEmails.length === 0 : (audienceType === 'tags' && audienceTagIds.length === 0))
+                }
+              >
                 {saving ? 'Saving…' : 'Next: Review →'}
               </button>
             )}
@@ -774,7 +851,7 @@ export default function CampaignEditor() {
 
           <div className="camp-review-grid">
             <div className="camp-review-row">
-              <span className="camp-review-label">Campaign</span>
+              <span className="camp-review-label">{isTest ? 'Test email' : 'Campaign'}</span>
               <span className="camp-review-value">{details.name}</span>
             </div>
             <div className="camp-review-row">
@@ -786,9 +863,15 @@ export default function CampaignEditor() {
               <span className="camp-review-value">{details.from_name} &lt;{details.from_email}&gt;</span>
             </div>
             <div className="camp-review-row">
-              <span className="camp-review-label">Audience</span>
+              <span className="camp-review-label">{isTest ? 'Recipients' : 'Audience'}</span>
               <span className="camp-review-value">
-                {audienceType === 'all' ? 'All active contacts' : `${audienceTagIds.length} tag(s) selected`}
+                {isTest
+                  ? (recipientEmails.length === 0
+                    ? 'No recipients'
+                    : recipientEmails.length === 1
+                      ? recipientEmails[0]
+                      : `${recipientEmails.length} addresses`)
+                  : (audienceType === 'all' ? 'All active contacts' : `${audienceTagIds.length} tag(s) selected`)}
               </span>
             </div>
             <div className="camp-review-row">
@@ -799,7 +882,7 @@ export default function CampaignEditor() {
             </div>
           </div>
 
-          {!isSent && (
+          {!isSent && !isTest && (
           <div style={{ marginTop: 24 }}>
             <label className="luxury-modal-label">When to send</label>
             <div style={{ display: 'flex', gap: 10, marginTop: 8, marginBottom: 16 }}>
@@ -880,19 +963,25 @@ export default function CampaignEditor() {
                 disabled={
                   sending ||
                   !savedHtml ||
-                  (sendType === 'schedule' && !scheduledAt) ||
+                  (!isTest && sendType === 'schedule' && !scheduledAt) ||
                   !sendingStatus?.verified
                 }
                 title={!sendingStatus?.verified ? 'Verify your sending domain in Email setup first' : undefined}
               >
-                {sending ? 'Sending…' : sendType === 'now' ? '🚀 Send Campaign' : '📅 Schedule Campaign'}
+                {sending
+                  ? 'Sending…'
+                  : isTest
+                    ? '🚀 Send test email'
+                    : sendType === 'now'
+                      ? '🚀 Send Campaign'
+                      : '📅 Schedule Campaign'}
               </button>
               )}
               {isSent && (
                 <button
                   type="button"
                   className="btn btn--primary"
-                  onClick={() => navigate(`/workspaces/${workspaceId}/reports/${campaignId}`)}
+                  onClick={() => navigate(reportPath)}
                 >
                   View Report →
                 </button>

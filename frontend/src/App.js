@@ -23,6 +23,8 @@ const NewsletterEditor = lazy(() => import('./pages/NewsletterEditor'));
 const CampaignReports = lazy(() => import('./pages/CampaignReports'));
 const NewsletterReports = lazy(() => import('./pages/NewsletterReports'));
 const NewsletterRunReport = lazy(() => import('./pages/NewsletterRunReport'));
+const TestEmails = lazy(() => import('./pages/TestEmails'));
+const TestEmailReports = lazy(() => import('./pages/TestEmailReports'));
 const EmailTemplates = lazy(() => import('./pages/EmailTemplates'));
 const Profile        = lazy(() => import('./pages/Profile'));
 const Billing            = lazy(() => import('./pages/Billing'));
@@ -73,6 +75,9 @@ function App() {
           <Route path="/workspaces/:workspaceId/tags"     element={token ? <Tags />     : <Navigate to="/login" />} />
           <Route path="/workspaces/:workspaceId/campaigns" element={token ? <Campaigns /> : <Navigate to="/login" />} />
           <Route path="/workspaces/:workspaceId/campaigns/:campaignId/edit" element={token ? <CampaignEditor /> : <Navigate to="/login" />} />
+          <Route path="/workspaces/:workspaceId/test-emails" element={token ? <TestEmails /> : <Navigate to="/login" />} />
+          <Route path="/workspaces/:workspaceId/test-emails/reports/:campaignId?" element={token ? <TestEmailReports /> : <Navigate to="/login" />} />
+          <Route path="/workspaces/:workspaceId/test-emails/:campaignId/edit" element={token ? <CampaignEditor /> : <Navigate to="/login" />} />
           <Route path="/workspaces/:workspaceId/newsletters" element={token ? <Newsletters /> : <Navigate to="/login" />} />
           <Route path="/workspaces/:workspaceId/newsletters/:newsletterId/edit" element={token ? <NewsletterEditor /> : <Navigate to="/login" />} />
           <Route path="/workspaces/:workspaceId/newsletters/:newsletterId/reports" element={token ? <NewsletterReports /> : <Navigate to="/login" />} />

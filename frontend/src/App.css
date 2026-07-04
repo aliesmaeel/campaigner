@@ -1726,6 +1726,7 @@ button.bg-green-600:hover {
 .luxury-tag-selector {
   display: flex;
   flex-wrap: wrap;
+  align-items: center;
   gap: 0.5rem;
   margin-top: 0.5rem;
 }
@@ -1735,18 +1736,26 @@ button.bg-green-600:hover {
   align-items: center;
   gap: 0.5rem;
   cursor: pointer;
+  width: auto;
+  flex-shrink: 0;
 }
 
 .luxury-tag-option input[type="checkbox"] {
   margin: 0;
+  width: auto;
+  height: auto;
+  flex-shrink: 0;
 }
 
 .luxury-tag-label {
+  display: inline-block;
+  width: auto;
   padding: 0.25rem 0.75rem;
   border-radius: 16px;
   color: white;
   font-size: 0.8rem;
   font-weight: 500;
+  white-space: nowrap;
 }
 
 .luxury-modal-textarea {
@@ -2151,6 +2160,7 @@ button.bg-green-600:hover {
 .luxury-tag-selector {
   display: flex;
   flex-wrap: wrap;
+  align-items: center;
   gap: 0.5rem;
   margin-top: 0.5rem;
 }
@@ -2160,18 +2170,26 @@ button.bg-green-600:hover {
   align-items: center;
   gap: 0.5rem;
   cursor: pointer;
+  width: auto;
+  flex-shrink: 0;
 }
 
 .luxury-tag-option input[type="checkbox"] {
   margin: 0;
+  width: auto;
+  height: auto;
+  flex-shrink: 0;
 }
 
 .luxury-tag-label {
+  display: inline-block;
+  width: auto;
   padding: 0.25rem 0.75rem;
   border-radius: 16px;
   color: white;
   font-size: 0.8rem;
   font-weight: 500;
+  white-space: nowrap;
 }
 
 .luxury-modal-textarea {

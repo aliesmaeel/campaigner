@@ -20,11 +20,15 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class CampaignController extends Controller
 {
+    /** When true, this controller operates on test emails only. */
+    protected bool $isTestMode = false;
+
     public function index(Request $request, Workspace $workspace): JsonResponse
     {
         $this->authorizeWorkspaceAccess($workspace);
 
         $campaigns = $workspace->campaigns()
+            ->when($this->isTestMode, fn ($q) => $q->tests(), fn ($q) => $q->regular())
             ->orderBy('created_at', 'desc')
             ->paginate($request->get('per_page', 25));
 
@@ -53,13 +57,15 @@ class CampaignController extends Controller
         }
 
         $campaign = $workspace->campaigns()->create([
-            'user_id'    => auth()->id(),
-            'name'       => $request->name,
-            'subject'    => $request->subject,
-            'from_name'  => $request->from_name,
-            'from_email' => $request->from_email,
-            'reply_to'   => $request->reply_to,
-            'status'     => 'draft',
+            'user_id'       => auth()->id(),
+            'is_test'       => $this->isTestMode,
+            'name'          => $request->name,
+            'subject'       => $request->subject,
+            'from_name'     => $request->from_name,
+            'from_email'    => $request->from_email,
+            'reply_to'      => $request->reply_to,
+            'status'        => 'draft',
+            'audience_type' => $this->isTestMode ? 'emails' : 'all',
         ]);
 
         return response()->json($campaign, 201);
@@ -82,7 +88,7 @@ class CampaignController extends Controller
             return response()->json(['message' => 'Cannot edit a campaign that has already been sent'], 422);
         }
 
-        $validator = Validator::make($request->all(), [
+        $rules = [
             'name'              => 'sometimes|string|max:255',
             'subject'           => 'sometimes|string|max:255',
             'from_name'         => 'sometimes|string|max:255',
@@ -90,11 +96,19 @@ class CampaignController extends Controller
             'reply_to'          => 'nullable|email|max:255',
             'content_html'      => 'nullable|string',
             'content_json'      => 'nullable|array',
-            'audience_type'     => 'sometimes|in:all,tags',
-            'audience_tag_ids'  => 'nullable|array',
-            'audience_tag_ids.*'=> 'exists:contact_tags,id',
             'scheduled_at'      => 'nullable|date|after:now',
-        ]);
+        ];
+
+        if ($this->isTestMode) {
+            $rules['audience_emails']   = 'sometimes|array|min:1|max:' . Campaign::MAX_TEST_RECIPIENTS;
+            $rules['audience_emails.*'] = 'email|max:255';
+        } else {
+            $rules['audience_type']      = 'sometimes|in:all,tags';
+            $rules['audience_tag_ids']   = 'nullable|array';
+            $rules['audience_tag_ids.*'] = 'exists:contact_tags,id';
+        }
+
+        $validator = Validator::make($request->all(), $rules);
 
         if ($validator->fails()) {
             return response()->json(['message' => 'Validation failed', 'errors' => $validator->errors()], 422);
@@ -109,8 +123,34 @@ class CampaignController extends Controller
 
         $data = $request->only([
             'name', 'subject', 'from_name', 'from_email', 'reply_to',
-            'content_html', 'content_json', 'audience_type', 'audience_tag_ids', 'scheduled_at',
+            'content_html', 'content_json', 'scheduled_at',
         ]);
+
+        if ($this->isTestMode) {
+            if ($request->has('audience_emails')) {
+                $emails = CampaignAudience::normalizeEmails($request->input('audience_emails', []));
+                if ($emails === []) {
+                    return response()->json([
+                        'message' => CampaignAudience::zeroRecipientsMessage($campaign),
+                    ], 422);
+                }
+                if (count($emails) > Campaign::MAX_TEST_RECIPIENTS) {
+                    return response()->json([
+                        'message' => 'Test emails can have at most ' . Campaign::MAX_TEST_RECIPIENTS . ' recipients.',
+                    ], 422);
+                }
+                $data['audience_type']   = 'emails';
+                $data['audience_emails'] = $emails;
+                $data['audience_tag_ids'] = null;
+            }
+        } else {
+            if ($request->has('audience_type')) {
+                $data['audience_type'] = $request->audience_type;
+            }
+            if ($request->has('audience_tag_ids')) {
+                $data['audience_tag_ids'] = $request->audience_tag_ids;
+            }
+        }
 
         if (!empty($data['content_html'])) {
             $data['content_html'] = EmailHtml::hostImagesInHtml($data['content_html'], $workspace->id);
@@ -150,7 +190,10 @@ class CampaignController extends Controller
 
         $ids = array_values(array_unique(array_map('intval', $request->campaign_ids)));
 
-        $sendingIds = $workspace->campaigns()
+        $scope = $workspace->campaigns()
+            ->when($this->isTestMode, fn ($q) => $q->tests(), fn ($q) => $q->regular());
+
+        $sendingIds = (clone $scope)
             ->whereIn('id', $ids)
             ->where('status', 'sending')
             ->pluck('id')
@@ -159,12 +202,14 @@ class CampaignController extends Controller
         $deletableIds = array_values(array_diff($ids, $sendingIds));
 
         if ($deletableIds === []) {
-            return response()->json(['message' => 'Cannot delete campaigns that are currently sending'], 422);
+            $label = $this->isTestMode ? 'test emails' : 'campaigns';
+            return response()->json(['message' => "Cannot delete {$label} that are currently sending"], 422);
         }
 
-        $deleted = $workspace->campaigns()->whereIn('id', $deletableIds)->delete();
+        $deleted = (clone $scope)->whereIn('id', $deletableIds)->delete();
 
-        $message = "Deleted {$deleted} campaign" . ($deleted === 1 ? '' : 's') . ' successfully';
+        $label = $this->isTestMode ? 'test email' : 'campaign';
+        $message = "Deleted {$deleted} {$label}" . ($deleted === 1 ? '' : 's') . ' successfully';
         if (count($sendingIds) > 0) {
             $message .= '; ' . count($sendingIds) . ' skipped (currently sending)';
         }
@@ -182,11 +227,13 @@ class CampaignController extends Controller
         $this->authorizeCampaign($workspace, $campaign);
 
         if (!in_array($campaign->status, ['draft', 'scheduled'])) {
-            return response()->json(['message' => 'Campaign cannot be sent in its current status'], 422);
+            return response()->json([
+                'message' => ($this->isTestMode ? 'Test email' : 'Campaign') . ' cannot be sent in its current status',
+            ], 422);
         }
 
         if (empty($campaign->content_html)) {
-            return response()->json(['message' => 'Campaign has no content. Please design your email first.'], 422);
+            return response()->json(['message' => 'Email has no content. Please design your email first.'], 422);
         }
 
         $recipientError = $this->noRecipientsError($campaign);
@@ -216,7 +263,7 @@ class CampaignController extends Controller
         SendBlast::dispatch($campaign);
 
         return response()->json([
-            'message'    => 'Campaign queued for sending',
+            'message'    => ($this->isTestMode ? 'Test email' : 'Campaign') . ' queued for sending',
             'recipients' => $recipients,
         ]);
     }
@@ -251,6 +298,10 @@ class CampaignController extends Controller
     {
         $this->authorizeWorkspaceAccess($workspace);
         $this->authorizeCampaign($workspace, $campaign);
+
+        if ($this->isTestMode || $campaign->is_test) {
+            return response()->json(['message' => 'Test emails cannot be scheduled'], 422);
+        }
 
         $validator = Validator::make($request->all(), [
             'scheduled_at' => 'required|date',
@@ -335,6 +386,10 @@ class CampaignController extends Controller
         $this->authorizeWorkspaceAccess($workspace);
         $this->authorizeCampaign($workspace, $campaign);
 
+        if ($this->isTestMode || $campaign->is_test) {
+            return response()->json(['message' => 'Test emails cannot be relaunched'], 422);
+        }
+
         if ($campaign->status !== 'sent') {
             return response()->json(['message' => 'Only sent campaigns can be relaunched'], 422);
         }
@@ -378,6 +433,7 @@ class CampaignController extends Controller
     {
         $copy = $campaign->replicate();
         $copy->name             = $name;
+        $copy->is_test          = $campaign->is_test;
         $copy->status           = 'draft';
         $copy->scheduled_at     = null;
         $copy->sent_at          = null;
@@ -392,6 +448,21 @@ class CampaignController extends Controller
 
     private function previewContact(Workspace $workspace, Campaign $campaign): Contact
     {
+        if (CampaignAudience::isEmailAudience($campaign)) {
+            $emails = CampaignAudience::emails($campaign);
+            $email  = $emails[0] ?? 'preview@example.com';
+            $fallback = new Contact([
+                'workspace_id' => $workspace->id,
+                'email'        => $email,
+                'first_name'   => 'Preview',
+                'last_name'    => 'Contact',
+                'is_active'    => true,
+            ]);
+            $fallback->id = null;
+
+            return $fallback;
+        }
+
         $contact = CampaignAudience::query($campaign)->first();
 
         if ($contact) {
@@ -440,8 +511,10 @@ class CampaignController extends Controller
             return null;
         }
 
+        $noun = $this->isTestMode ? 'test email' : 'campaign';
+
         return response()->json([
-            'message' => "Sending this campaign would exceed your monthly email limit ({$info['limit']}) on the {$info['plan_name']} plan. You have {$info['remaining']} email(s) left and this campaign would send to {$info['audience']} contacts. Upgrade your plan to send more.",
+            'message' => "Sending this {$noun} would exceed your monthly email limit ({$info['limit']}) on the {$info['plan_name']} plan. You have {$info['remaining']} email(s) left and this {$noun} would send to {$info['audience']} recipient(s). Upgrade your plan to send more.",
             'limit_reached' => 'emails_per_month',
             'used' => $info['used'],
             'limit' => $info['limit'],
@@ -452,6 +525,10 @@ class CampaignController extends Controller
     private function authorizeCampaign(Workspace $workspace, Campaign $campaign): void
     {
         if ($campaign->workspace_id !== $workspace->id) {
+            abort(404, 'Campaign not found');
+        }
+
+        if ((bool) $campaign->is_test !== $this->isTestMode) {
             abort(404, 'Campaign not found');
         }
     }

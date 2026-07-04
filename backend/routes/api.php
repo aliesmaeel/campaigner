@@ -8,6 +8,7 @@ use App\Http\Controllers\AdminHorizonController;
 use App\Http\Controllers\AdminSimulatorContactsController;
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\CampaignController;
+use App\Http\Controllers\TestEmailController;
 use App\Http\Controllers\NewsletterController;
 use App\Http\Controllers\ContactController;
 use App\Http\Controllers\EmailTemplateController;
@@ -62,6 +63,10 @@ Route::get('/unsubscribe/run/{contact}/{run}', [PublicUnsubscribeController::cla
 Route::get('/unsubscribe/contact/{contact}', [PublicUnsubscribeController::class, 'showContact'])
     ->middleware('signed')
     ->name('unsubscribe.contact');
+// Public unsubscribe link from test emails (signed URL, email in query string)
+Route::get('/unsubscribe/test/{campaign}', [PublicUnsubscribeController::class, 'test'])
+    ->middleware('signed')
+    ->name('unsubscribe.test');
 
 // Public form submission (API key auth inside controller)
 Route::post('/form-submissions', [FormSubmissionController::class, 'store'])
@@ -214,6 +219,25 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::post('workspaces/{workspace}/campaigns/{campaign}/duplicate', [CampaignController::class, 'duplicate']);
     Route::post('workspaces/{workspace}/campaigns/{campaign}/relaunch', [CampaignController::class, 'relaunch'])
         ->middleware('workspace.permission:campaigns.send');
+
+    // Test email routes (campaigns with is_test=true; excluded from Reports)
+    Route::get('workspaces/{workspace}/test-emails', [TestEmailController::class, 'index']);
+    Route::post('workspaces/{workspace}/test-emails', [TestEmailController::class, 'store'])
+        ->middleware('workspace.permission:campaigns.send');
+    Route::get('workspaces/{workspace}/test-emails/{campaign}', [TestEmailController::class, 'show']);
+    Route::get('workspaces/{workspace}/test-emails/{campaign}/engagement', [TestEmailController::class, 'engagement']);
+    Route::get('workspaces/{workspace}/test-emails/{campaign}/engagement/export', [TestEmailController::class, 'engagementExport']);
+    Route::put('workspaces/{workspace}/test-emails/{campaign}', [TestEmailController::class, 'update'])
+        ->middleware('workspace.permission:campaigns.send');
+    Route::delete('workspaces/{workspace}/test-emails/bulk-delete', [TestEmailController::class, 'bulkDestroy'])
+        ->middleware('workspace.permission:campaigns.send');
+    Route::delete('workspaces/{workspace}/test-emails/{campaign}', [TestEmailController::class, 'destroy'])
+        ->middleware('workspace.permission:campaigns.send');
+    Route::get('workspaces/{workspace}/test-emails/{campaign}/preview-html', [TestEmailController::class, 'previewHtml'])
+        ->middleware('workspace.permission:campaigns.send');
+    Route::post('workspaces/{workspace}/test-emails/{campaign}/send', [TestEmailController::class, 'send'])
+        ->middleware('workspace.permission:campaigns.send');
+    Route::post('workspaces/{workspace}/test-emails/{campaign}/duplicate', [TestEmailController::class, 'duplicate']);
 
     // Newsletter Routes (recurring campaigns)
     Route::get('workspaces/{workspace}/newsletters', [NewsletterController::class, 'index']);

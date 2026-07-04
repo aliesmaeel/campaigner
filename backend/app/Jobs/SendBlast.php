@@ -4,6 +4,7 @@ namespace App\Jobs;
 
 use App\Contracts\Sendable;
 use App\Mail\CampaignMail;
+use App\Models\Contact;
 use App\Models\EmailSend;
 use App\Support\CampaignAudience;
 use App\Support\EmailHtml;
@@ -45,91 +46,160 @@ class SendBlast implements ShouldQueue
         try {
             $blast->update(['status' => 'sending']);
 
-            $query = CampaignAudience::query($blast);
-
-            $total = $query->count();
-            $blast->update(['total_recipients' => $total]);
-
-            if ($total === 0) {
-                $blast->update(['status' => 'draft']);
-                Log::warning('Blast send skipped: no eligible recipients', $logCtx);
-                return;
+            if (CampaignAudience::isEmailAudience($blast)) {
+                $this->sendToEmails($blast, $workspace, $logCtx);
+            } else {
+                $this->sendToContacts($blast, $workspace, $logCtx);
             }
-
-            $sent   = 0;
-            $failed = 0;
-
-            $query->chunk(200, function ($contacts) use ($blast, $workspace, $logCtx, &$sent, &$failed) {
-                $configSet = $workspace?->owner?->ses_configuration_set;
-
-                foreach ($contacts as $contact) {
-                    $log = EmailSend::create([
-                        'sendable_type' => $blast->getMorphClass(),
-                        'sendable_id'   => $blast->getKey(),
-                        'workspace_id'  => $blast->workspace_id,
-                        'contact_id'    => $contact->id,
-                        'email'         => $contact->email,
-                        'status'        => 'queued',
-                    ]);
-
-                    try {
-                        $html    = CampaignMail::renderForContact($blast, $contact);
-                        $subject = CampaignMail::personalizedSubject($blast, $contact);
-                        $plain   = EmailHtml::plainTextSnippet($html);
-
-                        $sentMessage = Mail::html($html, function ($message) use ($blast, $contact, $subject, $plain, $configSet) {
-                            $message->to($contact->email)
-                                ->subject($subject)
-                                ->from($blast->from_email, $blast->from_name);
-
-                            if (!empty($blast->reply_to)) {
-                                $message->replyTo($blast->reply_to);
-                            }
-
-                            if ($configSet) {
-                                $message->getHeaders()->addTextHeader('X-SES-CONFIGURATION-SET', $configSet);
-                            }
-
-                            // Inbox preview line only — never the raw HTML source (fixes Gmail "label" text).
-                            if ($plain !== '') {
-                                $message->getSymfonyMessage()->text($plain);
-                            }
-                        });
-
-                        $messageId = SesMessageIds::fromSentMessage($sentMessage);
-
-                        $log->update([
-                            'status'         => 'sent',
-                            'ses_message_id' => $messageId,
-                            'sent_at'        => now(),
-                        ]);
-                        $sent++;
-                    } catch (\Throwable $e) {
-                        $log->update([
-                            'status' => 'failed',
-                            'error'  => substr($e->getMessage(), 0, 500),
-                        ]);
-                        $failed++;
-                        Log::error('Blast send failed for contact', $logCtx + [
-                            'email' => $contact->email,
-                            'error' => $e->getMessage(),
-                        ]);
-                    }
-                }
-
-                $blast->update(['sent_count' => $sent, 'failed_count' => $failed]);
-            });
-
-            $blast->update([
-                'status'       => 'sent',
-                'sent_at'      => now(),
-                'sent_count'   => $sent,
-                'failed_count' => $failed,
-            ]);
         } catch (\Throwable $e) {
             $blast->update(['status' => 'draft']);
             Log::error('Blast send failed', $logCtx + ['error' => $e->getMessage()]);
             throw $e;
+        }
+    }
+
+    private function sendToContacts(Sendable $blast, $workspace, array $logCtx): void
+    {
+        $query = CampaignAudience::query($blast);
+
+        $total = $query->count();
+        $blast->update(['total_recipients' => $total]);
+
+        if ($total === 0) {
+            $blast->update(['status' => 'draft']);
+            Log::warning('Blast send skipped: no eligible recipients', $logCtx);
+            return;
+        }
+
+        $sent   = 0;
+        $failed = 0;
+
+        $query->chunk(200, function ($contacts) use ($blast, $workspace, $logCtx, &$sent, &$failed) {
+            foreach ($contacts as $contact) {
+                [$ok] = $this->deliverToRecipient($blast, $workspace, $contact, $contact->email, $contact->id, $logCtx);
+                if ($ok) {
+                    $sent++;
+                } else {
+                    $failed++;
+                }
+            }
+
+            $blast->update(['sent_count' => $sent, 'failed_count' => $failed]);
+        });
+
+        $blast->update([
+            'status'       => $sent > 0 ? 'sent' : 'draft',
+            'sent_at'      => $sent > 0 ? now() : null,
+            'sent_count'   => $sent,
+            'failed_count' => $failed,
+        ]);
+    }
+
+    private function sendToEmails(Sendable $blast, $workspace, array $logCtx): void
+    {
+        $emails = CampaignAudience::emails($blast);
+        $total  = count($emails);
+        $blast->update(['total_recipients' => $total]);
+
+        if ($total === 0) {
+            $blast->update(['status' => 'draft']);
+            Log::warning('Blast send skipped: no eligible recipients', $logCtx);
+            return;
+        }
+
+        $sent   = 0;
+        $failed = 0;
+
+        foreach ($emails as $email) {
+            $contact = new Contact([
+                'workspace_id' => $blast->workspace_id,
+                'email'        => $email,
+            ]);
+            $contact->id = null;
+
+            [$ok] = $this->deliverToRecipient($blast, $workspace, $contact, $email, null, $logCtx);
+            if ($ok) {
+                $sent++;
+            } else {
+                $failed++;
+            }
+
+            $blast->update(['sent_count' => $sent, 'failed_count' => $failed]);
+        }
+
+        $blast->update([
+            'status'       => $sent > 0 ? 'sent' : 'draft',
+            'sent_at'      => $sent > 0 ? now() : null,
+            'sent_count'   => $sent,
+            'failed_count' => $failed,
+        ]);
+    }
+
+    /**
+     * @return array{0: bool}
+     */
+    private function deliverToRecipient(
+        Sendable $blast,
+        $workspace,
+        Contact $contact,
+        string $email,
+        ?int $contactId,
+        array $logCtx,
+    ): array {
+        $configSet = $workspace?->owner?->ses_configuration_set;
+
+        $log = EmailSend::create([
+            'sendable_type' => $blast->getMorphClass(),
+            'sendable_id'   => $blast->getKey(),
+            'workspace_id'  => $blast->workspace_id,
+            'contact_id'    => $contactId,
+            'email'         => $email,
+            'status'        => 'queued',
+        ]);
+
+        try {
+            $html    = CampaignMail::renderForContact($blast, $contact);
+            $subject = CampaignMail::personalizedSubject($blast, $contact);
+            $plain   = EmailHtml::plainTextSnippet($html);
+
+            $sentMessage = Mail::html($html, function ($message) use ($blast, $email, $subject, $plain, $configSet) {
+                $message->to($email)
+                    ->subject($subject)
+                    ->from($blast->from_email, $blast->from_name);
+
+                if (!empty($blast->reply_to)) {
+                    $message->replyTo($blast->reply_to);
+                }
+
+                if ($configSet) {
+                    $message->getHeaders()->addTextHeader('X-SES-CONFIGURATION-SET', $configSet);
+                }
+
+                if ($plain !== '') {
+                    $message->getSymfonyMessage()->text($plain);
+                }
+            });
+
+            $messageId = SesMessageIds::fromSentMessage($sentMessage);
+
+            $log->update([
+                'status'         => 'sent',
+                'ses_message_id' => $messageId,
+                'sent_at'        => now(),
+            ]);
+
+            return [true];
+        } catch (\Throwable $e) {
+            $log->update([
+                'status' => 'failed',
+                'error'  => substr($e->getMessage(), 0, 500),
+            ]);
+            Log::error('Blast send failed for recipient', $logCtx + [
+                'email' => $email,
+                'error' => $e->getMessage(),
+            ]);
+
+            return [false];
         }
     }
 }

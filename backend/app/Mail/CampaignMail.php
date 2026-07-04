@@ -118,6 +118,17 @@ class CampaignMail extends Mailable
         $base = config('services.campaigner.unsubscribe_url') ?: config('app.url');
         URL::forceRootUrl(rtrim($base, '/'));
 
+        // Test emails may target addresses that are not workspace contacts.
+        if (
+            ($this->blast instanceof \App\Models\Campaign && $this->blast->is_test)
+            || \App\Support\CampaignAudience::isEmailAudience($this->blast)
+        ) {
+            return URL::signedRoute('unsubscribe.test', [
+                'campaign' => $this->blast->getKey(),
+                'email'    => $this->contact->email,
+            ], absolute: true);
+        }
+
         if ($this->blast->getMorphClass() === 'newsletter_run') {
             return URL::signedRoute('unsubscribe.run', [
                 'contact' => $this->contact->id,

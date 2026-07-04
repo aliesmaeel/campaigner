@@ -6,7 +6,7 @@ import { SITE_NAME } from '../constants/site';
 import BrandLogo from './BrandLogo';
 import OnboardingHost, { resolveTourForHelp } from './OnboardingHost';
 import { OnboardingHelpButton } from './OnboardingTour';
-import { FaAddressBook, FaBuilding, FaBars, FaChevronRight, FaChevronDown, FaSun, FaMoon, FaEnvelope, FaRegNewspaper, FaSignOutAlt, FaUserCircle, FaUserShield, FaUsers, FaCreditCard, FaWallet, FaChartBar, FaChartLine, FaFileInvoiceDollar, FaShieldAlt, FaPaintBrush, FaAt, FaHome, FaPlug, FaCog, FaServer, FaTag } from 'react-icons/fa';
+import { FaAddressBook, FaBuilding, FaBars, FaChevronRight, FaChevronDown, FaSun, FaMoon, FaEnvelope, FaPaperPlane, FaRegNewspaper, FaSignOutAlt, FaUserCircle, FaUserShield, FaUsers, FaCreditCard, FaWallet, FaChartBar, FaChartLine, FaFileInvoiceDollar, FaShieldAlt, FaPaintBrush, FaAt, FaHome, FaPlug, FaCog, FaServer, FaTag, FaVial } from 'react-icons/fa';
 
 const Layout = ({ children, title }) => {
   const navigate = useNavigate();
@@ -129,13 +129,27 @@ const Layout = ({ children, title }) => {
     ] : []),
   ];
 
+  const sendChildren = wsId ? [
+    { icon: FaEnvelope, label: 'Campaigns', path: `/workspaces/${wsId}/campaigns`, tourKey: NAV_TOUR.Campaigns },
+    { icon: FaRegNewspaper, label: 'Newsletters', path: `/workspaces/${wsId}/newsletters` },
+    { icon: FaVial, label: 'Send test email', path: `/workspaces/${wsId}/test-emails` },
+  ] : [];
+
+  const isSendPath = (path) =>
+    path.includes('/campaigns') || path.includes('/newsletters') || path.includes('/test-emails');
+
   const navItems = [
     { icon: FaBuilding, label: 'Workspaces', path: '/workspaces' },
     ...(wsId ? [
       { icon: FaAddressBook, label: 'Contacts',  path: `/workspaces/${wsId}/contacts`,  tourKey: NAV_TOUR.Contacts },
       { icon: FaTag,         label: 'Tags',      path: `/workspaces/${wsId}/tags` },
-      { icon: FaEnvelope,    label: 'Campaigns', path: `/workspaces/${wsId}/campaigns`, tourKey: NAV_TOUR.Campaigns },
-      { icon: FaRegNewspaper, label: 'Newsletters', path: `/workspaces/${wsId}/newsletters` },
+      {
+        icon: FaPaperPlane,
+        label: 'Send',
+        path: `/workspaces/${wsId}/campaigns`,
+        tourKey: NAV_TOUR.Campaigns,
+        children: sendChildren,
+      },
       { icon: FaChartLine,   label: 'Reports',   path: `/workspaces/${wsId}/reports` },
       { icon: FaPaintBrush,  label: 'Templates', path: `/workspaces/${wsId}/templates`, tourKey: NAV_TOUR.Templates },
       { icon: FaUsers,       label: 'Members',   path: `/workspaces/${wsId}/members`   },
@@ -184,6 +198,12 @@ const Layout = ({ children, title }) => {
     if (location.pathname.startsWith('/admin')) setAdminOpen(true);
   }, [location.pathname]);
 
+  // Auto-expand the Send group when on campaigns, newsletters, or test emails
+  const [sendOpen, setSendOpen] = useState(() => isSendPath(location.pathname));
+  useEffect(() => {
+    if (isSendPath(location.pathname)) setSendOpen(true);
+  }, [location.pathname]);
+
   return (
     <div className={`app-shell${theme === 'dark' ? ' theme-dark' : ''}`}>
       {!collapsed && <div className="sidebar-backdrop" onClick={closeSidebar} aria-hidden="true" />}
@@ -218,7 +238,12 @@ const Layout = ({ children, title }) => {
               const isBilling = item.label === 'Billing';
               const isSettings = item.label === 'Settings';
               const isAdmin = item.label === 'Admin';
-              const open = isBilling ? billingOpen : isSettings ? settingsOpen : isAdmin ? adminOpen : true;
+              const isSend = item.label === 'Send';
+              const open = isBilling ? billingOpen
+                : isSettings ? settingsOpen
+                : isAdmin ? adminOpen
+                : isSend ? sendOpen
+                : true;
               return (
                 <React.Fragment key={item.label}>
                   <button
@@ -228,6 +253,7 @@ const Layout = ({ children, title }) => {
                       if (isBilling) setBillingOpen(o => !o);
                       else if (isSettings) setSettingsOpen(o => !o);
                       else if (isAdmin) setAdminOpen(o => !o);
+                      else if (isSend) setSendOpen(o => !o);
                     }}
                     title={collapsed ? item.label : undefined}
                     {...(item.tourKey ? { 'data-tour': item.tourKey } : {})}
@@ -249,6 +275,7 @@ const Layout = ({ children, title }) => {
                         className={`sidebar__item${childActive ? ' sidebar__item--active' : ''}`}
                         onClick={() => navigate(child.path)}
                         style={{ paddingLeft: 38 }}
+                        {...(child.tourKey ? { 'data-tour': child.tourKey } : {})}
                       >
                         <child.icon className="sidebar__item-icon" style={{ fontSize: 12, opacity: 0.85 }} />
                         <span style={{ fontSize: 13 }}>{child.label}</span>

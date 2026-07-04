@@ -18,6 +18,7 @@ class DispatchScheduledCampaigns extends Command
     public function handle(): int
     {
         $due = Campaign::query()
+            ->regular()
             ->where('status', 'scheduled')
             ->whereNotNull('scheduled_at')
             ->where('scheduled_at', '<=', now())
