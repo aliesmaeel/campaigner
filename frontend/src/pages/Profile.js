@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { API_BASE as API } from '../config';
 import axios from 'axios';
 import { Link } from 'react-router-dom';
-import { FaCreditCard } from 'react-icons/fa';
+import { FaCreditCard, FaEye, FaEyeSlash } from 'react-icons/fa';
 import Layout from '../components/Layout';
 
 
@@ -13,6 +13,9 @@ export default function Profile() {
   const [pwForm, setPwForm] = useState({ current_password: '', password: '', password_confirmation: '' });
   const [saving, setSaving] = useState(false);
   const [pwSaving, setPwSaving] = useState(false);
+  const [showCurrentPassword, setShowCurrentPassword] = useState(false);
+  const [showNewPassword, setShowNewPassword] = useState(false);
+  const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const [msg, setMsg] = useState(null);
   const [pwMsg, setPwMsg] = useState(null);
 
@@ -50,6 +53,9 @@ export default function Profile() {
       await axios.post(`${API}/auth/change-password`, pwForm, { headers: headers() });
       setPwMsg({ type: 'success', text: 'Password changed successfully.' });
       setPwForm({ current_password: '', password: '', password_confirmation: '' });
+      setShowCurrentPassword(false);
+      setShowNewPassword(false);
+      setShowConfirmPassword(false);
     } catch (err) {
       setPwMsg({ type: 'error', text: err.response?.data?.message || 'Failed to change password.' });
     } finally { setPwSaving(false); }
@@ -116,16 +122,70 @@ export default function Profile() {
           <h3 className="camp-card__title">Change Password</h3>
           <form onSubmit={changePassword}>
             <div className="luxury-modal-field">
-              <label className="luxury-modal-label">Current Password</label>
-              <input type="password" className="luxury-modal-input" value={pwForm.current_password} onChange={e => setPwForm({ ...pwForm, current_password: e.target.value })} required />
+              <label className="luxury-modal-label" htmlFor="profile-current-password">Current Password</label>
+              <div className="luxury-input-wrapper">
+                <input
+                  id="profile-current-password"
+                  type={showCurrentPassword ? 'text' : 'password'}
+                  className="luxury-modal-input"
+                  value={pwForm.current_password}
+                  onChange={e => setPwForm({ ...pwForm, current_password: e.target.value })}
+                  autoComplete="current-password"
+                  required
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowCurrentPassword(!showCurrentPassword)}
+                  className="luxury-password-toggle"
+                  aria-label={showCurrentPassword ? 'Hide current password' : 'Show current password'}
+                >
+                  {showCurrentPassword ? <FaEyeSlash /> : <FaEye />}
+                </button>
+              </div>
             </div>
             <div className="luxury-modal-field">
-              <label className="luxury-modal-label">New Password</label>
-              <input type="password" className="luxury-modal-input" value={pwForm.password} onChange={e => setPwForm({ ...pwForm, password: e.target.value })} required />
+              <label className="luxury-modal-label" htmlFor="profile-new-password">New Password</label>
+              <div className="luxury-input-wrapper">
+                <input
+                  id="profile-new-password"
+                  type={showNewPassword ? 'text' : 'password'}
+                  className="luxury-modal-input"
+                  value={pwForm.password}
+                  onChange={e => setPwForm({ ...pwForm, password: e.target.value })}
+                  autoComplete="new-password"
+                  required
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowNewPassword(!showNewPassword)}
+                  className="luxury-password-toggle"
+                  aria-label={showNewPassword ? 'Hide new password' : 'Show new password'}
+                >
+                  {showNewPassword ? <FaEyeSlash /> : <FaEye />}
+                </button>
+              </div>
             </div>
             <div className="luxury-modal-field">
-              <label className="luxury-modal-label">Confirm New Password</label>
-              <input type="password" className="luxury-modal-input" value={pwForm.password_confirmation} onChange={e => setPwForm({ ...pwForm, password_confirmation: e.target.value })} required />
+              <label className="luxury-modal-label" htmlFor="profile-confirm-password">Confirm New Password</label>
+              <div className="luxury-input-wrapper">
+                <input
+                  id="profile-confirm-password"
+                  type={showConfirmPassword ? 'text' : 'password'}
+                  className="luxury-modal-input"
+                  value={pwForm.password_confirmation}
+                  onChange={e => setPwForm({ ...pwForm, password_confirmation: e.target.value })}
+                  autoComplete="new-password"
+                  required
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowConfirmPassword(!showConfirmPassword)}
+                  className="luxury-password-toggle"
+                  aria-label={showConfirmPassword ? 'Hide confirm password' : 'Show confirm password'}
+                >
+                  {showConfirmPassword ? <FaEyeSlash /> : <FaEye />}
+                </button>
+              </div>
             </div>
             {pwMsg && (
               <div style={{ marginBottom: 12, fontSize: 13, color: pwMsg.type === 'success' ? '#22c55e' : '#ef4444' }}>{pwMsg.text}</div>

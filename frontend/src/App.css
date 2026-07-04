@@ -1170,6 +1170,10 @@ button.bg-green-600:hover {
   position: relative;
 }
 
+.luxury-input-wrapper .luxury-modal-input {
+  padding-right: 2.5rem;
+}
+
 .luxury-field-link {
   text-align: right;
   margin-top: 0.25rem;
