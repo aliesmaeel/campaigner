@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { Link } from 'react-router-dom';
 import PublicHeader from '../components/PublicHeader';
+import SeoHead from '../components/SeoHead';
 
 const Demo = () => {
   const [active, setActive] = useState('campaigns');
@@ -14,6 +15,11 @@ const Demo = () => {
 
   return (
     <div style={styles.page}>
+      <SeoHead
+        title="Live demo"
+        path="/demo"
+        description="Explore the SwiftCampaign workspace with a read-only demo — campaigns, drag-and-drop email editor, contacts, and engagement analytics. No signup required."
+      />
       <style>{demoCss}</style>
 
       <PublicHeader />

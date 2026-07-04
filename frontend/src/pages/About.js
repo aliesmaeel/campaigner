@@ -2,6 +2,7 @@ import React from 'react';
 import { Link } from 'react-router-dom';
 import { SITE_NAME, CONTACT_EMAIL, WHO_WE_ARE, APP_EXPLANATION } from '../constants/site';
 import PublicHeader from '../components/PublicHeader';
+import SeoHead from '../components/SeoHead';
 
 const LAST_UPDATED = '29 May 2026';
 
@@ -12,6 +13,11 @@ const LAST_UPDATED = '29 May 2026';
 export default function About() {
   return (
     <div style={S.page}>
+      <SeoHead
+        title="About"
+        path="/about"
+        description={`Learn about ${SITE_NAME}: a UK-based email marketing platform for small businesses, with Amazon SES delivery, unsubscribe handling, and team workspaces.`}
+      />
       <style>{`body{margin:0;font-family:'Poppins','Open Sans',system-ui,sans-serif;background:#F7F9FC;color:#0F172A;}a{text-decoration:none;}`}</style>
 
       <PublicHeader />

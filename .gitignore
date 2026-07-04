@@ -9,3 +9,6 @@ scripts/test-form.html
 # Cursor agent skills tooling (local only)
 /skills-lock.json
 /.agents/
+
+# Internal strategy docs (local only)
+docs/strategic_opportunity_backlog.md

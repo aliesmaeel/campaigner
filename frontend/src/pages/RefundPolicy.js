@@ -1,10 +1,16 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
 import PublicHeader from '../components/PublicHeader';
+import SeoHead from '../components/SeoHead';
 
 export default function RefundPolicy() {
   return (
     <div style={S.page}>
+      <SeoHead
+        title="Refund Policy"
+        path="/refund-policy"
+        description="SwiftCampaign refund policy: full refund within 24 hours of your first paid subscription, plus how we handle billing errors."
+      />
       <style>{`body{margin:0;font-family:'Poppins','Open Sans',system-ui,sans-serif;background:#F7F9FC;color:#0F172A;}a{text-decoration:none;}`}</style>
 
       <PublicHeader />

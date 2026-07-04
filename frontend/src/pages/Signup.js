@@ -4,6 +4,7 @@ import axios from 'axios';
 import { Link, useSearchParams } from 'react-router-dom';
 import { FaEye, FaEyeSlash, FaGoogle } from 'react-icons/fa';
 import AuthPageLayout from '../components/AuthPageLayout';
+import SeoHead from '../components/SeoHead';
 
 const Signup = () => {
   const [params] = useSearchParams();
@@ -52,7 +53,13 @@ const Signup = () => {
   };
 
   return (
-    <AuthPageLayout>
+    <>
+      <SeoHead
+        title="Start free trial"
+        path="/signup"
+        description="Create your SwiftCampaign account and start a free 14-day trial. No credit card required — visual editor, AWS SES delivery, and analytics included."
+      />
+      <AuthPageLayout>
       <div className="luxury-card">
         <div className="luxury-header">
           <h1 className="luxury-title">Create account</h1>
@@ -119,6 +126,7 @@ const Signup = () => {
         </div>
       </div>
     </AuthPageLayout>
+    </>
   );
 };
 

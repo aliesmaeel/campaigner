@@ -1,6 +1,7 @@
 {
   "short_name": "SwiftCampaign",
-  "name": "SwiftCampaign",
+  "name": "SwiftCampaign — Email marketing platform",
+  "description": "Send beautiful email campaigns with a drag-and-drop editor, AWS SES delivery, and engagement analytics.",
   "icons": [
     {
       "src": "logo-icon.svg",

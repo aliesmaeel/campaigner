@@ -1,3 +1,21 @@
 # https://www.robotstxt.org/robotstxt.html
 User-agent: *
-Disallow:
+Allow: /
+Allow: /demo
+Allow: /about
+Allow: /signup
+Allow: /privacy-policy
+Allow: /refund-policy
+
+Disallow: /workspaces
+Disallow: /admin
+Disallow: /billing
+Disallow: /profile
+Disallow: /usage
+Disallow: /email-setup
+Disallow: /auth/
+Disallow: /login
+Disallow: /forgot-password
+Disallow: /reset-password
+
+Sitemap: https://swiftcampaign.cloud/sitemap.xml

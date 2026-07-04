@@ -4,6 +4,7 @@ import axios from 'axios';
 import { Link, useSearchParams } from 'react-router-dom';
 import { FaEye, FaEyeSlash, FaGoogle } from 'react-icons/fa';
 import AuthPageLayout from '../components/AuthPageLayout';
+import SeoHead from '../components/SeoHead';
 
 const Login = () => {
   const [params] = useSearchParams();
@@ -62,7 +63,9 @@ const Login = () => {
   };
 
   return (
-    <AuthPageLayout>
+    <>
+      <SeoHead title="Sign in" path="/login" description="Sign in to your SwiftCampaign workspace." noindex />
+      <AuthPageLayout>
       <div className="luxury-card">
         <div className="luxury-header">
           <h1 className="luxury-title">Welcome back</h1>
@@ -115,6 +118,7 @@ const Login = () => {
         </div>
       </div>
     </AuthPageLayout>
+    </>
   );
 };
 

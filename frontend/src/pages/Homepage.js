@@ -2,9 +2,10 @@ import React, { useEffect, useState } from 'react';
 import { API_BASE as API } from '../config';
 import axios from 'axios';
 import { Link, useNavigate } from 'react-router-dom';
-import { SITE_NAME, WHO_WE_ARE, APP_EXPLANATION, CONTACT_EMAIL } from '../constants/site';
+import { SITE_NAME, SITE_URL, WHO_WE_ARE, APP_EXPLANATION, CONTACT_EMAIL, homepageJsonLd } from '../constants/site';
 import PublicHeader from '../components/PublicHeader';
 import DesignShowcase from '../components/DesignShowcase';
+import SeoHead from '../components/SeoHead';
 
 
 const Homepage = () => {
@@ -24,6 +25,11 @@ const Homepage = () => {
 
   return (
     <div style={styles.page}>
+      <SeoHead
+        path="/"
+        description="Send beautiful email campaigns your audience actually opens. Drag-and-drop editor, AWS SES delivery, contact management, and engagement analytics — with a free trial."
+        jsonLd={homepageJsonLd()}
+      />
       <style>{globalCss}</style>
 
       <PublicHeader />
@@ -46,7 +52,7 @@ const Homepage = () => {
               <span style={{ ...styles.dot, background: '#ef4444' }} />
               <span style={{ ...styles.dot, background: '#f59e0b' }} />
               <span style={{ ...styles.dot, background: '#10b981' }} />
-              <span style={styles.previewUrl} className="hero-preview-url">mailicampaign.cloud/workspaces/acme/reports</span>
+              <span style={styles.previewUrl} className="hero-preview-url">{SITE_URL.replace(/^https?:\/\//, '')}/workspaces/acme/reports</span>
             </div>
             <div style={styles.previewBody} className="hero-preview-body">
               <div style={styles.previewSidebar} className="hero-preview-sidebar">
