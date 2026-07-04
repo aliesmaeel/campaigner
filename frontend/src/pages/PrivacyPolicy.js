@@ -1,10 +1,8 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
-import { SITE_NAME, CONTACT_EMAIL, WHO_WE_ARE, APP_EXPLANATION } from '../constants/site';
+import { SITE_NAME, CONTACT_EMAIL, WHO_WE_ARE, APP_EXPLANATION, LEGAL_LAST_UPDATED } from '../constants/site';
 import PublicHeader from '../components/PublicHeader';
 import SeoHead from '../components/SeoHead';
-
-const LAST_UPDATED = '29 May 2026';
 
 export default function PrivacyPolicy() {
   return (
@@ -20,7 +18,7 @@ export default function PrivacyPolicy() {
 
       <div style={S.container}>
         <h1 style={S.h1}>Privacy Policy</h1>
-        <p style={S.lead}>Last updated: {LAST_UPDATED}</p>
+        <p style={S.lead}>Last updated: {LEGAL_LAST_UPDATED}</p>
 
         <section style={S.section}>
           <h2 style={S.h2}>Who we are</h2>

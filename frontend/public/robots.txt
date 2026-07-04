@@ -18,4 +18,4 @@ Disallow: /login
 Disallow: /forgot-password
 Disallow: /reset-password
 
-Sitemap: https://swiftcampaign.cloud/sitemap.xml
+Sitemap: https://swiftcampaign.net/sitemap.xml

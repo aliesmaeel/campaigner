@@ -1,10 +1,8 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
-import { SITE_NAME, CONTACT_EMAIL, WHO_WE_ARE, APP_EXPLANATION } from '../constants/site';
+import { SITE_NAME, CONTACT_EMAIL, WHO_WE_ARE, APP_EXPLANATION, LEGAL_LAST_UPDATED } from '../constants/site';
 import PublicHeader from '../components/PublicHeader';
 import SeoHead from '../components/SeoHead';
-
-const LAST_UPDATED = '29 May 2026';
 
 /**
  * Public “about” page — helps reviewers (e.g. Amazon SES production access)
@@ -25,7 +23,7 @@ export default function About() {
       <div style={S.container}>
         <span style={S.eyebrow}>About this service</span>
         <h1 style={S.h1}>Who we are &amp; what we build</h1>
-        <p style={S.lead}>Last updated: {LAST_UPDATED}</p>
+        <p style={S.lead}>Last updated: {LEGAL_LAST_UPDATED}</p>
 
         <section style={S.section}>
           <h2 style={S.h2}>Who we are</h2>

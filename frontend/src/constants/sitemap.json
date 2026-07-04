@@ -1,0 +1,40 @@
+{
+  "entries": [
+    {
+      "path": "/",
+      "changefreq": "weekly",
+      "priority": 1.0,
+      "lastmod": "build"
+    },
+    {
+      "path": "/demo",
+      "changefreq": "monthly",
+      "priority": 0.9,
+      "lastmod": "2026-05-29"
+    },
+    {
+      "path": "/about",
+      "changefreq": "monthly",
+      "priority": 0.8,
+      "lastmod": "2026-05-29"
+    },
+    {
+      "path": "/signup",
+      "changefreq": "monthly",
+      "priority": 0.85,
+      "lastmod": "2026-05-29"
+    },
+    {
+      "path": "/privacy-policy",
+      "changefreq": "yearly",
+      "priority": 0.3,
+      "lastmod": "2026-05-29"
+    },
+    {
+      "path": "/refund-policy",
+      "changefreq": "yearly",
+      "priority": 0.3,
+      "lastmod": "2026-05-29"
+    }
+  ]
+}

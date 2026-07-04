@@ -69,7 +69,10 @@ export default function SeoHead({
       ? `${title} | ${SITE_NAME}`
       : `${SITE_NAME} — Email marketing platform for growing teams`;
     const canonicalPath = path.startsWith('/') ? path : `/${path}`;
-    const url = `${SITE_URL}${canonicalPath === '/' ? '' : canonicalPath}`;
+    const url =
+      canonicalPath === '/'
+        ? `${SITE_URL}/`
+        : `${SITE_URL}${canonicalPath}`;
 
     document.title = pageTitle;
 

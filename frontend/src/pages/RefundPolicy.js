@@ -1,5 +1,6 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
+import { LEGAL_LAST_UPDATED } from '../constants/site';
 import PublicHeader from '../components/PublicHeader';
 import SeoHead from '../components/SeoHead';
 
@@ -17,7 +18,7 @@ export default function RefundPolicy() {
 
       <div style={S.container}>
         <h1 style={S.h1}>Refund Policy</h1>
-        <p style={S.lead}>Last updated: today</p>
+        <p style={S.lead}>Last updated: {LEGAL_LAST_UPDATED}</p>
 
         <section style={S.section}>
           <h2 style={S.h2}>Trial period — full refund window</h2>

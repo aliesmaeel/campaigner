@@ -28,7 +28,7 @@ php artisan storage:link 2>/dev/null || true
 echo "==> Frontend"
 cd "$ROOT/frontend"
 npm ci
-export REACT_APP_API_URL="${REACT_APP_API_URL:?Set REACT_APP_API_URL, e.g. https://swiftcampaign.cloud/api}"
+export REACT_APP_API_URL="${REACT_APP_API_URL:?Set REACT_APP_API_URL, e.g. https://swiftcampaign.net/api}"
 
 mkdir -p "$ROOT/frontend/releases"
 RELEASE_DIR="$ROOT/frontend/releases/$(date -u +%Y%m%d%H%M%S)"

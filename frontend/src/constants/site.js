@@ -1,10 +1,19 @@
+import sitemapConfig from './sitemap.json';
+
 /** Public site copy — update contact email / legal name before production. */
 export const SITE_NAME = 'SwiftCampaign';
+
+/** ISO date shown on legal / about pages; keep in sync with sitemap.json lastmod fields. */
+export const LEGAL_LAST_UPDATED = '29 May 2026';
+export const LEGAL_LAST_UPDATED_ISO = '2026-05-29';
+
+/** Indexable marketing paths (excludes login, app, auth). Used for SEO consistency checks. */
+export const PUBLIC_SITEMAP_PATHS = sitemapConfig.entries.map((entry) => entry.path);
 export const LEGAL_NAME = 'Sophion Ltd';
 export const CONTACT_EMAIL = 'info@sophion.co.uk';
 
 /** Production site origin (no trailing slash). Override with REACT_APP_SITE_URL at build time. */
-export const SITE_URL = (process.env.REACT_APP_SITE_URL || 'https://swiftcampaign.cloud').replace(/\/$/, '');
+export const SITE_URL = (process.env.REACT_APP_SITE_URL || 'https://swiftcampaign.net').replace(/\/$/, '');
 
 export const DEFAULT_SEO_DESCRIPTION =
   'SwiftCampaign helps small businesses and marketing teams send beautiful email campaigns with AWS SES delivery, a drag-and-drop editor, contact management, and real-time engagement analytics.';
