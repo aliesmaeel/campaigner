@@ -98,7 +98,7 @@ function App() {
           <Route path="/refund-policy" element={<RefundPolicy />} />
           <Route path="/privacy-policy" element={<PrivacyPolicy />} />
           <Route path="/about" element={<About />} />
-          <Route path="/admin/:section?" element={token ? <AdminPanel /> : <Navigate to="/login" />} />
+          <Route path="/admin/:section?/:tab?" element={token ? <AdminPanel /> : <Navigate to="/login" />} />
         </Routes>
       </Suspense>
     </Router>

@@ -16,6 +16,8 @@ use App\Http\Controllers\EmailAssetController;
 use App\Http\Controllers\ContactImportController;
 use App\Http\Controllers\ContactTagController;
 use App\Http\Controllers\FormSubmissionController;
+use App\Http\Controllers\SiteContactMessageController;
+use App\Http\Controllers\AdminSiteContactMessageController;
 use App\Http\Controllers\GdprController;
 use App\Http\Controllers\AdminFormIntegrationController;
 use App\Http\Controllers\WorkspaceGdprController;
@@ -71,6 +73,10 @@ Route::get('/unsubscribe/test/{campaign}', [PublicUnsubscribeController::class, 
 // Public form submission (API key auth inside controller)
 Route::post('/form-submissions', [FormSubmissionController::class, 'store'])
     ->middleware('rate.limit.forms');
+
+// Public website contact form (footer)
+Route::post('/contact-messages', [SiteContactMessageController::class, 'store'])
+    ->middleware('rate.limit.contact');
 
 // Public GDPR self-service
 Route::prefix('gdpr')->group(function () {
@@ -153,6 +159,12 @@ Route::middleware('auth:sanctum')->group(function () {
         // Contact resubscribe activity across all workspaces (reputation-risk visibility)
         Route::get('/resubscribes', [\App\Http\Controllers\AdminContactActivityController::class, 'resubscribes']);
         Route::delete('/resubscribes/{log}', [\App\Http\Controllers\AdminContactActivityController::class, 'destroyResubscribe']);
+
+        // Public website contact form submissions
+        Route::get('/contact-messages', [AdminSiteContactMessageController::class, 'index']);
+        Route::post('/contact-messages/{siteContactMessage}/read', [AdminSiteContactMessageController::class, 'markRead']);
+        Route::post('/contact-messages/{siteContactMessage}/toggle-read', [AdminSiteContactMessageController::class, 'toggleRead']);
+        Route::delete('/contact-messages/{siteContactMessage}', [AdminSiteContactMessageController::class, 'destroy']);
 
         Route::match(['get', 'post'], '/proposal/preview', [\App\Http\Controllers\AdminProposalController::class, 'preview']);
     });

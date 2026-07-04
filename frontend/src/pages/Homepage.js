@@ -2,15 +2,17 @@ import React, { useEffect, useState } from 'react';
 import { API_BASE as API } from '../config';
 import axios from 'axios';
 import { Link, useNavigate } from 'react-router-dom';
-import { SITE_NAME, SITE_URL, WHO_WE_ARE, APP_EXPLANATION, CONTACT_EMAIL, homepageJsonLd } from '../constants/site';
+import { SITE_NAME, SITE_URL, WHO_WE_ARE, APP_EXPLANATION, homepageJsonLd } from '../constants/site';
 import PublicHeader from '../components/PublicHeader';
 import DesignShowcase from '../components/DesignShowcase';
 import SeoHead from '../components/SeoHead';
+import ContactUsModal from '../components/ContactUsModal';
 
 
 const Homepage = () => {
   const navigate = useNavigate();
   const [plans, setPlans] = useState([]);
+  const [contactOpen, setContactOpen] = useState(false);
   const token = localStorage.getItem('token');
 
   useEffect(() => {
@@ -428,9 +430,11 @@ const Homepage = () => {
           <Link to="/signup" style={styles.footerLink}>Sign up</Link>
           <Link to="/privacy-policy" style={styles.footerLink}>Privacy</Link>
           <Link to="/refund-policy" style={styles.footerLink}>Refund policy</Link>
-          <a href={`mailto:${CONTACT_EMAIL}`} style={styles.footerLink}>Contact us</a>
+          <button type="button" onClick={() => setContactOpen(true)} style={styles.footerButton}>Contact us</button>
         </div>
       </footer>
+
+      <ContactUsModal open={contactOpen} onClose={() => setContactOpen(false)} />
     </div>
   );
 };
@@ -671,6 +675,14 @@ const styles = {
   footer: { padding: '28px 56px', display: 'flex', justifyContent: 'space-between', borderTop: '1px solid rgba(15,23,42,0.06)', color: '#94a3b8', fontSize: 13, flexWrap: 'wrap', gap: 12 },
   footerLinks: { display: 'flex', flexWrap: 'wrap', gap: 16 },
   footerLink: { color: '#475569' },
+  footerButton: {
+    background: 'none',
+    border: 'none',
+    padding: 0,
+    color: '#475569',
+    font: 'inherit',
+    cursor: 'pointer',
+  },
 };
 
 export default Homepage;

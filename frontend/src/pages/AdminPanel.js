@@ -1,24 +1,27 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { createPortal } from 'react-dom';
-import { useParams } from 'react-router-dom';
+import { useParams, useNavigate } from 'react-router-dom';
 import { API_BASE as API } from '../config';
 import axios from 'axios';
-import { FaBuilding, FaUserShield, FaArrowLeft, FaPen, FaKey, FaCreditCard, FaTrash, FaSync, FaTasks, FaExternalLinkAlt, FaRedo, FaChartBar, FaFlask, FaEnvelopeOpenText, FaUndo, FaEllipsisV, FaFileInvoiceDollar, FaAws, FaExchangeAlt, FaFileAlt } from 'react-icons/fa';
+import { FaBuilding, FaUserShield, FaArrowLeft, FaPen, FaKey, FaCreditCard, FaTrash, FaSync, FaTasks, FaExternalLinkAlt, FaRedo, FaChartBar, FaFlask, FaEnvelopeOpenText, FaUndo, FaEllipsisV, FaFileInvoiceDollar, FaAws, FaExchangeAlt, FaFileAlt, FaEnvelope } from 'react-icons/fa';
 import Layout from '../components/Layout';
 import AdminDeliverabilityPanel from '../components/AdminDeliverabilityPanel';
 import AdminSimulatorContactsPanel from '../components/AdminSimulatorContactsPanel';
 import AdminContactTransferPanel from '../components/AdminContactTransferPanel';
+import AdminContactMessagesPanel from '../components/AdminContactMessagesPanel';
 import AdminUserInvoicesModal from '../components/AdminUserInvoicesModal';
 import AdminProposalPanel from '../components/AdminProposalPanel';
 
 const SECTION_TABS = {
-  operations: ['workspaces', 'admins', 'contact-transfer', 'queue', 'deliverability', 'email-usage', 'resubscribes', 'simulator', 'proposal'],
+  operations: ['workspaces', 'admins', 'contact-transfer', 'queue', 'deliverability', 'email-usage', 'resubscribes', 'simulator'],
+  contacts: ['contact', 'proposal'],
   billing: ['plans', 'subscriptions', 'aws-costs'],
 };
 
 const TAB_META = {
   workspaces: { label: 'Workspaces', icon: FaBuilding },
   admins: { label: 'Platform users', icon: FaUserShield },
+  contact: { label: 'Contact', icon: FaEnvelope },
   'contact-transfer': { label: 'Contact transfer', icon: FaExchangeAlt },
   queue: { label: 'Queue', icon: FaTasks },
   deliverability: { label: 'Deliverability', icon: FaChartBar },
@@ -32,9 +35,18 @@ const TAB_META = {
 };
 
 const AdminPanel = () => {
-  const { section: sectionParam } = useParams();
-  const section = sectionParam === 'billing' ? 'billing' : 'operations';
-  const [tab, setTab] = useState(() => SECTION_TABS[section][0]);
+  const { section: sectionParam, tab: tabParam } = useParams();
+  const navigate = useNavigate();
+  const section = sectionParam === 'billing'
+    ? 'billing'
+    : sectionParam === 'contacts'
+      ? 'contacts'
+      : 'operations';
+  const [tab, setTab] = useState(() => (
+    tabParam && SECTION_TABS[section]?.includes(tabParam)
+      ? tabParam
+      : SECTION_TABS[section][0]
+  ));
   const [workspaces, setWorkspaces] = useState([]);
   const [users, setUsers] = useState([]);
   const [selected, setSelected] = useState(null);
@@ -64,6 +76,9 @@ const AdminPanel = () => {
   const [emailUsage, setEmailUsage] = useState(null);
   const [resubscribes, setResubscribes] = useState([]);
   const [resubDeleteId, setResubDeleteId] = useState(null);
+  const [contactMessages, setContactMessages] = useState([]);
+  const [contactMarkId, setContactMarkId] = useState(null);
+  const [contactDeleteId, setContactDeleteId] = useState(null);
   const [presenceWindow, setPresenceWindow] = useState(45);
   const [financeData, setFinanceData] = useState(null);
   const [invoiceUser, setInvoiceUser] = useState(null);
@@ -102,6 +117,62 @@ const AdminPanel = () => {
       setError(err.response?.data?.message || 'Delete failed');
     } finally {
       setResubDeleteId(null);
+    }
+  };
+
+  const fetchContactMessages = useCallback(async () => {
+    setLoading(true);
+    setError('');
+    try {
+      const r = await axios.get(`${API}/admin/contact-messages`, auth());
+      setContactMessages(r.data || []);
+    } catch (err) {
+      setError(err.response?.data?.message || 'Failed to load contact messages');
+      setContactMessages([]);
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  const markContactMessageRead = async (row) => {
+    if (row.is_read || row.read_at) return;
+    setContactMarkId(row.id);
+    try {
+      const r = await axios.post(`${API}/admin/contact-messages/${row.id}/read`, {}, auth());
+      setContactMessages(prev => prev.map(m => (m.id === row.id ? r.data : m)));
+    } catch (err) {
+      setError(err.response?.data?.message || 'Failed to mark message as read');
+    } finally {
+      setContactMarkId(null);
+    }
+  };
+
+  const toggleContactMessageRead = async (row) => {
+    setContactMarkId(row.id);
+    try {
+      const r = await axios.post(`${API}/admin/contact-messages/${row.id}/toggle-read`, {}, auth());
+      setContactMessages(prev => prev.map(m => (m.id === row.id ? r.data : m)));
+      return r.data;
+    } catch (err) {
+      setError(err.response?.data?.message || 'Failed to update read status');
+      return null;
+    } finally {
+      setContactMarkId(null);
+    }
+  };
+
+  const deleteContactMessage = async (row) => {
+    const label = row.email || row.name || `Message #${row.id}`;
+    if (!window.confirm(`Delete the contact message from "${label}"?`)) return;
+    setContactDeleteId(row.id);
+    setError('');
+    try {
+      await axios.delete(`${API}/admin/contact-messages/${row.id}`, auth());
+      setContactMessages(prev => prev.filter(m => m.id !== row.id));
+    } catch (err) {
+      setError(err.response?.data?.message || 'Delete failed');
+    } finally {
+      setContactDeleteId(null);
     }
   };
 
@@ -168,8 +239,24 @@ const AdminPanel = () => {
   }, []);
 
   useEffect(() => {
-    setTab(prev => (SECTION_TABS[section].includes(prev) ? prev : SECTION_TABS[section][0]));
-  }, [section]);
+    const nextTab = tabParam && SECTION_TABS[section].includes(tabParam)
+      ? tabParam
+      : SECTION_TABS[section][0];
+    setTab(nextTab);
+  }, [section, tabParam]);
+
+  useEffect(() => {
+    if (sectionParam === 'contacts' && !tabParam) {
+      navigate('/admin/contacts/contact', { replace: true });
+    }
+  }, [sectionParam, tabParam, navigate]);
+
+  const selectTab = (key) => {
+    setTab(key);
+    if (section === 'contacts') {
+      navigate(`/admin/contacts/${key}`);
+    }
+  };
 
   useEffect(() => {
     if (tab === 'workspaces') fetchWorkspaces();
@@ -180,6 +267,7 @@ const AdminPanel = () => {
     if (tab === 'queue') fetchQueue();
     if (tab === 'email-usage') fetchEmailUsage();
     if (tab === 'resubscribes') fetchResubscribes();
+    if (tab === 'contact') fetchContactMessages();
     if (tab === 'deliverability') {
       fetchUsers();
       fetchWorkspaces();
@@ -191,7 +279,7 @@ const AdminPanel = () => {
     if (tab === 'contact-transfer') {
       fetchWorkspaces();
     }
-  }, [tab, awsCostMonth, fetchQueue, fetchEmailUsage, fetchResubscribes, fetchFinance, fetchAwsCost]);
+  }, [tab, awsCostMonth, fetchQueue, fetchEmailUsage, fetchResubscribes, fetchContactMessages, fetchFinance, fetchAwsCost]);
 
   useEffect(() => {
     if (tab !== 'queue') return undefined;
@@ -554,7 +642,7 @@ const AdminPanel = () => {
               <button
                 key={key}
                 className={`btn btn--sm ${tab === key ? 'btn--primary' : 'btn--secondary'}`}
-                onClick={() => setTab(key)}
+                onClick={() => selectTab(key)}
               >
                 <Icon /> {TAB_META[key].label}
               </button>
@@ -581,6 +669,11 @@ const AdminPanel = () => {
         )}
         {tab === 'resubscribes' && (
           <button className="btn btn--secondary btn--sm" onClick={fetchResubscribes} disabled={loading}>
+            <FaSync /> Refresh
+          </button>
+        )}
+        {tab === 'contact' && (
+          <button className="btn btn--secondary btn--sm" onClick={fetchContactMessages} disabled={loading}>
             <FaSync /> Refresh
           </button>
         )}
@@ -1065,6 +1158,18 @@ const AdminPanel = () => {
 
       {tab === 'resubscribes' && (
         <ResubscribesPanel rows={resubscribes} loading={loading} onDelete={deleteResubscribe} deletingId={resubDeleteId} />
+      )}
+
+      {tab === 'contact' && (
+        <AdminContactMessagesPanel
+          rows={contactMessages}
+          loading={loading}
+          onMarkRead={markContactMessageRead}
+          onToggleRead={toggleContactMessageRead}
+          onDelete={deleteContactMessage}
+          togglingId={contactMarkId}
+          deletingId={contactDeleteId}
+        />
       )}
 
       {tab === 'simulator' && (

@@ -4175,6 +4175,37 @@ select.luxury-modal-input { appearance: none; cursor: pointer; }
   overflow-y: auto;
 }
 
+.contact-msg-badge {
+  display: inline-block;
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 600;
+}
+.contact-msg-badge--read {
+  background: var(--toggle-bg);
+  color: var(--text-muted);
+}
+.contact-msg-badge--unread {
+  background: rgba(37, 99, 235, 0.15);
+  color: var(--accent);
+}
+.app-shell.theme-dark .contact-msg-badge--unread {
+  background: rgba(96, 165, 250, 0.18);
+  color: #93c5fd;
+}
+
+.contact-msg-detail-body {
+  font-size: 14px;
+  color: var(--text-primary);
+  white-space: pre-wrap;
+  padding: 12px 14px;
+  border-radius: 10px;
+  background: var(--toggle-bg);
+  border: 1px solid var(--glass-border);
+  line-height: 1.6;
+}
+
 /* Audience radio */
 .camp-radio {
   display: flex; align-items: center; gap: 12px;
