@@ -643,7 +643,7 @@ const styles = {
   priceListItem: { fontSize: 14, color: '#0F172A', padding: '6px 0' },
   ctaSection: { background: 'linear-gradient(135deg, #2563EB, #DC2626)', color: '#fff', borderRadius: 24, maxWidth: 1100, marginInline: 'auto', marginBottom: 80, textAlign: 'center', padding: '64px 24px' },
   footer: { padding: '28px 56px', display: 'flex', justifyContent: 'space-between', borderTop: '1px solid rgba(15,23,42,0.06)', color: '#94a3b8', fontSize: 13, flexWrap: 'wrap', gap: 12 },
-  footerLinks: { display: 'flex', gap: 16 },
+  footerLinks: { display: 'flex', flexWrap: 'wrap', gap: 16 },
   footerLink: { color: '#475569' },
 };
 

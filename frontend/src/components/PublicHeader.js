@@ -1,5 +1,6 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
+import { FaBars, FaTimes } from 'react-icons/fa';
 import { SITE_NAME } from '../constants/site';
 import BrandLogo from './BrandLogo';
 
@@ -15,16 +16,16 @@ export const PUBLIC_NAV_ITEMS = [
   { label: 'Live demo', to: '/demo' },
 ];
 
-export function PublicNavLinks({ style = S.navLink }) {
+export function PublicNavLinks({ style = S.navLink, onNavigate }) {
   return (
     <>
       {PUBLIC_NAV_ITEMS.map((item) =>
         item.to ? (
-          <Link key={item.to} to={item.to} style={style}>
+          <Link key={item.to} to={item.to} style={style} onClick={onNavigate}>
             {item.label}
           </Link>
         ) : (
-          <Link key={item.hash} to={`/#${item.hash}`} style={style}>
+          <Link key={item.hash} to={`/#${item.hash}`} style={style} onClick={onNavigate}>
             {item.label}
           </Link>
         )
@@ -39,24 +40,81 @@ export function PublicNavLinks({ style = S.navLink }) {
  */
 export default function PublicHeader({ minimal = false }) {
   const token = localStorage.getItem('token');
+  const [menuOpen, setMenuOpen] = useState(false);
+
+  useEffect(() => {
+    const onResize = () => {
+      if (window.innerWidth > 900) setMenuOpen(false);
+    };
+    window.addEventListener('resize', onResize);
+    return () => window.removeEventListener('resize', onResize);
+  }, []);
+
+  useEffect(() => {
+    document.body.style.overflow = menuOpen ? 'hidden' : '';
+    return () => { document.body.style.overflow = ''; };
+  }, [menuOpen]);
+
+  const closeMenu = () => setMenuOpen(false);
 
   return (
-    <header style={S.nav}>
-      <Link to="/" style={S.logo}>
-        <BrandLogo size={28} />
-        {SITE_NAME}
-      </Link>
-      <nav style={S.navLinks}>
-        <PublicNavLinks />
+    <header className={`public-header${menuOpen ? ' public-header--open' : ''}`} style={S.nav}>
+      <style>{headerCss}</style>
+
+      <div className="public-header__bar" style={S.bar}>
+        <Link to="/" className="public-header__logo" style={S.logo} onClick={closeMenu}>
+          <BrandLogo size={28} />
+          {SITE_NAME}
+        </Link>
+
+        <nav className="public-header__desktop" aria-label="Primary">
+          <PublicNavLinks />
+          {!minimal && (
+            token ? (
+              <Link to="/workspaces" style={S.btnPrimary}>Open app</Link>
+            ) : (
+              <>
+                <Link to="/login" style={S.navLink}>Log in</Link>
+                <Link to="/signup" style={S.btnPrimary}>Sign up</Link>
+              </>
+            )
+          )}
+        </nav>
+
+        <button
+          type="button"
+          className="public-header__toggle"
+          onClick={() => setMenuOpen((open) => !open)}
+          aria-expanded={menuOpen}
+          aria-controls="public-header-menu"
+          aria-label={menuOpen ? 'Close menu' : 'Open menu'}
+        >
+          {menuOpen ? <FaTimes size={20} /> : <FaBars size={20} />}
+        </button>
+      </div>
+
+      <nav
+        id="public-header-menu"
+        className="public-header__mobile"
+        aria-label="Mobile"
+        hidden={!menuOpen}
+      >
+        <PublicNavLinks style={S.mobileLink} onNavigate={closeMenu} />
         {!minimal && (
-          token ? (
-            <Link to="/workspaces" style={S.btnPrimary}>Open app</Link>
-          ) : (
-            <>
-              <Link to="/login" style={S.navLink}>Log in</Link>
-              <Link to="/signup" style={S.btnPrimary}>Sign up</Link>
-            </>
-          )
+          <div style={S.mobileAuth}>
+            {token ? (
+              <Link to="/workspaces" style={{ ...S.btnPrimary, ...S.mobileCta }} onClick={closeMenu}>
+                Open app
+              </Link>
+            ) : (
+              <>
+                <Link to="/login" style={S.mobileLink} onClick={closeMenu}>Log in</Link>
+                <Link to="/signup" style={{ ...S.btnPrimary, ...S.mobileCta }} onClick={closeMenu}>
+                  Sign up
+                </Link>
+              </>
+            )}
+          </div>
         )}
       </nav>
     </header>
@@ -65,29 +123,39 @@ export default function PublicHeader({ minimal = false }) {
 
 const S = {
   nav: {
-    display: 'flex',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    padding: '22px 56px',
     position: 'sticky',
     top: 0,
     backdropFilter: 'blur(12px)',
-    background: 'rgba(255,255,255,0.7)',
+    background: 'rgba(255,255,255,0.92)',
     zIndex: 30,
     borderBottom: '1px solid rgba(15,23,42,0.06)',
   },
-  logo: {
+  bar: {
     display: 'flex',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 16,
+    minHeight: 40,
+  },
+  logo: {
+    display: 'inline-flex',
     alignItems: 'center',
     gap: 10,
     fontFamily: 'Poppins, sans-serif',
     fontWeight: 700,
-    fontSize: 22,
     color: '#2563EB',
     letterSpacing: -0.5,
+    flexShrink: 0,
+    textDecoration: 'none',
+    lineHeight: 1,
   },
-  navLinks: { display: 'flex', alignItems: 'center', gap: 24, flexWrap: 'wrap' },
-  navLink: { color: '#475569', fontSize: 14, fontWeight: 500 },
+  navLink: {
+    color: '#475569',
+    fontSize: 14,
+    fontWeight: 500,
+    textDecoration: 'none',
+    whiteSpace: 'nowrap',
+  },
   btnPrimary: {
     background: '#2563EB',
     color: '#fff',
@@ -96,8 +164,92 @@ const S = {
     fontWeight: 600,
     fontSize: 14,
     boxShadow: '0 6px 20px rgba(37,99,235,0.25)',
+    textDecoration: 'none',
+    whiteSpace: 'nowrap',
+  },
+  mobileLink: {
+    color: '#334155',
+    fontSize: 16,
+    fontWeight: 500,
+    textDecoration: 'none',
+    padding: '12px 4px',
+    borderBottom: '1px solid rgba(15,23,42,0.05)',
+  },
+  mobileAuth: {
+    display: 'flex',
+    flexDirection: 'column',
+    gap: 12,
+    marginTop: 12,
+  },
+  mobileCta: {
+    textAlign: 'center',
+    display: 'block',
   },
 };
+
+const headerCss = `
+  .public-header__bar {
+    padding: 16px 20px;
+  }
+  .public-header__logo {
+    font-size: 20px;
+  }
+  .public-header__desktop {
+    display: none;
+    align-items: center;
+    gap: 24px;
+    flex-wrap: nowrap;
+  }
+  .public-header__toggle {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 40px;
+    height: 40px;
+    border: 1px solid rgba(15, 23, 42, 0.1);
+    border-radius: 10px;
+    background: #fff;
+    color: #0f172a;
+    cursor: pointer;
+    flex-shrink: 0;
+    padding: 0;
+    line-height: 0;
+    margin: 0;
+    appearance: none;
+    -webkit-appearance: none;
+  }
+  .public-header__mobile {
+    display: none;
+    flex-direction: column;
+    gap: 4px;
+    padding: 8px 20px 20px;
+    border-top: 1px solid rgba(15, 23, 42, 0.06);
+    max-height: calc(100vh - 72px);
+    overflow-y: auto;
+  }
+  .public-header--open .public-header__mobile {
+    display: flex;
+  }
+
+  @media (min-width: 901px) {
+    .public-header__bar {
+      padding: 22px 56px;
+    }
+    .public-header__logo {
+      font-size: 22px;
+    }
+    .public-header__desktop {
+      display: flex;
+    }
+    .public-header__toggle {
+      display: none;
+    }
+    .public-header__mobile,
+    .public-header--open .public-header__mobile {
+      display: none;
+    }
+  }
+`;
 
 /** @deprecated use PublicNavLinks — kept for any stray imports */
 export const publicNavLink = S.navLink;
