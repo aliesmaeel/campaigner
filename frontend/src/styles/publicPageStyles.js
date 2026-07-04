@@ -1,0 +1,58 @@
+/** Shared inline styles for public legal/content pages — uses CSS vars from .public-shell */
+export const publicLegalStyles = {
+  page: { minHeight: '100vh', background: 'var(--pub-page-bg)', paddingBottom: 120 },
+  container: { maxWidth: 760, margin: '0 auto', padding: '40px 24px 80px' },
+  eyebrow: {
+    display: 'inline-block',
+    padding: '6px 14px',
+    borderRadius: 999,
+    background: 'var(--pub-accent-soft)',
+    color: '#2563EB',
+    fontWeight: 600,
+    fontSize: 13,
+  },
+  h1: { fontSize: 36, fontWeight: 700, letterSpacing: -0.5, margin: 0 },
+  lead: { fontSize: 13, color: 'var(--pub-text-subtle)', marginTop: 4, marginBottom: 24 },
+  highlight: {
+    background: 'var(--pub-surface-strong)',
+    border: '1px solid var(--pub-accent-border)',
+    borderRadius: 16,
+    padding: 24,
+    marginBottom: 32,
+  },
+  highlightText: { margin: 0, fontSize: 16, lineHeight: 1.75, color: 'var(--pub-text-secondary)' },
+  section: { marginBottom: 28 },
+  h2: { fontSize: 18, fontWeight: 700, marginBottom: 8, color: 'var(--pub-text)' },
+  p: { fontSize: 15, color: 'var(--pub-text-muted)', lineHeight: 1.7, margin: '0 0 8px' },
+  list: { fontSize: 15, color: 'var(--pub-text-muted)', lineHeight: 1.7, paddingLeft: 20, margin: 0 },
+  code: { background: 'var(--pub-code-bg)', padding: '2px 6px', borderRadius: 4, fontSize: 13 },
+  link: { color: '#2563EB', fontWeight: 600 },
+  ctaRow: { display: 'flex', flexWrap: 'wrap', gap: 12, marginTop: 36 },
+  btnPrimaryLg: {
+    background: '#2563EB',
+    color: '#fff',
+    padding: '14px 24px',
+    borderRadius: 12,
+    fontWeight: 600,
+    fontSize: 15,
+  },
+  btnGhost: {
+    color: '#2563EB',
+    padding: '14px 22px',
+    borderRadius: 12,
+    fontWeight: 600,
+    fontSize: 15,
+    border: '1px solid var(--pub-accent-border-md)',
+    background: 'var(--pub-ghost-bg)',
+  },
+  linkBtn: { display: 'inline-block', color: '#2563EB', fontWeight: 600, fontSize: 14 },
+};
+
+export const publicAboutStyles = {
+  ...publicLegalStyles,
+  page: { minHeight: '100vh', background: 'var(--pub-page-bg)', paddingBottom: 100 },
+  container: { maxWidth: 760, margin: '0 auto', padding: '48px 24px 80px' },
+  h1: { fontSize: 40, fontWeight: 700, letterSpacing: -0.8, margin: '16px 0 4px' },
+  lead: { fontSize: 13, color: 'var(--pub-text-subtle)', marginBottom: 28 },
+  h2: { fontSize: 20, fontWeight: 700, marginBottom: 10, color: 'var(--pub-text)' },
+};

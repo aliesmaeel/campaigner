@@ -2,9 +2,11 @@ import React, { useState } from 'react';
 import { Link } from 'react-router-dom';
 import PublicHeader from '../components/PublicHeader';
 import SeoHead from '../components/SeoHead';
+import { useTheme } from '../hooks/useTheme';
 
 const Demo = () => {
   const [active, setActive] = useState('campaigns');
+  const { isDark } = useTheme();
 
   const tabs = [
     { id: 'campaigns', label: 'Campaigns' },
@@ -14,7 +16,7 @@ const Demo = () => {
   ];
 
   return (
-    <div style={styles.page}>
+    <div className={`public-shell${isDark ? ' theme-dark' : ''}`} style={styles.page}>
       <SeoHead
         title="Live demo"
         path="/demo"
@@ -200,8 +202,8 @@ const AnalyticsView = () => (
 
 const Field = ({ label, value }) => (
   <div style={{ marginTop: 12 }}>
-    <div style={{ fontSize: 11, color: '#94a3b8', textTransform: 'uppercase', letterSpacing: 0.5, fontWeight: 600 }}>{label}</div>
-    <div style={{ fontSize: 13, padding: '8px 10px', background: '#fff', border: '1px solid rgba(15,23,42,0.08)', borderRadius: 8, marginTop: 4 }}>{value}</div>
+    <div style={{ fontSize: 11, color: 'var(--pub-text-subtle)', textTransform: 'uppercase', letterSpacing: 0.5, fontWeight: 600 }}>{label}</div>
+    <div style={{ fontSize: 13, padding: '8px 10px', background: 'var(--pub-card-bg)', border: '1px solid var(--pub-border-md)', borderRadius: 8, marginTop: 4, color: 'var(--pub-text)' }}>{value}</div>
   </div>
 );
 
@@ -216,8 +218,6 @@ const badge = (s) => {
 };
 
 const demoCss = `
-  body { margin: 0; font-family: 'Poppins', 'Open Sans', system-ui, sans-serif; background: #F7F9FC; color: #0F172A; }
-  a { text-decoration: none; }
   .demo-table-wrap {
     width: 100%;
     overflow-x: auto;
@@ -284,50 +284,50 @@ const demoCss = `
 `;
 
 const styles = {
-  page: { minHeight: '100vh', background: 'linear-gradient(180deg, #EEF4FF, #F7F9FC)' },
-  nav: { display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '22px 56px', background: 'rgba(255,255,255,0.7)', backdropFilter: 'blur(12px)', borderBottom: '1px solid rgba(15,23,42,0.06)' },
+  page: { minHeight: '100vh', background: 'var(--pub-page-bg)' },
+  nav: { display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '22px 56px', background: 'var(--pub-header-bg)', backdropFilter: 'blur(12px)', borderBottom: '1px solid var(--pub-border)' },
   logo: { fontWeight: 700, fontSize: 22, color: '#2563EB', letterSpacing: -0.5 },
   navLinks: { display: 'flex', alignItems: 'center', gap: 24 },
-  navLink: { color: '#475569', fontSize: 14, fontWeight: 500 },
+  navLink: { color: 'var(--pub-text-muted)', fontSize: 14, fontWeight: 500 },
   btnPrimary: { background: '#2563EB', color: '#fff', padding: '10px 18px', borderRadius: 10, fontWeight: 600, fontSize: 14, boxShadow: '0 6px 20px rgba(37,99,235,0.25)' },
   btnPrimaryLg: { background: '#2563EB', color: '#fff', padding: '14px 28px', borderRadius: 12, fontWeight: 700, fontSize: 16, display: 'inline-block', marginTop: 12 },
   hero: { textAlign: 'center', padding: '64px 24px 24px' },
-  eyebrow: { display: 'inline-block', padding: '6px 14px', borderRadius: 999, background: 'rgba(37,99,235,0.1)', color: '#2563EB', fontWeight: 600, fontSize: 13 },
+  eyebrow: { display: 'inline-block', padding: '6px 14px', borderRadius: 999, background: 'var(--pub-accent-soft)', color: '#2563EB', fontWeight: 600, fontSize: 13 },
   h1: { fontSize: 44, fontWeight: 700, margin: '16px auto 12px', maxWidth: 760, letterSpacing: -1 },
-  lead: { fontSize: 17, color: '#475569', maxWidth: 640, margin: '0 auto 24px' },
-  demoFrame: { maxWidth: 1180, margin: '0 auto 80px', background: 'rgba(255,255,255,0.85)', backdropFilter: 'blur(12px)', border: '1px solid rgba(15,23,42,0.08)', borderRadius: 20, boxShadow: '0 30px 80px rgba(15,23,42,0.12)', overflow: 'hidden' },
-  frameTopbar: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '14px 18px', borderBottom: '1px solid rgba(15,23,42,0.06)', background: 'rgba(247,249,252,0.6)' },
+  lead: { fontSize: 17, color: 'var(--pub-text-muted)', maxWidth: 640, margin: '0 auto 24px' },
+  demoFrame: { maxWidth: 1180, margin: '0 auto 80px', background: 'var(--pub-surface-strong)', backdropFilter: 'blur(12px)', border: '1px solid var(--pub-border-md)', borderRadius: 20, boxShadow: 'var(--pub-shadow-lg)', overflow: 'hidden' },
+  frameTopbar: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '14px 18px', borderBottom: '1px solid var(--pub-border)', background: 'var(--pub-surface-muted)' },
   tabRow: { display: 'flex', gap: 4, minWidth: 0 },
-  tabBtn: { background: 'transparent', border: 'none', padding: '8px 16px', fontSize: 14, fontWeight: 500, color: '#475569', borderRadius: 8, cursor: 'pointer' },
-  tabBtnActive: { background: '#fff', color: '#2563EB', boxShadow: '0 4px 14px rgba(37,99,235,0.18)' },
+  tabBtn: { background: 'transparent', border: 'none', padding: '8px 16px', fontSize: 14, fontWeight: 500, color: 'var(--pub-text-muted)', borderRadius: 8, cursor: 'pointer' },
+  tabBtnActive: { background: 'var(--pub-card-bg)', color: '#2563EB', boxShadow: '0 4px 14px rgba(37,99,235,0.18)' },
   frameBody: { padding: 24, minHeight: 480 },
   toolbar: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 18, gap: 12, flexWrap: 'wrap' },
   viewTitle: { fontSize: 20, fontWeight: 700, margin: 0 },
-  muted: { color: '#94a3b8', fontWeight: 500, fontSize: 14, marginLeft: 8 },
+  muted: { color: 'var(--pub-text-subtle)', fontWeight: 500, fontSize: 14, marginLeft: 8 },
   table: { width: '100%', borderCollapse: 'separate', borderSpacing: 0 },
-  trHead: { background: '#F7F9FC' },
-  th: { textAlign: 'left', padding: '12px 14px', fontSize: 12, color: '#475569', textTransform: 'uppercase', letterSpacing: 0.4, fontWeight: 600, borderBottom: '1px solid rgba(15,23,42,0.06)', whiteSpace: 'nowrap' },
-  tr: { borderBottom: '1px solid rgba(15,23,42,0.04)' },
-  td: { padding: '14px', fontSize: 14, color: '#0F172A', borderBottom: '1px solid rgba(15,23,42,0.04)', whiteSpace: 'nowrap' },
-  panel: { background: 'rgba(247,249,252,0.7)', borderRadius: 12, padding: 14, border: '1px solid rgba(15,23,42,0.06)' },
-  panelTitle: { fontSize: 12, color: '#94a3b8', textTransform: 'uppercase', letterSpacing: 0.5, fontWeight: 700, marginBottom: 10 },
-  blockChip: { padding: '8px 12px', background: '#fff', borderRadius: 8, fontSize: 13, marginBottom: 6, border: '1px solid rgba(15,23,42,0.06)' },
+  trHead: { background: 'var(--pub-surface-muted)' },
+  th: { textAlign: 'left', padding: '12px 14px', fontSize: 12, color: 'var(--pub-text-muted)', textTransform: 'uppercase', letterSpacing: 0.4, fontWeight: 600, borderBottom: '1px solid var(--pub-border)', whiteSpace: 'nowrap' },
+  tr: { borderBottom: '1px solid var(--pub-border-light)' },
+  td: { padding: '14px', fontSize: 14, color: 'var(--pub-text)', borderBottom: '1px solid var(--pub-border-light)', whiteSpace: 'nowrap' },
+  panel: { background: 'var(--pub-surface-muted)', borderRadius: 12, padding: 14, border: '1px solid var(--pub-border)' },
+  panelTitle: { fontSize: 12, color: 'var(--pub-text-subtle)', textTransform: 'uppercase', letterSpacing: 0.5, fontWeight: 700, marginBottom: 10 },
+  blockChip: { padding: '8px 12px', background: 'var(--pub-card-bg)', borderRadius: 8, fontSize: 13, marginBottom: 6, border: '1px solid var(--pub-border)' },
   editorGrid: { display: 'grid', gridTemplateColumns: '220px 1fr 280px', gap: 16, minHeight: 480 },
-  canvas: { background: '#F1F5F9', borderRadius: 12, padding: 24, display: 'flex', justifyContent: 'center' },
-  emailWrap: { width: '100%', maxWidth: 480, background: '#fff', borderRadius: 12, overflow: 'hidden', boxShadow: '0 12px 30px rgba(15,23,42,0.1)' },
+  canvas: { background: 'var(--pub-surface-input)', borderRadius: 12, padding: 24, display: 'flex', justifyContent: 'center' },
+  emailWrap: { width: '100%', maxWidth: 480, background: 'var(--pub-card-bg)', borderRadius: 12, overflow: 'hidden', boxShadow: 'var(--pub-shadow-md)' },
   emailHero: { padding: '40px 24px', background: 'linear-gradient(135deg, #2563EB, #1d4ed8)', color: '#fff', fontSize: 26, fontWeight: 700, textAlign: 'center' },
-  emailBody: { padding: '24px', fontSize: 15, color: '#0F172A', lineHeight: 1.6 },
+  emailBody: { padding: '24px', fontSize: 15, color: 'var(--pub-text)', lineHeight: 1.6 },
   emailButton: { margin: '0 24px 24px', background: '#2563EB', color: '#fff', padding: '12px 18px', borderRadius: 10, textAlign: 'center', fontWeight: 600 },
-  emailFooter: { padding: '14px 24px', fontSize: 11, color: '#94a3b8', borderTop: '1px solid rgba(15,23,42,0.06)', textAlign: 'center' },
+  emailFooter: { padding: '14px 24px', fontSize: 11, color: 'var(--pub-text-subtle)', borderTop: '1px solid var(--pub-border)', textAlign: 'center' },
   tagRow: { display: 'flex', gap: 8, flexWrap: 'wrap' },
-  tagPill: { padding: '6px 12px', borderRadius: 999, background: 'rgba(37,99,235,0.1)', color: '#2563EB', fontSize: 12, fontWeight: 600 },
+  tagPill: { padding: '6px 12px', borderRadius: 999, background: 'var(--pub-accent-soft)', color: '#2563EB', fontSize: 12, fontWeight: 600 },
   statRow: { display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 12 },
-  statCard: { background: '#fff', borderRadius: 12, padding: 16, border: '1px solid rgba(15,23,42,0.06)' },
-  statLabel: { fontSize: 11, color: '#94a3b8', textTransform: 'uppercase', letterSpacing: 0.5, fontWeight: 600 },
+  statCard: { background: 'var(--pub-card-bg)', borderRadius: 12, padding: 16, border: '1px solid var(--pub-border)' },
+  statLabel: { fontSize: 11, color: 'var(--pub-text-subtle)', textTransform: 'uppercase', letterSpacing: 0.5, fontWeight: 600 },
   statValue: { fontSize: 24, fontWeight: 700, marginTop: 4 },
   footerCTA: { textAlign: 'center', padding: '40px 24px 80px' },
   h2: { fontSize: 32, fontWeight: 700, marginBottom: 8 },
-  lead2: { fontSize: 16, color: '#475569', marginBottom: 16 },
+  lead2: { fontSize: 16, color: 'var(--pub-text-muted)', marginBottom: 16 },
 };
 
 export default Demo;

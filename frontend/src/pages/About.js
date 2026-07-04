@@ -3,21 +3,23 @@ import { Link } from 'react-router-dom';
 import { SITE_NAME, CONTACT_EMAIL, WHO_WE_ARE, APP_EXPLANATION, LEGAL_LAST_UPDATED } from '../constants/site';
 import PublicHeader from '../components/PublicHeader';
 import SeoHead from '../components/SeoHead';
+import { useTheme } from '../hooks/useTheme';
+import { publicAboutStyles as S } from '../styles/publicPageStyles';
 
 /**
  * Public “about” page — helps reviewers (e.g. Amazon SES production access)
  * understand what the product is and how email is used.
  */
 export default function About() {
+  const { isDark } = useTheme();
+
   return (
-    <div style={S.page}>
+    <div className={`public-shell${isDark ? ' theme-dark' : ''}`} style={S.page}>
       <SeoHead
         title="About"
         path="/about"
         description={`Learn about ${SITE_NAME}: a UK-based email marketing platform for small businesses, with Amazon SES delivery, unsubscribe handling, and team workspaces.`}
       />
-      <style>{`body{margin:0;font-family:'Poppins','Open Sans',system-ui,sans-serif;background:#F7F9FC;color:#0F172A;}a{text-decoration:none;}`}</style>
-
       <PublicHeader />
 
       <div style={S.container}>
@@ -119,27 +121,3 @@ export default function About() {
     </div>
   );
 }
-
-const S = {
-  page: { minHeight: '100vh', background: 'linear-gradient(180deg, #EEF4FF 0%, #F7F9FC 60%, #FFFFFF 100%)', paddingBottom: 100 },
-  nav: { display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '22px 56px', background: 'rgba(255,255,255,0.7)', backdropFilter: 'blur(12px)', borderBottom: '1px solid rgba(15,23,42,0.06)' },
-  logo: { fontWeight: 700, fontSize: 22, color: '#2563EB', letterSpacing: -0.5 },
-  navLinks: { display: 'flex', alignItems: 'center', gap: 20 },
-  navLink: { color: '#475569', fontSize: 14, fontWeight: 500 },
-  btnPrimary: { background: '#2563EB', color: '#fff', padding: '10px 18px', borderRadius: 10, fontWeight: 600, fontSize: 14 },
-  container: { maxWidth: 760, margin: '0 auto', padding: '48px 24px 80px' },
-  eyebrow: { display: 'inline-block', padding: '6px 14px', borderRadius: 999, background: 'rgba(37,99,235,0.1)', color: '#2563EB', fontWeight: 600, fontSize: 13 },
-  h1: { fontSize: 40, fontWeight: 700, letterSpacing: -0.8, margin: '16px 0 4px' },
-  lead: { fontSize: 13, color: '#94a3b8', marginBottom: 28 },
-  highlight: { background: 'rgba(255,255,255,0.85)', border: '1px solid rgba(37,99,235,0.2)', borderRadius: 16, padding: 24, marginBottom: 32 },
-  highlightText: { margin: 0, fontSize: 16, lineHeight: 1.75, color: '#334155' },
-  section: { marginBottom: 28 },
-  h2: { fontSize: 20, fontWeight: 700, marginBottom: 10, color: '#0F172A' },
-  p: { fontSize: 15, color: '#475569', lineHeight: 1.7, margin: '0 0 8px' },
-  list: { fontSize: 15, color: '#475569', lineHeight: 1.75, paddingLeft: 20, margin: 0 },
-  code: { background: 'rgba(15,23,42,0.06)', padding: '2px 6px', borderRadius: 4, fontSize: 13 },
-  link: { color: '#2563EB', fontWeight: 600 },
-  ctaRow: { display: 'flex', flexWrap: 'wrap', gap: 12, marginTop: 36 },
-  btnPrimaryLg: { background: '#2563EB', color: '#fff', padding: '14px 24px', borderRadius: 12, fontWeight: 600, fontSize: 15 },
-  btnGhost: { color: '#2563EB', padding: '14px 22px', borderRadius: 12, fontWeight: 600, fontSize: 15, border: '1px solid rgba(37,99,235,0.25)' },
-};

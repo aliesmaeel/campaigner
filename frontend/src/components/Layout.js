@@ -7,6 +7,7 @@ import BrandLogo from './BrandLogo';
 import OnboardingHost, { resolveTourForHelp } from './OnboardingHost';
 import { OnboardingHelpButton } from './OnboardingTour';
 import { FaAddressBook, FaBuilding, FaBars, FaChevronRight, FaChevronDown, FaSun, FaMoon, FaEnvelope, FaPaperPlane, FaRegNewspaper, FaSignOutAlt, FaUserCircle, FaUserShield, FaUsers, FaCreditCard, FaWallet, FaChartBar, FaChartLine, FaFileInvoiceDollar, FaShieldAlt, FaPaintBrush, FaAt, FaHome, FaPlug, FaCog, FaServer, FaTag, FaVial, FaFileAlt } from 'react-icons/fa';
+import { useTheme } from '../hooks/useTheme';
 
 const Layout = ({ children, title }) => {
   const navigate = useNavigate();
@@ -15,7 +16,7 @@ const Layout = ({ children, title }) => {
   const [collapsed, setCollapsed] = useState(() => localStorage.getItem('sidebarCollapsed') === 'true');
   const [user, setUser] = useState(null);
   const [billing, setBilling] = useState(null);
-  const [theme, setTheme] = useState(() => localStorage.getItem('theme') || 'light');
+  const { theme, toggleTheme } = useTheme();
   const [dropdownOpen, setDropdownOpen] = useState(false);
   const [workspaceCount, setWorkspaceCount] = useState(0);
   const dropdownRef = useRef(null);
@@ -89,12 +90,6 @@ const Layout = ({ children, title }) => {
       window.removeEventListener('pagehide', sendOffline);
     };
   }, []);
-
-  const toggleTheme = () => {
-    const next = theme === 'dark' ? 'light' : 'dark';
-    setTheme(next);
-    localStorage.setItem('theme', next);
-  };
 
   const handleLogout = () => {
     localStorage.removeItem('token');

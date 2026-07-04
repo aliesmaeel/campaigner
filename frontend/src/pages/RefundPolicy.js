@@ -3,16 +3,19 @@ import { Link } from 'react-router-dom';
 import { LEGAL_LAST_UPDATED } from '../constants/site';
 import PublicHeader from '../components/PublicHeader';
 import SeoHead from '../components/SeoHead';
+import { useTheme } from '../hooks/useTheme';
+import { publicLegalStyles as S } from '../styles/publicPageStyles';
 
 export default function RefundPolicy() {
+  const { isDark } = useTheme();
+
   return (
-    <div style={S.page}>
+    <div className={`public-shell${isDark ? ' theme-dark' : ''}`} style={S.page}>
       <SeoHead
         title="Refund Policy"
         path="/refund-policy"
         description="SwiftCampaign refund policy: full refund within 24 hours of your first paid subscription, plus how we handle billing errors."
       />
-      <style>{`body{margin:0;font-family:'Poppins','Open Sans',system-ui,sans-serif;background:#F7F9FC;color:#0F172A;}a{text-decoration:none;}`}</style>
 
       <PublicHeader />
 
@@ -77,20 +80,3 @@ export default function RefundPolicy() {
     </div>
   );
 }
-
-const S = {
-  page: { minHeight: '100vh', background: 'linear-gradient(180deg, #EEF4FF, #F7F9FC)' },
-  nav: { display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '22px 56px', background: 'rgba(255,255,255,0.7)', backdropFilter: 'blur(12px)', borderBottom: '1px solid rgba(15,23,42,0.06)' },
-  logo: { fontWeight: 700, fontSize: 22, color: '#2563EB', letterSpacing: -0.5 },
-  navLinks: { display: 'flex', alignItems: 'center', gap: 24 },
-  navLink: { color: '#475569', fontSize: 14, fontWeight: 500 },
-  container: { maxWidth: 760, margin: '0 auto', padding: '40px 24px 80px' },
-  h1: { fontSize: 36, fontWeight: 700, letterSpacing: -0.5, margin: 0 },
-  lead: { fontSize: 13, color: '#94a3b8', marginTop: 4, marginBottom: 24 },
-  section: { marginBottom: 28 },
-  h2: { fontSize: 18, fontWeight: 700, marginBottom: 8, color: '#0F172A' },
-  p: { fontSize: 15, color: '#475569', lineHeight: 1.7, margin: '0 0 8px' },
-  list: { fontSize: 15, color: '#475569', lineHeight: 1.7, paddingLeft: 20, margin: 0 },
-  link: { color: '#2563EB', fontWeight: 600 },
-  linkBtn: { display: 'inline-block', color: '#2563EB', fontWeight: 600, fontSize: 14 },
-};

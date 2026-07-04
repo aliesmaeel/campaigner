@@ -1,10 +1,13 @@
 import React from 'react';
 import PublicHeader from './PublicHeader';
+import { useTheme } from '../hooks/useTheme';
 
 /** Login, signup, and password pages — site header + compact centered card. */
 export default function AuthPageLayout({ children }) {
+  const { isDark } = useTheme();
+
   return (
-    <div className="luxury-login luxury-login--with-header">
+    <div className={`public-shell luxury-login luxury-login--with-header${isDark ? ' theme-dark' : ''}`}>
       <PublicHeader minimal />
       <div className="luxury-container">
         {children}

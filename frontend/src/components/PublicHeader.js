@@ -1,7 +1,8 @@
 import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { FaBars, FaTimes } from 'react-icons/fa';
+import { FaBars, FaTimes, FaSun, FaMoon } from 'react-icons/fa';
 import { SITE_NAME } from '../constants/site';
+import { useTheme } from '../hooks/useTheme';
 import BrandLogo from './BrandLogo';
 
 /** Same marketing nav on every public page. Section links use /#id so they work off the homepage. */
@@ -41,6 +42,7 @@ export function PublicNavLinks({ style = S.navLink, onNavigate }) {
 export default function PublicHeader({ minimal = false }) {
   const token = localStorage.getItem('token');
   const [menuOpen, setMenuOpen] = useState(false);
+  const { isDark, toggleTheme } = useTheme();
 
   useEffect(() => {
     const onResize = () => {
@@ -69,6 +71,16 @@ export default function PublicHeader({ minimal = false }) {
 
         <nav className="public-header__desktop" aria-label="Primary">
           <PublicNavLinks />
+          <button
+            type="button"
+            className="public-theme-toggle public-theme-toggle--labeled"
+            onClick={toggleTheme}
+            title={isDark ? 'Switch to light mode' : 'Switch to dark mode'}
+            aria-label={isDark ? 'Switch to light mode' : 'Switch to dark mode'}
+          >
+            {isDark ? <FaSun size={16} /> : <FaMoon size={16} />}
+            <span className="public-theme-toggle__label">{isDark ? 'Light' : 'Dark'}</span>
+          </button>
           {!minimal && (
             token ? (
               <Link to="/workspaces" style={S.btnPrimary}>Open app</Link>
@@ -81,16 +93,27 @@ export default function PublicHeader({ minimal = false }) {
           )}
         </nav>
 
-        <button
-          type="button"
-          className="public-header__toggle"
-          onClick={() => setMenuOpen((open) => !open)}
-          aria-expanded={menuOpen}
-          aria-controls="public-header-menu"
-          aria-label={menuOpen ? 'Close menu' : 'Open menu'}
-        >
-          {menuOpen ? <FaTimes size={20} /> : <FaBars size={20} />}
-        </button>
+        <div className="public-header__mobile-actions">
+          <button
+            type="button"
+            className="public-theme-toggle"
+            onClick={toggleTheme}
+            title={isDark ? 'Switch to light mode' : 'Switch to dark mode'}
+            aria-label={isDark ? 'Switch to light mode' : 'Switch to dark mode'}
+          >
+            {isDark ? <FaSun size={16} /> : <FaMoon size={16} />}
+          </button>
+          <button
+            type="button"
+            className="public-header__toggle"
+            onClick={() => setMenuOpen((open) => !open)}
+            aria-expanded={menuOpen}
+            aria-controls="public-header-menu"
+            aria-label={menuOpen ? 'Close menu' : 'Open menu'}
+          >
+            {menuOpen ? <FaTimes size={20} /> : <FaBars size={20} />}
+          </button>
+        </div>
       </div>
 
       <nav
@@ -126,9 +149,9 @@ const S = {
     position: 'sticky',
     top: 0,
     backdropFilter: 'blur(12px)',
-    background: 'rgba(255,255,255,0.92)',
+    background: 'var(--pub-header-bg)',
     zIndex: 30,
-    borderBottom: '1px solid rgba(15,23,42,0.06)',
+    borderBottom: '1px solid var(--pub-border)',
   },
   bar: {
     display: 'flex',
@@ -150,7 +173,7 @@ const S = {
     lineHeight: 1,
   },
   navLink: {
-    color: '#475569',
+    color: 'var(--pub-text-muted)',
     fontSize: 14,
     fontWeight: 500,
     textDecoration: 'none',
@@ -168,12 +191,12 @@ const S = {
     whiteSpace: 'nowrap',
   },
   mobileLink: {
-    color: '#334155',
+    color: 'var(--pub-text-secondary)',
     fontSize: 16,
     fontWeight: 500,
     textDecoration: 'none',
     padding: '12px 4px',
-    borderBottom: '1px solid rgba(15,23,42,0.05)',
+    borderBottom: '1px solid var(--pub-border-light)',
   },
   mobileAuth: {
     display: 'flex',
@@ -197,8 +220,17 @@ const headerCss = `
   .public-header__desktop {
     display: none;
     align-items: center;
-    gap: 24px;
+    gap: 20px;
     flex-wrap: nowrap;
+  }
+  .public-theme-toggle__label {
+    display: none;
+  }
+  .public-header__mobile-actions {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-shrink: 0;
   }
   .public-header__toggle {
     display: inline-flex;
@@ -206,10 +238,10 @@ const headerCss = `
     justify-content: center;
     width: 40px;
     height: 40px;
-    border: 1px solid rgba(15, 23, 42, 0.1);
+    border: 1px solid var(--pub-border-strong);
     border-radius: 10px;
-    background: #fff;
-    color: #0f172a;
+    background: var(--pub-toggle-bg);
+    color: var(--pub-toggle-color);
     cursor: pointer;
     flex-shrink: 0;
     padding: 0;
@@ -223,7 +255,7 @@ const headerCss = `
     flex-direction: column;
     gap: 4px;
     padding: 8px 20px 20px;
-    border-top: 1px solid rgba(15, 23, 42, 0.06);
+    border-top: 1px solid var(--pub-border);
     max-height: calc(100vh - 72px);
     overflow-y: auto;
   }
@@ -241,7 +273,10 @@ const headerCss = `
     .public-header__desktop {
       display: flex;
     }
-    .public-header__toggle {
+    .public-theme-toggle__label {
+      display: inline;
+    }
+    .public-header__mobile-actions {
       display: none;
     }
     .public-header__mobile,

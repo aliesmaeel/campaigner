@@ -1,0 +1,39 @@
+import { useState, useEffect, useCallback } from 'react';
+
+const readTheme = () => localStorage.getItem('theme') || 'light';
+
+export function useTheme() {
+  const [theme, setThemeState] = useState(readTheme);
+
+  useEffect(() => {
+    const onStorage = (e) => {
+      if (e.key === 'theme' && e.newValue) setThemeState(e.newValue);
+    };
+    const onThemeChange = (e) => {
+      if (e.detail) setThemeState(e.detail);
+    };
+    window.addEventListener('storage', onStorage);
+    window.addEventListener('themechange', onThemeChange);
+    return () => {
+      window.removeEventListener('storage', onStorage);
+      window.removeEventListener('themechange', onThemeChange);
+    };
+  }, []);
+
+  const setTheme = useCallback((next) => {
+    setThemeState(next);
+    localStorage.setItem('theme', next);
+    window.dispatchEvent(new CustomEvent('themechange', { detail: next }));
+  }, []);
+
+  const toggleTheme = useCallback(() => {
+    setThemeState((prev) => {
+      const next = prev === 'dark' ? 'light' : 'dark';
+      localStorage.setItem('theme', next);
+      window.dispatchEvent(new CustomEvent('themechange', { detail: next }));
+      return next;
+    });
+  }, []);
+
+  return { theme, isDark: theme === 'dark', toggleTheme, setTheme };
+}
