@@ -11,6 +11,24 @@ export const DEFAULT_SEO_DESCRIPTION =
 
 export const DEFAULT_OG_IMAGE = `${SITE_URL}/logo.png`;
 
+export const DEFAULT_SEO_KEYWORDS =
+  'email marketing, email campaigns, newsletter software, drag and drop email editor, AWS SES, contact management, engagement analytics, small business email marketing';
+
+export const SEO_KEYWORDS_BY_PATH = {
+  '/': DEFAULT_SEO_KEYWORDS,
+  '/demo': 'email marketing demo, campaign editor demo, email analytics preview, SwiftCampaign demo',
+  '/about': 'SwiftCampaign, email marketing platform, Amazon SES, UK email SaaS, small business marketing',
+  '/signup': 'email marketing free trial, sign up email marketing, newsletter software trial, SwiftCampaign signup',
+  '/privacy-policy': 'SwiftCampaign privacy, email marketing privacy policy, data protection',
+  '/refund-policy': 'SwiftCampaign refund, subscription refund policy',
+  '/login': 'SwiftCampaign login',
+};
+
+export function getSeoKeywords(path = '/') {
+  const normalized = path.startsWith('/') ? path : `/${path}`;
+  return SEO_KEYWORDS_BY_PATH[normalized] ?? DEFAULT_SEO_KEYWORDS;
+}
+
 /** Schema.org JSON-LD for the marketing homepage. */
 export function homepageJsonLd() {
   return {

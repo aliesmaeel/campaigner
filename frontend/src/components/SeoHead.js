@@ -4,6 +4,7 @@ import {
   SITE_URL,
   DEFAULT_SEO_DESCRIPTION,
   DEFAULT_OG_IMAGE,
+  getSeoKeywords,
 } from '../constants/site';
 
 const SEO_MARKER = 'data-seo-managed';
@@ -57,6 +58,7 @@ export default function SeoHead({
   title,
   description = DEFAULT_SEO_DESCRIPTION,
   path = '/',
+  keywords = getSeoKeywords(path),
   image = DEFAULT_OG_IMAGE,
   type = 'website',
   noindex = false,
@@ -72,6 +74,7 @@ export default function SeoHead({
     document.title = pageTitle;
 
     setMeta('name', 'description', description);
+    setMeta('name', 'keywords', keywords);
     setMeta('name', 'robots', noindex ? 'noindex, nofollow' : 'index, follow');
 
     setMeta('property', 'og:site_name', SITE_NAME);
@@ -90,7 +93,7 @@ export default function SeoHead({
     setJsonLd('seo-json-ld', jsonLd);
 
     return () => setJsonLd('seo-json-ld', null);
-  }, [title, description, path, image, type, noindex, jsonLd]);
+  }, [title, description, path, keywords, image, type, noindex, jsonLd]);
 
   return null;
 }
