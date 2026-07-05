@@ -3,16 +3,13 @@
 namespace App\Http\Controllers;
 
 use App\Models\Plan;
+use App\Services\PlanStripeSyncService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Str;
-use Stripe\StripeClient;
 
 class PlanController extends Controller
 {
-    private function stripe(): StripeClient
-    {
-        return new StripeClient(config('services.stripe.secret'));
-    }
+    public function __construct(private PlanStripeSyncService $planStripeSync) {}
 
     public function publicIndex()
     {
@@ -45,13 +42,14 @@ class PlanController extends Controller
     {
         $data = $this->validatePayload($request, $plan->id);
         $priceChanged = isset($data['price_cents']) && $data['price_cents'] != $plan->price_cents
+            || isset($data['annual_price_cents']) && $data['annual_price_cents'] != $plan->annual_price_cents
             || isset($data['currency']) && $data['currency'] != $plan->currency
             || isset($data['interval']) && $data['interval'] != $plan->interval;
 
         $plan->update($data);
 
         if ($priceChanged && $plan->stripe_product_id) {
-            $plan->update(['stripe_price_id' => null]);
+            $plan->update(['stripe_price_id' => null, 'stripe_annual_price_id' => null]);
         }
 
         $this->ensureSingleDefault($plan);
@@ -92,44 +90,15 @@ class PlanController extends Controller
 
     public function syncToStripe(Plan $plan)
     {
-        if (!config('services.stripe.secret')) {
-            return response()->json(['message' => 'Stripe secret key not configured'], 500);
-        }
-
-        $stripe = $this->stripe();
-
         try {
-            if (!$plan->stripe_product_id) {
-                $product = $stripe->products->create([
-                    'name' => $plan->name,
-                    'description' => $plan->description ?: null,
-                    'metadata' => ['plan_id' => $plan->id, 'slug' => $plan->slug],
-                ]);
-                $plan->stripe_product_id = $product->id;
-            } else {
-                $stripe->products->update($plan->stripe_product_id, [
-                    'name' => $plan->name,
-                    'description' => $plan->description ?: null,
-                ]);
-            }
-
-            if (!$plan->stripe_price_id) {
-                $price = $stripe->prices->create([
-                    'product' => $plan->stripe_product_id,
-                    'unit_amount' => $plan->price_cents,
-                    'currency' => $plan->currency,
-                    'recurring' => ['interval' => $plan->interval],
-                    'metadata' => ['plan_id' => $plan->id],
-                ]);
-                $plan->stripe_price_id = $price->id;
-            }
-
-            $plan->save();
+            $plan = $this->planStripeSync->sync($plan);
+        } catch (\RuntimeException $e) {
+            return response()->json(['message' => $e->getMessage()], 500);
         } catch (\Throwable $e) {
             return response()->json(['message' => 'Stripe sync failed: ' . $e->getMessage()], 502);
         }
 
-        return response()->json($plan->fresh());
+        return response()->json($plan);
     }
 
     private function validatePayload(Request $request, ?int $ignoreId = null): array
@@ -139,6 +108,7 @@ class PlanController extends Controller
             'slug' => 'nullable|string|max:255|unique:plans,slug' . ($ignoreId ? ",$ignoreId" : ''),
             'description' => 'nullable|string',
             'price_cents' => 'required|integer|min:0',
+            'annual_price_cents' => 'nullable|integer|min:0',
             'currency' => 'nullable|string|size:3',
             'interval' => 'nullable|in:month,year',
             'contacts_limit' => 'nullable|integer|min:0',

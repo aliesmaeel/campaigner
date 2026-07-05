@@ -4,6 +4,8 @@ namespace App\Http\Controllers;
 
 use App\Models\Plan;
 use App\Models\User;
+use App\Support\Demo;
+use App\Support\DemoUsage;
 use App\Support\InvoiceBranding;
 use App\Support\PlanLimits;
 use App\Services\StripeInvoiceBrandingService;
@@ -42,12 +44,17 @@ class SubscriptionController extends Controller
 
     public function createCheckoutSession(Request $request)
     {
-        $request->validate(['plan_id' => 'required|exists:plans,id']);
+        $request->validate([
+            'plan_id' => 'required|exists:plans,id',
+            'billing_interval' => 'nullable|in:month,year',
+        ]);
         $user = $request->user();
         $plan = Plan::findOrFail($request->plan_id);
+        $billingInterval = $request->input('billing_interval', $user->billing_interval ?: 'month');
 
-        if (!$plan->stripe_price_id) {
-            return response()->json(['message' => 'Plan is not synced to Stripe yet'], 422);
+        $stripePriceId = $plan->stripePriceIdForInterval($billingInterval);
+        if (!$stripePriceId) {
+            return response()->json(['message' => 'Plan is not synced to Stripe yet for this billing period'], 422);
         }
 
         $stripe = $this->stripe();
@@ -61,7 +68,9 @@ class SubscriptionController extends Controller
             }
 
             $currentPlan = $user->plan;
-            $isUpgrade = $currentPlan && $plan->price_cents > $currentPlan->price_cents;
+            $currentInterval = $user->billing_interval ?: 'month';
+            $isUpgrade = $currentPlan
+                && $plan->monthlyEquivalentCents($billingInterval) > $currentPlan->monthlyEquivalentCents($currentInterval);
 
             // ─── Downgrade path: schedule for the next renewal ───
             if (!$isUpgrade) {
@@ -101,16 +110,18 @@ class SubscriptionController extends Controller
                 }
 
                 $updated = $stripe->subscriptions->update($user->stripe_subscription_id, [
-                    'items' => [['id' => $itemId, 'price' => $plan->stripe_price_id]],
+                    'items' => [['id' => $itemId, 'price' => $stripePriceId]],
                     'proration_behavior' => 'always_invoice',
                     'metadata' => [
                         'user_id' => (string) $user->id,
                         'plan_id' => (string) $plan->id,
+                        'billing_interval' => $billingInterval,
                     ],
                 ]);
 
                 $user->update([
                     'plan_id' => $plan->id,
+                    'billing_interval' => $billingInterval,
                     'next_plan_id' => null, // upgrading clears any pending downgrade
                     'subscription_status' => $updated->status,
                     'current_period_end' => self::periodEndFrom($updated) ?? $user->current_period_end,
@@ -168,12 +179,20 @@ class SubscriptionController extends Controller
         $session = $stripe->checkout->sessions->create([
             'mode' => 'subscription',
             'customer' => $user->stripe_customer_id,
-            'line_items' => [['price' => $plan->stripe_price_id, 'quantity' => 1]],
+            'line_items' => [['price' => $stripePriceId, 'quantity' => 1]],
             'success_url' => "$frontend/billing/plans?checkout=success&session_id={CHECKOUT_SESSION_ID}",
             'cancel_url' => "$frontend/billing/plans?checkout=cancel",
-            'metadata' => ['user_id' => $user->id, 'plan_id' => $plan->id],
+            'metadata' => [
+                'user_id' => $user->id,
+                'plan_id' => $plan->id,
+                'billing_interval' => $billingInterval,
+            ],
             'subscription_data' => [
-                'metadata' => ['user_id' => $user->id, 'plan_id' => $plan->id],
+                'metadata' => [
+                    'user_id' => $user->id,
+                    'plan_id' => $plan->id,
+                    'billing_interval' => $billingInterval,
+                ],
             ],
         ]);
 
@@ -183,6 +202,10 @@ class SubscriptionController extends Controller
     public function billingStatus(Request $request)
     {
         $user = $request->user()->fresh()->load(['plan', 'nextPlan']);
+
+        if (Demo::isDemoUser($user)) {
+            return response()->json(DemoUsage::billingStatus());
+        }
 
         $balance = null;
         $availableCredit = null; // in cents, always positive (amount of credit the customer has)
@@ -223,6 +246,7 @@ class SubscriptionController extends Controller
 
         return response()->json([
             'plan' => $user->plan,
+            'billing_interval' => $user->billing_interval ?: 'month',
             'next_plan' => $user->nextPlan,                // pending downgrade target (or null)
             'next_change_at' => $user->current_period_end, // when the pending change applies
             'canceled_at' => $user->canceled_at,           // when the user requested cancel (or null)
@@ -272,6 +296,10 @@ class SubscriptionController extends Controller
         $planId = $session->metadata->plan_id ?? null;
         if ($planId && Plan::whereKey($planId)->exists()) {
             $update['plan_id'] = $planId;
+        }
+        $interval = $session->metadata->billing_interval ?? null;
+        if (in_array($interval, ['month', 'year'], true)) {
+            $update['billing_interval'] = $interval;
         }
 
         // Pull current_period_end straight from the subscription if available.
@@ -602,6 +630,10 @@ class SubscriptionController extends Controller
         if ($planId && Plan::whereKey($planId)->exists()) {
             $update['plan_id'] = $planId;
         }
+        $interval = $session->metadata->billing_interval ?? null;
+        if (in_array($interval, ['month', 'year'], true)) {
+            $update['billing_interval'] = $interval;
+        }
         $user->update($update);
     }
 
@@ -625,6 +657,10 @@ class SubscriptionController extends Controller
         }
         if (isset($subscription->metadata->plan_id) && Plan::whereKey($subscription->metadata->plan_id)->exists()) {
             $update['plan_id'] = $subscription->metadata->plan_id;
+        }
+        $interval = $subscription->metadata->billing_interval ?? null;
+        if (in_array($interval, ['month', 'year'], true)) {
+            $update['billing_interval'] = $interval;
         }
         $user->update($update);
     }

@@ -13,7 +13,7 @@ use Laravel\Sanctum\HasApiTokens;
 
 #[Fillable([
     'name', 'email', 'password', 'is_super_admin', 'google_id', 'avatar_url', 'email_verified_at',
-    'plan_id', 'next_plan_id', 'stripe_customer_id', 'stripe_subscription_id', 'subscription_status',
+    'plan_id', 'billing_interval', 'next_plan_id', 'stripe_customer_id', 'stripe_subscription_id', 'subscription_status',
     'current_period_end', 'last_plan_change_at', 'canceled_at',
     'ses_sender_email', 'ses_sender_name', 'ses_domain', 'ses_verified', 'ses_configuration_set',
     'last_active_at',

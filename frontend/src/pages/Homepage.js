@@ -13,6 +13,7 @@ import { useTheme } from '../hooks/useTheme';
 const Homepage = () => {
   const navigate = useNavigate();
   const [plans, setPlans] = useState([]);
+  const [billingInterval, setBillingInterval] = useState('month');
   const [contactOpen, setContactOpen] = useState(false);
   const token = localStorage.getItem('token');
   const { isDark } = useTheme();
@@ -21,8 +22,24 @@ const Homepage = () => {
     axios.get(`${API}/plans`).then((r) => setPlans(r.data)).catch(() => setPlans([]));
   }, []);
 
+  const displayPlans = plans.length ? plans : fallbackPlans;
+
+  const displayPriceCents = (plan, interval) => {
+    if (!plan) return 0;
+    if (interval === 'year' && plan.annual_price_cents) return plan.annual_price_cents;
+    return plan.price_cents ?? (plan.price ? plan.price * 100 : 0);
+  };
+
+  const annualSavings = (plan) => {
+    if (!plan?.annual_price_cents || !plan.price_cents) return null;
+    return Math.round(100 * (1 - plan.annual_price_cents / (plan.price_cents * 12)));
+  };
+
+  const maxAnnualSavings = Math.max(...displayPlans.map((p) => annualSavings(p) || 0));
+
   const choosePlan = (plan) => {
     if (plan?.slug) localStorage.setItem('pending_plan', plan.slug);
+    localStorage.setItem('pending_billing_interval', billingInterval);
     if (token) navigate('/billing/plans');
     else navigate(`/signup?plan=${encodeURIComponent(plan.slug || '')}`);
   };
@@ -390,18 +407,42 @@ const Homepage = () => {
       <section id="pricing" style={styles.section}>
         <h2 style={styles.h2}>Simple, transparent pricing</h2>
         <p style={styles.lead2}>Start free. Upgrade when you grow.</p>
+        <div style={styles.billingToggle}>
+          {['month', 'year'].map((iv) => (
+            <button
+              key={iv}
+              type="button"
+              onClick={() => setBillingInterval(iv)}
+              style={{
+                ...styles.billingToggleBtn,
+                ...(billingInterval === iv ? styles.billingToggleBtnActive : {}),
+              }}
+            >
+              {iv === 'month' ? 'Monthly' : 'Annual'}
+              {iv === 'year' && maxAnnualSavings > 0 && (
+                <span style={styles.billingToggleSave}>Save up to {maxAnnualSavings}%</span>
+              )}
+            </button>
+          ))}
+        </div>
         <div style={styles.pricingGrid}>
-          {(plans.length ? plans : fallbackPlans).map((p) => {
+          {displayPlans.map((p) => {
             const featured = p.is_featured || p.featured;
+            const priceCents = displayPriceCents(p, billingInterval);
+            const period = billingInterval === 'year' && p.annual_price_cents ? 'year' : 'month';
+            const savings = billingInterval === 'year' ? annualSavings(p) : null;
             return (
             <div key={p.id || p.slug} style={{ ...styles.priceCard, ...(featured ? styles.priceCardFeatured : {}) }}>
               {featured && <div style={styles.featuredTag}>Most popular</div>}
               <h3 style={styles.priceName}>{p.name}</h3>
               <div style={styles.priceAmount}>
                 <span style={styles.priceCurrency}>{currencySymbol(p.currency)}</span>
-                <span style={styles.priceNumber}>{(p.price_cents ?? p.price * 100) / 100}</span>
-                <span style={styles.pricePeriod}>/{p.interval || 'month'}</span>
+                <span style={styles.priceNumber}>{(priceCents / 100).toFixed(priceCents % 100 === 0 ? 0 : 2)}</span>
+                <span style={styles.pricePeriod}>/{period}</span>
               </div>
+              {savings != null && (
+                <div style={styles.priceSavings}>Save {savings}% vs monthly</div>
+              )}
               <p style={styles.priceDesc}>{p.description}</p>
               <ul style={styles.priceList}>
                 {(p.features || []).map((f, idx) => <li key={idx} style={styles.priceListItem}>✓ {f}</li>)}
@@ -461,6 +502,7 @@ const fallbackPlans = [
     slug: 'starter',
     name: 'Starter',
     price_cents: 900,
+    annual_price_cents: 9180,
     currency: 'usd',
     interval: 'month',
     description: 'For solo creators getting started with email marketing.',
@@ -474,6 +516,7 @@ const fallbackPlans = [
     slug: 'growth',
     name: 'Growth',
     price_cents: 2900,
+    annual_price_cents: 29580,
     currency: 'usd',
     interval: 'month',
     description: 'For growing teams that need more volume and collaboration.',
@@ -487,6 +530,7 @@ const fallbackPlans = [
     slug: 'scale',
     name: 'Scale',
     price_cents: 50000,
+    annual_price_cents: 510000,
     currency: 'usd',
     interval: 'month',
     description: 'For businesses scaling fast with large lists and high send volume',
@@ -650,7 +694,28 @@ const styles = {
   aboutBody: { fontSize: 15, color: 'var(--pub-text-muted)', lineHeight: 1.7, margin: '0 0 20px' },
   aboutLink: { color: '#2563EB', fontWeight: 600, fontSize: 14 },
   h2: { fontSize: 36, fontWeight: 700, textAlign: 'center', marginBottom: 16, letterSpacing: -0.5 },
-  lead2: { fontSize: 17, color: 'var(--pub-text-muted)', textAlign: 'center', marginBottom: 40 },
+  lead2: { fontSize: 17, color: 'var(--pub-text-muted)', textAlign: 'center', marginBottom: 24 },
+  billingToggle: { display: 'flex', justifyContent: 'center', gap: 8, marginBottom: 32, flexWrap: 'wrap' },
+  billingToggleBtn: {
+    padding: '10px 18px',
+    borderRadius: 10,
+    border: '1px solid var(--pub-border-md)',
+    background: 'var(--pub-surface)',
+    color: 'var(--pub-text-muted)',
+    fontWeight: 500,
+    fontSize: 14,
+    cursor: 'pointer',
+    display: 'inline-flex',
+    alignItems: 'center',
+    gap: 8,
+  },
+  billingToggleBtnActive: {
+    border: '2px solid #2563EB',
+    background: 'var(--pub-accent-soft)',
+    color: '#2563EB',
+    fontWeight: 700,
+  },
+  billingToggleSave: { color: '#16a34a', fontSize: 12, fontWeight: 600 },
   featureGrid: { display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: 20 },
   featureCard: { background: 'var(--pub-surface)', backdropFilter: 'blur(12px)', border: '1px solid var(--pub-border)', borderRadius: 16, padding: 28 },
   featureCardNew: { border: '1px solid var(--pub-accent-border-strong)', boxShadow: 'var(--pub-shadow-sm)' },
@@ -668,6 +733,7 @@ const styles = {
   priceCurrency: { fontSize: 18, color: 'var(--pub-text-muted)' },
   priceNumber: { fontSize: 40, fontWeight: 700, letterSpacing: -1 },
   pricePeriod: { fontSize: 14, color: 'var(--pub-text-subtle)' },
+  priceSavings: { fontSize: 12, color: '#16a34a', fontWeight: 600, marginBottom: 8 },
   priceDesc: { fontSize: 13, color: 'var(--pub-text-muted)', marginBottom: 16 },
   priceList: { listStyle: 'none', padding: 0, margin: '0 0 24px 0', flex: 1 },
   priceListItem: { fontSize: 14, color: 'var(--pub-text)', padding: '6px 0' },

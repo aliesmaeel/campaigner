@@ -15,6 +15,9 @@ export default function Billing() {
     params.get('plan') || localStorage.getItem('pending_plan') || ''
   );
   const [checkoutLoading, setCheckoutLoading] = useState(false);
+  const [billingInterval, setBillingInterval] = useState(
+    () => localStorage.getItem('pending_billing_interval') || 'month',
+  );
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
 
@@ -28,6 +31,7 @@ export default function Billing() {
   useEffect(() => {
     if (params.get('checkout') === 'success') {
       localStorage.removeItem('pending_plan');
+      localStorage.removeItem('pending_billing_interval');
       const sessionId = params.get('session_id');
       if (sessionId) {
         axios.post(`${API}/billing/confirm`, { session_id: sessionId }, auth())
@@ -49,27 +53,63 @@ export default function Billing() {
     try {
       const r = await axios.get(`${API}/billing/status`, auth());
       setBilling(r.data);
+      if (r.data?.billing_interval) {
+        setBillingInterval(r.data.billing_interval);
+      }
     } catch { setBilling(null); }
   };
 
   const isActive = billing?.subscription_status === 'active';
   const currentPlan = billing?.plan;
   const selectedPlan = plans.find(p => p.slug === selectedPlanSlug);
+  const currentInterval = billing?.billing_interval || 'month';
 
-  const isUpgrade = currentPlan && selectedPlan && selectedPlan.price_cents > currentPlan.price_cents;
-  const isDowngrade = currentPlan && selectedPlan && selectedPlan.price_cents < currentPlan.price_cents;
+  const monthlyEquivalent = (plan, interval) => {
+    if (!plan) return 0;
+    if (interval === 'year' && plan.annual_price_cents) {
+      return Math.round(plan.annual_price_cents / 12);
+    }
+    return plan.price_cents;
+  };
+
+  const displayPriceCents = (plan, interval) => {
+    if (!plan) return 0;
+    if (interval === 'year' && plan.annual_price_cents) return plan.annual_price_cents;
+    return plan.price_cents;
+  };
+
+  const stripePriceAvailable = (plan, interval) => {
+    if (!plan) return false;
+    if (interval === 'year') return Boolean(plan.stripe_annual_price_id);
+    return Boolean(plan.stripe_price_id);
+  };
+
+  const isUpgrade = currentPlan && selectedPlan
+    && monthlyEquivalent(selectedPlan, billingInterval) > monthlyEquivalent(currentPlan, currentInterval);
+  const isDowngrade = currentPlan && selectedPlan
+    && monthlyEquivalent(selectedPlan, billingInterval) < monthlyEquivalent(currentPlan, currentInterval);
   const isSelectedCurrent = isActive && selectedPlan && currentPlan?.id === selectedPlan.id;
+
+  const annualSavings = (plan) => {
+    if (!plan?.annual_price_cents || !plan.price_cents) return null;
+    return Math.round(100 * (1 - plan.annual_price_cents / (plan.price_cents * 12)));
+  };
 
   const startCheckout = async () => {
     if (!selectedPlan) { setError('Pick a plan first.'); return; }
-    if (!selectedPlan.stripe_price_id) {
-      setError('This plan is not yet available.'); return;
+    if (!stripePriceAvailable(selectedPlan, billingInterval)) {
+      setError('This plan is not yet available for the selected billing period.'); return;
     }
     setCheckoutLoading(true);
     setError(''); setSuccess('');
     try {
-      const r = await axios.post(`${API}/billing/checkout`, { plan_id: selectedPlan.id }, auth());
+      const r = await axios.post(
+        `${API}/billing/checkout`,
+        { plan_id: selectedPlan.id, billing_interval: billingInterval },
+        auth(),
+      );
       localStorage.removeItem('pending_plan');
+      localStorage.removeItem('pending_billing_interval');
 
       if (r.data.switched) {
         const c = r.data.charge;
@@ -118,6 +158,32 @@ export default function Billing() {
             {isActive ? 'Change your plan' : 'Choose a plan'}
           </h3>
 
+          <div style={{ display: 'flex', gap: 8, marginBottom: 16 }}>
+            {['month', 'year'].map((iv) => (
+              <button
+                key={iv}
+                type="button"
+                onClick={() => setBillingInterval(iv)}
+                style={{
+                  padding: '8px 14px',
+                  borderRadius: 8,
+                  border: billingInterval === iv ? '2px solid var(--accent, #2563EB)' : '1px solid var(--border)',
+                  background: billingInterval === iv ? 'rgba(37,99,235,0.08)' : 'transparent',
+                  fontWeight: billingInterval === iv ? 700 : 500,
+                  cursor: 'pointer',
+                  fontSize: 13,
+                }}
+              >
+                {iv === 'month' ? 'Monthly' : 'Annual'}
+                {iv === 'year' && plans.some(p => annualSavings(p)) && (
+                  <span style={{ marginLeft: 6, color: '#059669', fontSize: 11 }}>
+                    Save up to {Math.max(...plans.map(p => annualSavings(p) || 0))}%
+                  </span>
+                )}
+              </button>
+            ))}
+          </div>
+
           {plans.length === 0 ? (
             <div style={{ fontSize: 13, color: 'var(--text-muted)', padding: 8 }}>
               No plans are available right now. Please check back soon.
@@ -154,10 +220,15 @@ export default function Billing() {
 
                     <div style={S.priceRow}>
                       <span style={S.priceAmount}>
-                        {currencySymbol(p.currency)}{(p.price_cents / 100).toFixed(2)}
+                        {currencySymbol(p.currency)}{(displayPriceCents(p, billingInterval) / 100).toFixed(2)}
                       </span>
-                      <span style={S.pricePeriod}>/{p.interval}</span>
+                      <span style={S.pricePeriod}>/{billingInterval === 'year' ? 'year' : 'month'}</span>
                     </div>
+                    {billingInterval === 'year' && annualSavings(p) != null && (
+                      <div style={{ fontSize: 12, color: '#059669', marginBottom: 8 }}>
+                        Save {annualSavings(p)}% vs monthly
+                      </div>
+                    )}
 
                     {p.description && (
                       <div style={S.planDesc}>{p.description}</div>
@@ -190,7 +261,7 @@ export default function Billing() {
             <div style={S.eyebrow}>Plan</div>
             <div style={S.summaryValue}>
               {selectedPlan
-                ? `${selectedPlan.name} — ${currencySymbol(selectedPlan.currency)}${(selectedPlan.price_cents / 100).toFixed(2)}/${selectedPlan.interval}`
+                ? `${selectedPlan.name} — ${currencySymbol(selectedPlan.currency)}${(displayPriceCents(selectedPlan, billingInterval) / 100).toFixed(2)}/${billingInterval === 'year' ? 'year' : 'month'}`
                 : 'Pick a plan above'}
             </div>
           </div>
@@ -201,7 +272,7 @@ export default function Billing() {
             disabled={
               checkoutLoading ||
               !selectedPlan ||
-              !selectedPlan.stripe_price_id ||
+              !stripePriceAvailable(selectedPlan, billingInterval) ||
               isSelectedCurrent
             }
             onClick={startCheckout}>
