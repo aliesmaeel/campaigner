@@ -276,7 +276,7 @@ class NewsletterController extends Controller
             'audience_tag_ids.*' => ['exists:contact_tags,id'],
             'frequency'          => [$required, 'in:weekly,monthly'],
             'day_of_week'        => ['nullable', 'integer', 'between:0,6', 'required_if:frequency,weekly'],
-            'day_of_month'       => ['nullable', 'integer', 'between:1,28', 'required_if:frequency,monthly'],
+            'day_of_month'       => ['nullable', 'integer', 'between:0,31', 'required_if:frequency,monthly'],
             'send_time'          => [$required, 'regex:/^([01]\d|2[0-3]):[0-5]\d$/'],
             'timezone'           => ['nullable', 'timezone'],
             'status'             => ['sometimes', 'in:active,paused'],
@@ -340,15 +340,6 @@ class NewsletterController extends Controller
     {
         if ($run->newsletter_id !== $newsletter->id) {
             abort(404, 'Newsletter run not found');
-        }
-    }
-
-    private function authorizeWorkspaceAccess(Workspace $workspace): void
-    {
-        $user = auth()->user();
-        if ($workspace->owner_id !== $user->id &&
-            !$workspace->users()->where('user_id', $user->id)->exists()) {
-            abort(403, 'Unauthorized access to workspace');
         }
     }
 }

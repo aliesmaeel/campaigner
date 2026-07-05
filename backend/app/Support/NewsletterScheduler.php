@@ -3,7 +3,6 @@
 namespace App\Support;
 
 use App\Models\Newsletter;
-use App\Models\NewsletterRun;
 use Illuminate\Support\Carbon;
 
 class NewsletterScheduler
@@ -12,7 +11,7 @@ class NewsletterScheduler
      * Compute the next run time (in UTC) strictly after $from for the given newsletter.
      *
      * Weekly: the next occurrence of $day_of_week at $send_time in the newsletter timezone.
-     * Monthly: the next occurrence of $day_of_month (capped at 28) at $send_time.
+     * Monthly: day_of_month 0 = last day of month; 1–31 = literal day (clamped to month length).
      */
     public function nextRunAt(Newsletter $newsletter, Carbon $from): Carbon
     {
@@ -21,13 +20,7 @@ class NewsletterScheduler
         [$hour, $minute] = $this->parseTime($newsletter->send_time);
 
         if ($newsletter->frequency === 'monthly') {
-            $day = $this->clampDayOfMonth((int) ($newsletter->day_of_month ?? 1));
-
-            $candidate = $local->copy()->startOfMonth()->setTime($hour, $minute, 0)->day($day);
-            if ($candidate->lessThanOrEqualTo($local)) {
-                $candidate = $local->copy()->startOfMonth()->addMonthNoOverflow()
-                    ->setTime($hour, $minute, 0)->day($day);
-            }
+            $candidate = $this->nextMonthlyOccurrence($local, (int) ($newsletter->day_of_month ?? 1), $hour, $minute);
         } else {
             $targetDow = (int) ($newsletter->day_of_week ?? $local->dayOfWeek);
             $targetDow = (($targetDow % 7) + 7) % 7;
@@ -46,11 +39,11 @@ class NewsletterScheduler
     /**
      * Create a one-off NewsletterRun snapshot from a newsletter, ready to be dispatched.
      */
-    public function materializeRun(Newsletter $newsletter): NewsletterRun
+    public function materializeRun(Newsletter $newsletter): \App\Models\NewsletterRun
     {
         $date = Carbon::now($newsletter->timezone ?: 'UTC')->format('Y-m-d');
 
-        return NewsletterRun::create([
+        return \App\Models\NewsletterRun::create([
             'workspace_id'     => $newsletter->workspace_id,
             'user_id'          => $newsletter->user_id,
             'newsletter_id'    => $newsletter->id,
@@ -67,6 +60,40 @@ class NewsletterScheduler
         ]);
     }
 
+    private function nextMonthlyOccurrence(Carbon $local, int $dayOfMonth, int $hour, int $minute): Carbon
+    {
+        $candidate = $this->monthlyOccurrenceOnOrAfter(
+            $local->copy()->startOfMonth(),
+            $dayOfMonth,
+            $hour,
+            $minute,
+        );
+
+        if ($candidate->lessThanOrEqualTo($local)) {
+            $candidate = $this->monthlyOccurrenceOnOrAfter(
+                $local->copy()->startOfMonth()->addMonthNoOverflow(),
+                $dayOfMonth,
+                $hour,
+                $minute,
+            );
+        }
+
+        return $candidate;
+    }
+
+    private function monthlyOccurrenceOnOrAfter(Carbon $monthStart, int $dayOfMonth, int $hour, int $minute): Carbon
+    {
+        if ($dayOfMonth === 0) {
+            return $monthStart->copy()->endOfMonth()->setTime($hour, $minute, 0)->startOfSecond();
+        }
+
+        $day = max(1, min(31, $dayOfMonth));
+        $candidate = $monthStart->copy()->setTime($hour, $minute, 0)->startOfSecond();
+        $candidate->day(min($day, $candidate->daysInMonth));
+
+        return $candidate;
+    }
+
     private function parseTime(?string $time): array
     {
         $time = $time ?: '09:00';
@@ -78,10 +105,5 @@ class NewsletterScheduler
         $minute = max(0, min(59, $minute));
 
         return [$hour, $minute];
-    }
-
-    private function clampDayOfMonth(int $day): int
-    {
-        return max(1, min(28, $day));
     }
 }

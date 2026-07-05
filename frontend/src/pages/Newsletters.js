@@ -40,7 +40,7 @@ const suggestedSchedule = (tz) => {
     const hour = parts.hour === '24' ? '00' : parts.hour;
     return {
       day_of_week: dowMap[parts.weekday] ?? 1,
-      day_of_month: Math.min(28, Number(parts.day) || 1),
+      day_of_month: Number(parts.day) || 1,
       send_time: `${hour}:${parts.minute}`,
     };
   } catch {
@@ -48,7 +48,7 @@ const suggestedSchedule = (tz) => {
     const mm = String(when.getMinutes()).padStart(2, '0');
     return {
       day_of_week: when.getDay(),
-      day_of_month: Math.min(28, when.getDate()),
+      day_of_month: when.getDate(),
       send_time: `${hh}:${mm}`,
     };
   }
@@ -76,7 +76,8 @@ export const TIMEZONES = (() => {
 
 const scheduleLabel = (n) => {
   if (n.frequency === 'monthly') {
-    return `Monthly · Day ${n.day_of_month ?? 1} · ${n.send_time}`;
+    const dayLabel = n.day_of_month === 0 ? 'Last day' : `Day ${n.day_of_month ?? 1}`;
+    return `Monthly · ${dayLabel} · ${n.send_time}`;
   }
   return `Weekly · ${DOW_SHORT[n.day_of_week ?? 1]} · ${n.send_time}`;
 };
@@ -571,10 +572,11 @@ export function RecurrenceFields({ form, setForm }) {
         <div className="luxury-modal-field">
           <label className="luxury-modal-label">Day of month *</label>
           <select className="luxury-modal-input" value={form.day_of_month} onChange={e => setForm({ ...form, day_of_month: Number(e.target.value) })}>
-            {[...Array(28)].map((_, i) => <option key={i + 1} value={i + 1}>{i + 1}</option>)}
+            <option value={0}>Last day of month</option>
+            {[...Array(31)].map((_, i) => <option key={i + 1} value={i + 1}>{i + 1}</option>)}
           </select>
           <p style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 6 }}>
-            Limited to day 1–28 so every month is covered.
+            Days 29–31 send on the last day in shorter months.
           </p>
         </div>
       )}

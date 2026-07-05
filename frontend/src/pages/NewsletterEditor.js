@@ -22,7 +22,10 @@ const guessTimezone = () => {
 };
 
 const scheduleLabel = (r) => {
-  if (r.frequency === 'monthly') return `Monthly · Day ${r.day_of_month ?? 1} · ${r.send_time}`;
+  if (r.frequency === 'monthly') {
+    const dayLabel = r.day_of_month === 0 ? 'Last day' : `Day ${r.day_of_month ?? 1}`;
+    return `Monthly · ${dayLabel} · ${r.send_time}`;
+  }
   return `Weekly · ${DOW_SHORT[r.day_of_week ?? 1]} · ${r.send_time}`;
 };
 
