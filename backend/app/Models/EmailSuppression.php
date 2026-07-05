@@ -2,10 +2,14 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\UsesDemoConnection;
+
 use Illuminate\Database\Eloquent\Model;
 
 class EmailSuppression extends Model
 {
+    use UsesDemoConnection;
+
     protected $fillable = [
         'email',
         'reason',

@@ -617,6 +617,19 @@ button.bg-green-600:hover {
   z-index: 10;
 }
 
+.public-shell.theme-dark .luxury-header,
+.app-shell.theme-dark .luxury-header,
+.luxury-dashboard .luxury-header {
+  background: rgba(11, 18, 32, 0.88);
+  border-bottom-color: rgba(255, 255, 255, 0.08);
+}
+
+.public-shell.theme-dark .luxury-card .luxury-header {
+  background: transparent;
+  border-bottom-color: transparent;
+  backdrop-filter: none;
+}
+
 .luxury-header-content {
   max-width: 1200px;
   margin: 0 auto;
@@ -3764,7 +3777,7 @@ select.luxury-modal-input { appearance: none; cursor: pointer; }
 }
 .campaign-report__grid {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
   gap: 20px;
   align-items: start;
 }
@@ -5018,7 +5031,7 @@ body:has(.public-shell.theme-dark) {
 
 .public-shell.theme-dark .luxury-title,
 .public-shell.theme-dark .luxury-label {
-  color: #0F172A;
+  color: var(--pub-text-muted);
 }
 
 .public-shell.theme-dark .luxury-subtitle,

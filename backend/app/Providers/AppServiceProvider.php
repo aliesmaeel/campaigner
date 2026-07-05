@@ -3,32 +3,82 @@
 namespace App\Providers;
 
 use App\Models\Campaign;
+use App\Models\Contact;
+use App\Models\ContactDataRequest;
+use App\Models\ContactImport;
+use App\Models\ContactTag;
+use App\Models\EmailTemplate;
+use App\Models\GdprRetentionPolicy;
+use App\Models\Newsletter;
 use App\Models\NewsletterRun;
 use App\Models\User;
+use App\Models\Workspace;
+use App\Models\WorkspaceApiKey;
+use App\Models\WorkspaceUser;
+use App\Support\Demo;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\Relation;
+use Illuminate\Support\Facades\Route;
 use Illuminate\Support\ServiceProvider;
 
 class AppServiceProvider extends ServiceProvider
 {
-    /**
-     * Register any application services.
-     */
     public function register(): void
     {
-        //
+        $this->app->singleton(\App\Support\DemoContext::class);
     }
 
-    /**
-     * Bootstrap any application services.
-     */
     public function boot(): void
     {
-        // Stable morph aliases for the polymorphic `sendable` relation on
-        // email_sends / email_engagement_events.
         Relation::enforceMorphMap([
             'campaign'       => Campaign::class,
             'newsletter_run' => NewsletterRun::class,
             'user'           => User::class,
         ]);
+
+        $bindings = [
+            'workspace' => Workspace::class,
+            'campaign' => Campaign::class,
+            'contact' => Contact::class,
+            'tag' => ContactTag::class,
+            'emailTemplate' => EmailTemplate::class,
+            'workspaceUser' => WorkspaceUser::class,
+            'apiKey' => WorkspaceApiKey::class,
+            'newsletter' => Newsletter::class,
+            'run' => NewsletterRun::class,
+            'contactDataRequest' => ContactDataRequest::class,
+            'policy' => GdprRetentionPolicy::class,
+            'import' => ContactImport::class,
+        ];
+
+        foreach ($bindings as $parameter => $modelClass) {
+            Route::bind($parameter, function ($value) use ($modelClass) {
+                return $this->resolveDemoModel($modelClass, $value);
+            });
+        }
+    }
+
+    /** @param class-string<Model> $modelClass */
+    private function resolveDemoModel(string $modelClass, mixed $value): Model
+    {
+        if ($this->shouldUseDemoConnection()) {
+            return $modelClass::on(Demo::connectionName())
+                ->where((new $modelClass)->getRouteKeyName(), $value)
+                ->firstOrFail();
+        }
+
+        return $modelClass::query()
+            ->where((new $modelClass)->getRouteKeyName(), $value)
+            ->firstOrFail();
+    }
+
+    private function shouldUseDemoConnection(): bool
+    {
+        $user = Demo::resolveDemoUserFromRequest();
+        if (!$user) {
+            return false;
+        }
+
+        return Demo::activateContextIfDemoUser($user);
     }
 }

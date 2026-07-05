@@ -7,6 +7,7 @@ import { FaPlus, FaEdit, FaTrash, FaCopy, FaRedo, FaEnvelope, FaChartLine } from
 import { FiX } from 'react-icons/fi';
 import Layout from '../components/Layout';
 import SendingDomainBanner from '../components/SendingDomainBanner';
+import { isDemoMode } from '../utils/authToken';
 
 const STATUS_META = {
   draft:     { label: 'Draft',     color: '#6b7280' },
@@ -33,6 +34,7 @@ const SkeletonRows = () => (
 export default function Campaigns() {
   const { workspaceId } = useParams();
   const navigate = useNavigate();
+  const demoMode = isDemoMode();
   const [campaigns, setCampaigns] = useState([]);
   const [loading, setLoading] = useState(true);
   const [totalRows, setTotalRows] = useState(0);
@@ -234,7 +236,7 @@ export default function Campaigns() {
           </span>
         </div>
         <div className="page-toolbar__actions">
-          {selectedIds.length > 0 && (
+          {!demoMode && selectedIds.length > 0 && (
             <button
               type="button"
               className="btn btn--danger btn--sm"
@@ -243,13 +245,17 @@ export default function Campaigns() {
               <FaTrash /> Delete ({selectedIds.length})
             </button>
           )}
-          <button type="button" className="btn btn--primary btn--sm" data-tour="campaigns-new" onClick={openCreateModal}>
-            <FaPlus /> New Campaign
-          </button>
+          {!demoMode && (
+            <button type="button" className="btn btn--primary btn--sm" data-tour="campaigns-new" onClick={openCreateModal}>
+              <FaPlus /> New Campaign
+            </button>
+          )}
         </div>
       </div>
 
-      <SendingDomainBanner status={sendingStatus} />
+      {!demoMode && (
+        <SendingDomainBanner status={sendingStatus} />
+      )}
 
       {/* Stats row */}
       <div className="campaign-stats-row">
@@ -273,15 +279,18 @@ export default function Campaigns() {
             <FaEnvelope className="empty-state__icon" />
             <h3 className="empty-state__title">No campaigns yet</h3>
             <p className="empty-state__text">Create your first email campaign to start reaching your audience.</p>
-            <button className="btn btn--primary" onClick={openCreateModal}>
-              <FaPlus /> New Campaign
-            </button>
+            {!demoMode && (
+              <button className="btn btn--primary" onClick={openCreateModal}>
+                <FaPlus /> New Campaign
+              </button>
+            )}
           </div>
         ) : (
           <table className="camp-table">
             <thead>
               <tr>
                 <th className="camp-cell--check">
+                  {!demoMode && (
                   <input
                     type="checkbox"
                     className="camp-checkbox"
@@ -290,6 +299,7 @@ export default function Campaigns() {
                     onChange={toggleSelectAll}
                     aria-label="Select all campaigns on this page"
                   />
+                  )}
                 </th>
                 <th>Campaign</th>
                 <th>Status</th>
@@ -310,6 +320,7 @@ export default function Campaigns() {
                     onClick={() => navigate(`/workspaces/${workspaceId}/campaigns/${c.id}/edit`)}
                   >
                     <td className="camp-cell camp-cell--check" onClick={e => e.stopPropagation()}>
+                      {!demoMode && (
                       <input
                         type="checkbox"
                         className="camp-checkbox"
@@ -318,6 +329,7 @@ export default function Campaigns() {
                         onChange={() => toggleSelect(c.id)}
                         aria-label={`Select ${c.name}`}
                       />
+                      )}
                     </td>
                     <td className="camp-cell camp-cell--name">
                       <div className="camp-name">{c.name}</div>
@@ -346,9 +358,11 @@ export default function Campaigns() {
                         <button className="row-action row-action--edit" title="Edit" onClick={() => navigate(`/workspaces/${workspaceId}/campaigns/${c.id}/edit`)}>
                           <FaEdit />
                         </button>
+                        {!demoMode && (
                         <button className="row-action" style={{ color: '#a78bfa' }} title="Duplicate" onClick={() => handleDuplicate(c)}>
                           <FaCopy />
                         </button>
+                        )}
                         {c.status === 'sent' && (
                           <button
                             className="row-action"
@@ -359,7 +373,7 @@ export default function Campaigns() {
                             <FaChartLine />
                           </button>
                         )}
-                        {c.status === 'sent' && (
+                        {!demoMode && c.status === 'sent' && (
                           <button
                             className="row-action"
                             style={{ color: '#38bdf8' }}
@@ -369,7 +383,7 @@ export default function Campaigns() {
                             <FaRedo />
                           </button>
                         )}
-                        {deletable && (
+                        {!demoMode && deletable && (
                           <button className="row-action row-action--delete" title="Delete" onClick={() => setDeleteTarget(c)}>
                             <FaTrash />
                           </button>

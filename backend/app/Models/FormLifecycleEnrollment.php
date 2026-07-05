@@ -2,12 +2,16 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\UsesDemoConnection;
+
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class FormLifecycleEnrollment extends Model
 {
+    use UsesDemoConnection;
+
     protected $fillable = [
         'workspace_id',
         'workspace_api_key_id',

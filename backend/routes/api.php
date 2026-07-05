@@ -78,6 +78,10 @@ Route::post('/form-submissions', [FormSubmissionController::class, 'store'])
 Route::post('/contact-messages', [SiteContactMessageController::class, 'store'])
     ->middleware('rate.limit.contact');
 
+// Public demo bootstrap (rate-limited, no auth)
+Route::post('/demo/bootstrap', [\App\Http\Controllers\DemoController::class, 'bootstrap'])
+    ->middleware('throttle:10,1');
+
 // Public GDPR self-service
 Route::prefix('gdpr')->group(function () {
     Route::post('/access-request', [GdprController::class, 'initiateAccess']);
@@ -88,7 +92,7 @@ Route::prefix('gdpr')->group(function () {
 
 
 
-Route::middleware('auth:sanctum')->group(function () {
+Route::middleware(['auth:sanctum', 'set.demo.context', 'demo.readonly'])->group(function () {
     Route::post('/auth/logout', [AuthController::class, 'logout']);
     Route::get('/auth/me', [AuthController::class, 'me']);
     Route::put('/auth/profile', [AuthController::class, 'updateProfile']);

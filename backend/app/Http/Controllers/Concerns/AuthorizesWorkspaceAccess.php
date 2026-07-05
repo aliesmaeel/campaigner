@@ -1,0 +1,52 @@
+<?php
+
+namespace App\Http\Controllers\Concerns;
+
+use App\Models\Workspace;
+use App\Support\Demo;
+
+trait AuthorizesWorkspaceAccess
+{
+    protected function authorizeWorkspaceAccess(Workspace $workspace): void
+    {
+        $this->ensureWorkspaceAccess($workspace);
+    }
+
+    protected function authorizeWorkspace(Workspace $workspace, ?string $permission = null): void
+    {
+        $this->ensureWorkspaceAccess($workspace, $permission);
+    }
+
+    protected function ensureWorkspaceAccess(Workspace $workspace, ?string $permission = null): void
+    {
+        $user = request()->user();
+        if (!$user) {
+            abort(401);
+        }
+
+        if (Demo::isDemoUser($user)) {
+            if (!Demo::isDemoWorkspace($workspace)) {
+                abort(403, 'Access denied to workspace');
+            }
+
+            return;
+        }
+
+        if ($user->isSuperAdmin()) {
+            return;
+        }
+
+        if ($workspace->owner_id === $user->id) {
+            return;
+        }
+
+        $member = $workspace->workspaceUsers()->where('user_id', $user->id)->first();
+        if (!$member) {
+            abort(403, 'Unauthorized access to workspace');
+        }
+
+        if ($permission && !in_array($permission, $member->effectivePermissions(), true)) {
+            abort(403);
+        }
+    }
+}

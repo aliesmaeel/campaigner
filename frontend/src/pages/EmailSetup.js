@@ -3,6 +3,7 @@ import { API_BASE } from '../config';
 import axios from 'axios';
 import { Link } from 'react-router-dom';
 import Layout from '../components/Layout';
+import { isDemoMode, getDemoWorkspace } from '../utils/authToken';
 
 const STATUS_LABELS = {
   not_started: { text: 'Not started', color: '#94a3b8' },
@@ -13,6 +14,8 @@ const STATUS_LABELS = {
 };
 
 export default function EmailSetup() {
+  const demoMode = isDemoMode();
+  const demoWorkspace = getDemoWorkspace();
   const [status, setStatus] = useState(null);
   const [domainInput, setDomainInput] = useState('');
   const [senderName, setSenderName] = useState('');
@@ -164,6 +167,11 @@ export default function EmailSetup() {
 
             <div className="camp-card" style={{ marginBottom: 20 }} data-tour="email-setup-form">
               <h3 className="camp-card__title">1. Add your domain</h3>
+              {demoMode ? (
+                <p style={{ fontSize: 14, color: 'var(--text-muted)', margin: 0 }}>
+                  Domain verification is pre-configured in the demo environment.
+                </p>
+              ) : (
               <form onSubmit={startVerification}>
                 <div className="luxury-modal-field">
                   <label className="luxury-modal-label">Domain to send from</label>
@@ -183,6 +191,7 @@ export default function EmailSetup() {
                   {submitting ? 'Starting…' : status?.domain ? 'Update domain & refresh DNS records' : 'Generate DNS records'}
                 </button>
               </form>
+              )}
             </div>
 
             {status?.dns_records?.length > 0 && (
@@ -245,7 +254,7 @@ export default function EmailSetup() {
                 <p style={{ fontSize: 13, color: 'var(--text-muted)', marginBottom: 16 }}>
                   Pre-fill new campaigns in any workspace. From email must be on @{status.domain}.
                 </p>
-                <form onSubmit={saveDefaultSender}>
+                <form onSubmit={demoMode ? (e) => e.preventDefault() : saveDefaultSender}>
                   <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16 }}>
                     <div className="luxury-modal-field">
                       <label className="luxury-modal-label">From name</label>
@@ -254,6 +263,7 @@ export default function EmailSetup() {
                         value={senderName}
                         onChange={e => setSenderName(e.target.value)}
                         placeholder="Your Brand"
+                        readOnly={demoMode}
                       />
                     </div>
                     <div className="luxury-modal-field">
@@ -264,20 +274,29 @@ export default function EmailSetup() {
                         value={senderEmail}
                         onChange={e => setSenderEmail(e.target.value)}
                         placeholder={`news@${status.domain}`}
+                        readOnly={demoMode}
                       />
                     </div>
                   </div>
+                  {!demoMode && (
                   <button type="submit" className="btn btn--primary" style={{ marginTop: 12 }} disabled={savingSender}>
                     {savingSender ? 'Saving…' : 'Save default sender'}
                   </button>
+                  )}
                 </form>
               </div>
             )}
 
             <p style={{ fontSize: 13, color: 'var(--text-muted)' }}>
-              <Link to="/workspaces" style={{ color: '#2563eb' }}>
-                ← Back to workspaces
-              </Link>
+              {demoMode && demoWorkspace ? (
+                <Link to={`/workspaces/${demoWorkspace.id}/campaigns?demo=1`} style={{ color: '#2563eb' }}>
+                  ← Back to campaigns
+                </Link>
+              ) : (
+                <Link to="/workspaces" style={{ color: '#2563eb' }}>
+                  ← Back to workspaces
+                </Link>
+              )}
             </p>
           </>
         )}

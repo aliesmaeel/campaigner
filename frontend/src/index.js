@@ -1,9 +1,20 @@
 import React from 'react';
 import ReactDOM from 'react-dom/client';
+import axios from 'axios';
 import './index.css';
 import App from './App';
 import reportWebVitals from './reportWebVitals';
 import { hasAnalyticsConsent } from './components/CookieConsent';
+import { getAuthToken } from './utils/authToken';
+
+axios.interceptors.request.use((config) => {
+  const token = getAuthToken();
+  if (token) {
+    config.headers = config.headers || {};
+    config.headers.Authorization = `Bearer ${token}`;
+  }
+  return config;
+});
 
 // Easy Email / Arco layout triggers benign ResizeObserver loop warnings in dev.
 if (typeof window !== 'undefined' && window.ResizeObserver) {

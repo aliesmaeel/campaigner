@@ -5,6 +5,7 @@ import { useParams } from 'react-router-dom';
 import { FaPlus, FaEdit, FaTrash, FaCode, FaChevronDown } from 'react-icons/fa';
 import { FiX } from 'react-icons/fi';
 import Layout from '../components/Layout';
+import { isDemoMode } from '../utils/authToken';
 import EasyEmailEditor from '../components/EasyEmailEditor';
 import ImportHtmlModal from '../components/ImportHtmlModal';
 import SavedTemplatePreview from '../components/SavedTemplatePreview';
@@ -60,6 +61,7 @@ function CollapsibleTemplateSection({ title, subtitle, open, onToggle, headerExt
 
 export default function EmailTemplates() {
   const { workspaceId } = useParams();
+  const demoMode = isDemoMode();
   const [templates, setTemplates] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
@@ -333,14 +335,15 @@ export default function EmailTemplates() {
               initialHtml={editorHtml}
               initialJson={editorJson}
               subject={editing?.name || ''}
-              onSave={requestSave}
+              onSave={demoMode ? undefined : requestSave}
               saveLabel="Save template"
               workspaceId={workspaceId}
               onBack={() => setEditing(null)}
               backLabel="← Back to templates"
-              toolbarTitle={editing.id ? `Editing: ${editing.name}` : 'New template'}
+              toolbarTitle={editing.id ? (demoMode ? `Viewing: ${editing.name}` : `Editing: ${editing.name}`) : 'New template'}
               backDisabled={saving}
-              onImportDesign={handleEditorHtmlImport}
+              onImportDesign={demoMode ? undefined : handleEditorHtmlImport}
+              readOnly={demoMode}
             />
           </div>
         </div>
@@ -358,12 +361,16 @@ export default function EmailTemplates() {
           </p>
         </div>
         <div style={{ display: 'flex', gap: 8 }}>
-          <button type="button" className="btn btn--secondary" onClick={() => setImportHtmlOpen(true)}>
-            <FaCode style={{ marginRight: 6 }} /> Import HTML
-          </button>
-          <button type="button" className="btn btn--primary" data-tour="templates-new" onClick={openNewPicker}>
-            <FaPlus style={{ marginRight: 6 }} /> New template
-          </button>
+          {!demoMode && (
+            <>
+              <button type="button" className="btn btn--secondary" onClick={() => setImportHtmlOpen(true)}>
+                <FaCode style={{ marginRight: 6 }} /> Import HTML
+              </button>
+              <button type="button" className="btn btn--primary" data-tour="templates-new" onClick={openNewPicker}>
+                <FaPlus style={{ marginRight: 6 }} /> New template
+              </button>
+            </>
+          )}
         </div>
       </div>
 
@@ -379,10 +386,11 @@ export default function EmailTemplates() {
             <div
               key={t.id}
               className="template-card"
-              onClick={() => openEditorFromStarter(t)}
-              role="button"
-              tabIndex={0}
-              onKeyDown={e => e.key === 'Enter' && openEditorFromStarter(t)}
+              onClick={demoMode ? undefined : () => openEditorFromStarter(t)}
+              role={demoMode ? undefined : 'button'}
+              tabIndex={demoMode ? undefined : 0}
+              onKeyDown={demoMode ? undefined : (e => e.key === 'Enter' && openEditorFromStarter(t))}
+              style={demoMode ? { cursor: 'default', opacity: 0.85 } : undefined}
             >
               <div className="template-card__preview" style={{ background: t.color + '22', borderBottom: `3px solid ${t.color}` }}>
                 <div style={{ width: 40, height: 40, borderRadius: 8, background: t.color, margin: '0 auto 8px' }} />
@@ -440,10 +448,11 @@ export default function EmailTemplates() {
               <div
                 key={t.id}
                 className={`template-card${openingProId === t.id ? ' template-card--loading' : ''}`}
-                onClick={() => !openingProId && openProTemplate(t)}
-                role="button"
-                tabIndex={0}
-                onKeyDown={(e) => e.key === 'Enter' && !openingProId && openProTemplate(t)}
+                onClick={demoMode ? undefined : () => !openingProId && openProTemplate(t)}
+                role={demoMode ? undefined : 'button'}
+                tabIndex={demoMode ? undefined : 0}
+                onKeyDown={demoMode ? undefined : ((e) => e.key === 'Enter' && !openingProId && openProTemplate(t))}
+                style={demoMode ? { cursor: 'default', opacity: 0.85 } : undefined}
               >
                 <div className="template-card__preview template-card__preview--image">
                   <img src={t.thumbnail} alt="" loading="lazy" />
@@ -495,11 +504,13 @@ export default function EmailTemplates() {
                 </div>
                 <div style={{ display: 'flex', gap: 8, padding: '0 12px 12px' }}>
                   <button type="button" className="btn btn--secondary btn--sm" style={{ flex: 1 }} onClick={() => openEditorExisting(t)}>
-                    <FaEdit /> Edit design
+                    <FaEdit /> {demoMode ? 'View design' : 'Edit design'}
                   </button>
-                  <button type="button" className="row-action row-action--delete" title="Delete" onClick={() => deleteTemplate(t.id)}>
-                    <FaTrash />
-                  </button>
+                  {!demoMode && (
+                    <button type="button" className="row-action row-action--delete" title="Delete" onClick={() => deleteTemplate(t.id)}>
+                      <FaTrash />
+                    </button>
+                  )}
                 </div>
               </div>
             ))}

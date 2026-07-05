@@ -4,6 +4,7 @@ namespace App\Http\Middleware;
 
 use App\Models\Workspace;
 use App\Models\WorkspaceUser;
+use App\Support\Demo;
 use App\Support\Permissions;
 use Closure;
 use Illuminate\Http\Request;
@@ -30,11 +31,22 @@ class WorkspacePermission
         $workspaceId = $request->route('workspace');
         if ($workspaceId instanceof Workspace) {
             $workspace = $workspaceId;
+        } elseif (Demo::isDemoUser($user)) {
+            Demo::activateContextIfDemoUser($user);
+            $workspace = Workspace::on(Demo::connectionName())->find($workspaceId);
         } else {
             $workspace = Workspace::find($workspaceId);
         }
         if (!$workspace) {
             return response()->json(['message' => 'Workspace not found'], 404);
+        }
+
+        if (Demo::isDemoUser($user)) {
+            if (!Demo::isDemoWorkspace($workspace)) {
+                return response()->json(['message' => 'Access denied to workspace'], 403);
+            }
+            $request->attributes->set('current_workspace', $workspace);
+            return $next($request);
         }
 
         // Super admins bypass workspace membership and permission checks

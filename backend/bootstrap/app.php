@@ -18,6 +18,15 @@ return Application::configure(basePath: dirname(__DIR__))
             'super.admin' => \App\Http\Middleware\EnsureSuperAdmin::class,
             'rate.limit.forms' => \App\Http\Middleware\RateLimitFormSubmissions::class,
             'rate.limit.contact' => \App\Http\Middleware\RateLimitContactMessages::class,
+            'set.demo.context' => \App\Http\Middleware\SetDemoContext::class,
+            'demo.readonly' => \App\Http\Middleware\DemoReadOnly::class,
+        ]);
+
+        $middleware->priority([
+            \Illuminate\Auth\Middleware\Authenticate::class,
+            \Laravel\Sanctum\Http\Middleware\EnsureFrontendRequestsAreStateful::class,
+            \App\Http\Middleware\SetDemoContext::class,
+            \Illuminate\Routing\Middleware\SubstituteBindings::class,
         ]);
 
     })

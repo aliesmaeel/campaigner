@@ -2,6 +2,8 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\UsesDemoConnection;
+
 use App\Support\NewsletterScheduler;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -10,6 +12,8 @@ use Illuminate\Support\Carbon;
 
 class Newsletter extends Model
 {
+    use UsesDemoConnection;
+
     protected $fillable = [
         'workspace_id', 'user_id', 'name', 'subject', 'from_name', 'from_email',
         'reply_to', 'content_html', 'content_json', 'audience_type', 'audience_tag_ids',

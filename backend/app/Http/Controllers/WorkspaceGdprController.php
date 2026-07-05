@@ -208,28 +208,6 @@ class WorkspaceGdprController extends Controller
         ]);
     }
 
-    private function authorizeWorkspace(Workspace $workspace, ?string $permission = null): void
-    {
-        $user = request()->user();
-        if (! $user) {
-            abort(401);
-        }
-
-        if ($user->isSuperAdmin()) {
-            return;
-        }
-
-        if ($workspace->owner_id !== $user->id) {
-            $member = $workspace->workspaceUsers()->where('user_id', $user->id)->first();
-            if (! $member) {
-                abort(403);
-            }
-            if ($permission && ! in_array($permission, $member->effectivePermissions(), true)) {
-                abort(403);
-            }
-        }
-    }
-
     private function assertRequestBelongsToWorkspace(Workspace $workspace, ContactDataRequest $dataRequest): void
     {
         if ($dataRequest->workspace_id !== $workspace->id) {

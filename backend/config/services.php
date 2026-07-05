@@ -56,6 +56,13 @@ return [
         'url' => env('FRONTEND_URL', 'http://localhost:3000'),
     ],
 
+    'demo' => [
+        'enabled' => env('DEMO_ENABLED', true),
+        'user_email' => env('DEMO_USER_EMAIL', 'demo@swiftcampaign.net'),
+        'workspace_slug' => env('DEMO_WORKSPACE_SLUG', 'demo'),
+        'token_ttl_minutes' => (int) env('DEMO_TOKEN_TTL_MINUTES', 120),
+    ],
+
     'campaigner' => [
         // Public base URL for signed unsubscribe links (/api/unsubscribe/… on this host)
         'unsubscribe_url' => env('UNSUBSCRIBE_URL', env('APP_URL', 'http://localhost')),

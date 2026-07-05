@@ -3,6 +3,7 @@ import { API_BASE as API } from '../config';
 import { useParams } from 'react-router-dom';
 import axios from 'axios';
 import Layout from '../components/Layout';
+import { isDemoMode } from '../utils/authToken';
 import { FaKey, FaCode, FaShieldAlt, FaChartBar, FaCopy, FaTrash, FaPlus, FaEnvelope } from 'react-icons/fa';
 
 const TABS = [
@@ -90,6 +91,7 @@ function lifecycleStepsFromKey(key) {
 
 export default function WorkspaceIntegrations() {
   const { workspaceId } = useParams();
+  const demoMode = isDemoMode();
   const [tab, setTab] = useState('keys');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -457,10 +459,12 @@ window.CampaignerConfig = {
       {!loading && tab === 'keys' && (
         <div className="camp-card-full">
           <h2 style={{ fontSize: 16, marginTop: 0 }}>API keys</h2>
+          {!demoMode && (
           <div style={{ display: 'flex', gap: 8, marginBottom: 16 }}>
             <input className="luxury-modal-input" placeholder="Key name (e.g. Contact Form)" value={newKeyName} onChange={(e) => setNewKeyName(e.target.value)} />
             <button type="button" className="btn btn--primary" onClick={createKey}><FaPlus /> Generate</button>
           </div>
+          )}
           {plainKey && (
             <div style={{ background: 'var(--bg-surface)', border: '1px solid var(--border)', borderRadius: 8, padding: 12, marginBottom: 16 }}>
               <strong>Copy this key now — it won&apos;t be shown again:</strong>
@@ -477,7 +481,7 @@ window.CampaignerConfig = {
                   <td><code>{k.key_prefix}…</code></td>
                   <td>{k.rate_limit_daily}</td>
                   <td>{k.last_used_at ? new Date(k.last_used_at).toLocaleString() : '—'}</td>
-                  <td><button type="button" className="btn btn--ghost btn--sm" onClick={() => revokeKey(k.id)}><FaTrash /></button></td>
+                  <td>{!demoMode && <button type="button" className="btn btn--ghost btn--sm" onClick={() => revokeKey(k.id)}><FaTrash /></button>}</td>
                 </tr>
               ))}
             </tbody>
@@ -554,6 +558,7 @@ window.CampaignerConfig = {
             </table>
           </div>
 
+          {!demoMode && (
           <div style={{ display: 'flex', gap: 8, marginTop: 16, flexWrap: 'wrap', alignItems: 'center' }}>
             <button type="button" className="btn btn--primary" onClick={saveMapping} disabled={savingMapping || !selectedMappingKeyId}>
               {savingMapping ? 'Saving…' : 'Save mapping'}
@@ -568,6 +573,7 @@ window.CampaignerConfig = {
             </button>
             {mappingSaved && <span style={{ color: 'var(--success, #16a34a)', fontSize: 13 }}>Saved</span>}
           </div>
+          )}
 
           <hr style={{ margin: '24px 0', border: 'none', borderTop: '1px solid var(--border)' }} />
 
@@ -758,6 +764,7 @@ window.CampaignerConfig = {
             </table>
           </div>
 
+          {!demoMode && (
           <div style={{ display: 'flex', gap: 8, marginTop: 16, flexWrap: 'wrap', alignItems: 'center' }}>
             <button type="button" className="btn btn--secondary btn--sm" onClick={addLifecycleStep} disabled={!selectedAutomationKeyId}>
               <FaPlus /> Add step
@@ -767,6 +774,7 @@ window.CampaignerConfig = {
             </button>
             {automationSaved && <span style={{ color: 'var(--success, #16a34a)', fontSize: 13 }}>Saved</span>}
           </div>
+          )}
         </div>
       )}
 
@@ -814,26 +822,32 @@ window.CampaignerConfig = {
           <div className="camp-card">
             <h2 style={{ fontSize: 16, marginTop: 0 }}>Consent settings</h2>
             <label style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 8 }}>
-              <input type="checkbox" checked={!!gdprSettings.require_gdpr_consent} onChange={(e) => setGdprSettings({ ...gdprSettings, require_gdpr_consent: e.target.checked })} />
+              <input type="checkbox" checked={!!gdprSettings.require_gdpr_consent} onChange={(e) => setGdprSettings({ ...gdprSettings, require_gdpr_consent: e.target.checked })} disabled={demoMode} />
               Require explicit GDPR consent on forms
             </label>
-            <textarea className="luxury-modal-input" rows={3} style={{ width: '100%' }} value={gdprSettings.gdpr_consent_text || ''} onChange={(e) => setGdprSettings({ ...gdprSettings, gdpr_consent_text: e.target.value })} placeholder={DEFAULT_CONSENT} />
-            <input className="luxury-modal-input" style={{ width: '100%', marginTop: 8 }} placeholder="Privacy policy URL" value={gdprSettings.privacy_policy_url || ''} onChange={(e) => setGdprSettings({ ...gdprSettings, privacy_policy_url: e.target.value })} />
+            <textarea className="luxury-modal-input" rows={3} style={{ width: '100%' }} value={gdprSettings.gdpr_consent_text || ''} onChange={(e) => setGdprSettings({ ...gdprSettings, gdpr_consent_text: e.target.value })} placeholder={DEFAULT_CONSENT} readOnly={demoMode} />
+            <input className="luxury-modal-input" style={{ width: '100%', marginTop: 8 }} placeholder="Privacy policy URL" value={gdprSettings.privacy_policy_url || ''} onChange={(e) => setGdprSettings({ ...gdprSettings, privacy_policy_url: e.target.value })} readOnly={demoMode} />
+            {!demoMode && (
             <button type="button" className="btn btn--primary" style={{ marginTop: 8 }} onClick={saveGdprSettings}>Save settings</button>
+            )}
           </div>
           <div className="camp-card">
             <h2 style={{ fontSize: 16, marginTop: 0 }}>Retention policy</h2>
             <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
-              <input type="number" className="luxury-modal-input" value={retentionDays} onChange={(e) => setRetentionDays(Number(e.target.value))} style={{ width: 120 }} />
+              <input type="number" className="luxury-modal-input" value={retentionDays} onChange={(e) => setRetentionDays(Number(e.target.value))} style={{ width: 120 }} readOnly={demoMode} />
               <span>days inactive → auto-delete</span>
+              {!demoMode && (
               <button type="button" className="btn btn--secondary btn--sm" onClick={addRetention}>Add policy</button>
+              )}
             </div>
           </div>
           <div className="camp-card">
             <h2 style={{ fontSize: 16, marginTop: 0 }}>Privacy policy version</h2>
-            <input className="luxury-modal-input" placeholder="Version e.g. 1.0" value={policyVersion} onChange={(e) => setPolicyVersion(e.target.value)} />
-            <textarea className="luxury-modal-input" rows={6} style={{ width: '100%', marginTop: 8 }} placeholder="Policy content (markdown or HTML)" value={policyContent} onChange={(e) => setPolicyContent(e.target.value)} />
+            <input className="luxury-modal-input" placeholder="Version e.g. 1.0" value={policyVersion} onChange={(e) => setPolicyVersion(e.target.value)} readOnly={demoMode} />
+            <textarea className="luxury-modal-input" rows={6} style={{ width: '100%', marginTop: 8 }} placeholder="Policy content (markdown or HTML)" value={policyContent} onChange={(e) => setPolicyContent(e.target.value)} readOnly={demoMode} />
+            {!demoMode && (
             <button type="button" className="btn btn--primary" style={{ marginTop: 8 }} onClick={publishPolicy}>Publish</button>
+            )}
           </div>
           <div className="camp-card">
             <h2 style={{ fontSize: 16, marginTop: 0 }}>Data requests ({gdprRequests.length})</h2>

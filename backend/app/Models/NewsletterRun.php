@@ -2,6 +2,8 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\UsesDemoConnection;
+
 use App\Contracts\Sendable;
 use App\Models\Concerns\HasBlastSends;
 use Illuminate\Database\Eloquent\Model;
@@ -13,6 +15,8 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  */
 class NewsletterRun extends Model implements Sendable
 {
+    use UsesDemoConnection;
+
     use HasBlastSends;
 
     protected $fillable = [

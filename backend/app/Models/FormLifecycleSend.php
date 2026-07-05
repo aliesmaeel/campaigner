@@ -2,11 +2,15 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\UsesDemoConnection;
+
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class FormLifecycleSend extends Model
 {
+    use UsesDemoConnection;
+
     protected $fillable = [
         'form_lifecycle_enrollment_id',
         'form_lifecycle_step_id',

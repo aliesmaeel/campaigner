@@ -8,6 +8,7 @@ import OnboardingHost, { resolveTourForHelp } from './OnboardingHost';
 import { OnboardingHelpButton } from './OnboardingTour';
 import { FaAddressBook, FaBuilding, FaBars, FaChevronRight, FaChevronDown, FaSun, FaMoon, FaEnvelope, FaPaperPlane, FaRegNewspaper, FaSignOutAlt, FaUserCircle, FaUserShield, FaUsers, FaCreditCard, FaWallet, FaChartBar, FaChartLine, FaFileInvoiceDollar, FaShieldAlt, FaPaintBrush, FaAt, FaHome, FaPlug, FaCog, FaServer, FaTag, FaVial, FaFileAlt } from 'react-icons/fa';
 import { useTheme } from '../hooks/useTheme';
+import { getAuthToken, isDemoMode, exitDemoSession, getDemoWorkspace, getDemoSentCampaignId } from '../utils/authToken';
 
 const Layout = ({ children, title }) => {
   const navigate = useNavigate();
@@ -20,26 +21,28 @@ const Layout = ({ children, title }) => {
   const [dropdownOpen, setDropdownOpen] = useState(false);
   const [workspaceCount, setWorkspaceCount] = useState(0);
   const dropdownRef = useRef(null);
-  const workspace = JSON.parse(localStorage.getItem('currentWorkspace') || 'null');
+  const demoMode = isDemoMode();
+  const demoWorkspace = getDemoWorkspace();
+  const workspace = demoWorkspace || JSON.parse(localStorage.getItem('currentWorkspace') || 'null');
   const wsId = workspaceId || workspace?.id;
+  const sentCampaignId = getDemoSentCampaignId();
 
   useEffect(() => {
-    const token = localStorage.getItem('token');
+    const token = getAuthToken();
     if (!token) return;
-    const headers = { Authorization: `Bearer ${token}` };
-    axios.get(`${API_BASE}/auth/me`, { headers })
+    axios.get(`${API_BASE}/auth/me`)
       .then(r => setUser(r.data.user ?? r.data)).catch(() => {});
-    axios.get(`${API_BASE}/billing/status`, { headers })
+    axios.get(`${API_BASE}/billing/status`)
       .then(r => setBilling(r.data)).catch(() => setBilling(null));
-  }, [location.pathname]); // refresh after navigation (e.g. returning from checkout)
+  }, [location.pathname, demoMode]);
 
   useEffect(() => {
-    const token = localStorage.getItem('token');
-    if (!token || !/^\/workspaces\/?$/.test(location.pathname)) return;
-    axios.get(`${API_BASE}/workspaces`, { headers: { Authorization: `Bearer ${token}` } })
+    const token = getAuthToken();
+    if (!token || demoMode || !/^\/workspaces\/?$/.test(location.pathname)) return;
+    axios.get(`${API_BASE}/workspaces`)
       .then((r) => setWorkspaceCount((r.data || []).length))
       .catch(() => setWorkspaceCount(0));
-  }, [location.pathname]);
+  }, [location.pathname, demoMode]);
 
   useEffect(() => {
     const handleClickOutside = (e) => {
@@ -57,7 +60,7 @@ const Layout = ({ children, title }) => {
   useEffect(() => {
     const HEARTBEAT_MS = 20000;
     const sendPing = () => {
-      const token = localStorage.getItem('token');
+      const token = getAuthToken();
       if (!token || document.hidden) return;
       fetch(`${API_BASE}/presence/ping`, {
         method: 'POST',
@@ -66,7 +69,7 @@ const Layout = ({ children, title }) => {
       }).catch(() => {});
     };
     const sendOffline = () => {
-      const token = localStorage.getItem('token');
+      const token = getAuthToken();
       if (!token) return;
       fetch(`${API_BASE}/presence/offline`, {
         method: 'POST',
@@ -92,6 +95,11 @@ const Layout = ({ children, title }) => {
   }, []);
 
   const handleLogout = () => {
+    if (demoMode) {
+      exitDemoSession();
+      navigate('/');
+      return;
+    }
     localStorage.removeItem('token');
     localStorage.removeItem('currentWorkspace');
     navigate('/login');
@@ -124,16 +132,40 @@ const Layout = ({ children, title }) => {
     ] : []),
   ];
 
-  const sendChildren = wsId ? [
-    { icon: FaEnvelope, label: 'Campaigns', path: `/workspaces/${wsId}/campaigns`, tourKey: NAV_TOUR.Campaigns },
-    { icon: FaRegNewspaper, label: 'Newsletters', path: `/workspaces/${wsId}/newsletters` },
-    { icon: FaVial, label: 'Send test email', path: `/workspaces/${wsId}/test-emails` },
-  ] : [];
+  const sendChildren = wsId ? (
+    demoMode
+      ? [{ icon: FaEnvelope, label: 'Campaigns', path: `/workspaces/${wsId}/campaigns`, tourKey: NAV_TOUR.Campaigns }]
+      : [
+          { icon: FaEnvelope, label: 'Campaigns', path: `/workspaces/${wsId}/campaigns`, tourKey: NAV_TOUR.Campaigns },
+          { icon: FaRegNewspaper, label: 'Newsletters', path: `/workspaces/${wsId}/newsletters` },
+          { icon: FaVial, label: 'Send test email', path: `/workspaces/${wsId}/test-emails` },
+        ]
+  ) : [];
 
   const isSendPath = (path) =>
     path.includes('/campaigns') || path.includes('/newsletters') || path.includes('/test-emails');
 
-  const navItems = [
+  const navItems = demoMode ? [
+    ...(wsId ? [
+      { icon: FaAddressBook, label: 'Contacts', path: `/workspaces/${wsId}/contacts`, tourKey: NAV_TOUR.Contacts },
+      { icon: FaTag, label: 'Tags', path: `/workspaces/${wsId}/tags` },
+      {
+        icon: FaPaperPlane,
+        label: 'Send',
+        path: `/workspaces/${wsId}/campaigns`,
+        tourKey: NAV_TOUR.Campaigns,
+        children: sendChildren,
+      },
+      { icon: FaChartLine, label: 'Reports', path: `/workspaces/${wsId}/reports${sentCampaignId ? `/${sentCampaignId}` : ''}` },
+      { icon: FaPaintBrush, label: 'Templates', path: `/workspaces/${wsId}/templates`, tourKey: NAV_TOUR.Templates },
+      { icon: FaUsers, label: 'Members', path: `/workspaces/${wsId}/members` },
+    ] : []),
+    { icon: FaChartBar, label: 'Usage', path: '/usage' },
+    {
+      icon: FaCog, label: 'Settings', path: settingsChildren[0].path, tourKey: NAV_TOUR['Email setup'],
+      children: settingsChildren,
+    },
+  ] : [
     { icon: FaBuilding, label: 'Workspaces', path: '/workspaces' },
     ...(wsId ? [
       { icon: FaAddressBook, label: 'Contacts',  path: `/workspaces/${wsId}/contacts`,  tourKey: NAV_TOUR.Contacts },
@@ -205,7 +237,7 @@ const Layout = ({ children, title }) => {
     <div className={`app-shell${theme === 'dark' ? ' theme-dark' : ''}`}>
       {!collapsed && <div className="sidebar-backdrop" onClick={closeSidebar} aria-hidden="true" />}
       <aside className={`sidebar${collapsed ? ' sidebar--collapsed' : ''}`}>
-        <div className="sidebar__brand" onClick={() => navigate('/workspaces')} title={SITE_NAME}>
+        <div className="sidebar__brand" onClick={() => navigate(demoMode && wsId ? `/workspaces/${wsId}/campaigns?demo=1` : '/workspaces')} title={SITE_NAME}>
           <BrandLogo size={36} className="sidebar__logo" />
           {!collapsed && <span className="sidebar__brand-name">{SITE_NAME}</span>}
           {!collapsed && (
@@ -332,7 +364,7 @@ const Layout = ({ children, title }) => {
               <button
                 type="button"
                 className="topbar__brand"
-                onClick={() => navigate('/workspaces')}
+                onClick={() => navigate(demoMode && wsId ? `/workspaces/${wsId}/campaigns?demo=1` : '/workspaces')}
                 title={SITE_NAME}
                 aria-label={SITE_NAME}
               >
@@ -372,11 +404,11 @@ const Layout = ({ children, title }) => {
                     </div>
                   </div>
                   <div className="topbar__dropdown-divider" />
-                  <button className="topbar__dropdown-item" onClick={() => { setDropdownOpen(false); navigate('/profile'); }}>
-                    <FaUserCircle /> Profile
+                  <button className="topbar__dropdown-item" onClick={() => { setDropdownOpen(false); if (!demoMode) navigate('/profile'); }}>
+                    <FaUserCircle /> {demoMode ? 'Demo session' : 'Profile'}
                   </button>
                   <button className="topbar__dropdown-item topbar__dropdown-item--danger" onClick={handleLogout}>
-                    <FaSignOutAlt /> Logout
+                    <FaSignOutAlt /> {demoMode ? 'Exit demo' : 'Logout'}
                   </button>
                 </div>
               )}
@@ -384,7 +416,21 @@ const Layout = ({ children, title }) => {
           </div>
         </header>
 
-        {billing?.usage && (
+        {demoMode && (
+          <div style={demoBanner.bar}>
+            <span>
+              You&apos;re exploring a live demo — changes aren&apos;t saved.
+              {sentCampaignId && wsId && (
+                <> Try the <button type="button" style={demoBanner.link} onClick={() => navigate(`/workspaces/${wsId}/reports/${sentCampaignId}?demo=1`)}>Spring Sale report</button> or <button type="button" style={demoBanner.link} onClick={() => navigate(`/workspaces/${wsId}/campaigns/${sentCampaignId}/edit?demo=1`)}>email editor</button>.</>
+              )}
+            </span>
+            <button type="button" className="btn btn--primary btn--sm" onClick={() => navigate('/signup')}>
+              Create free account
+            </button>
+          </div>
+        )}
+
+        {!demoMode && billing?.usage && (
           <PlanStrip billing={billing} onManage={() => navigate('/billing/plans')} />
         )}
 
@@ -510,6 +556,30 @@ const ps = {
     background: 'transparent', border: '1px solid var(--border)',
     color: 'var(--text-primary)', cursor: 'pointer',
     padding: '6px 12px', borderRadius: 8, fontSize: 12, fontWeight: 600,
+  },
+};
+
+const demoBanner = {
+  bar: {
+    display: 'flex',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 16,
+    flexWrap: 'wrap',
+    padding: '10px 20px',
+    background: 'rgba(37,99,235,0.08)',
+    borderBottom: '1px solid rgba(37,99,235,0.2)',
+    fontSize: 13,
+    color: 'var(--text-primary)',
+  },
+  link: {
+    background: 'none',
+    border: 'none',
+    padding: 0,
+    color: '#2563EB',
+    fontWeight: 600,
+    cursor: 'pointer',
+    textDecoration: 'underline',
   },
 };
 

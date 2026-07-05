@@ -7,6 +7,7 @@ import { useParams } from 'react-router-dom';
 import DataTable from 'react-data-table-component';
 import * as XLSX from 'xlsx';
 import Layout from '../components/Layout';
+import { isDemoMode } from '../utils/authToken';
 
 const SkeletonRows = () => (
   <div className="skeleton-table">
@@ -28,6 +29,7 @@ const MAX_IMPORT_ROWS = 75000;
 
 const Contacts = () => {
   const { workspaceId } = useParams();
+  const demoMode = isDemoMode();
   const [contacts, setContacts] = useState([]);
   const [tags, setTags] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -799,12 +801,16 @@ const Contacts = () => {
           <button className="btn btn--secondary btn--sm" onClick={openExportModal}>
             <FaFileExcel /> Export
           </button>
-          <button type="button" className="btn btn--secondary btn--sm" data-tour="contacts-import" onClick={() => setShowImport(true)}>
-            <FaUpload /> Import
-          </button>
-          <button type="button" className="btn btn--primary btn--sm" data-tour="contacts-add" onClick={openCreateForm}>
-            <FaPlus /> Add Contact
-          </button>
+          {!demoMode && (
+            <>
+              <button type="button" className="btn btn--secondary btn--sm" data-tour="contacts-import" onClick={() => setShowImport(true)}>
+                <FaUpload /> Import
+              </button>
+              <button type="button" className="btn btn--primary btn--sm" data-tour="contacts-add" onClick={openCreateForm}>
+                <FaPlus /> Add Contact
+              </button>
+            </>
+          )}
         </div>
       </div>
 

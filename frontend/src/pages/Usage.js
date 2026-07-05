@@ -4,16 +4,17 @@ import axios from 'axios';
 import { Link } from 'react-router-dom';
 import { FaBuilding, FaAddressBook, FaEnvelope, FaArrowRight, FaCheckCircle } from 'react-icons/fa';
 import Layout from '../components/Layout';
+import { isDemoMode } from '../utils/authToken';
 
 
 
 export default function Usage() {
+  const demoMode = isDemoMode();
   const [billing, setBilling] = useState(null);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    const token = localStorage.getItem('token');
-    axios.get(`${API}/billing/status`, { headers: { Authorization: `Bearer ${token}` } })
+    axios.get(`${API}/billing/status`)
       .then(r => setBilling(r.data))
       .catch(() => setBilling(null))
       .finally(() => setLoading(false));
@@ -90,6 +91,7 @@ export default function Usage() {
         </div>
 
         {/* Footer hint */}
+        {!demoMode && (
         <div className="camp-card" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 16, flexWrap: 'wrap' }}>
           <div>
             <div style={{ fontWeight: 600, color: 'var(--text-primary)' }}>Need more capacity?</div>
@@ -101,6 +103,7 @@ export default function Usage() {
             View plans <FaArrowRight style={{ fontSize: 11 }} />
           </Link>
         </div>
+        )}
       </div>
     </Layout>
   );

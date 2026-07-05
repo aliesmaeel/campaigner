@@ -190,29 +190,4 @@ class WorkspaceApiKeyController extends Controller
             ]);
         }
     }
-
-    private function authorizeWorkspace(Workspace $workspace, ?string $permission = null): void
-    {
-        $user = request()->user();
-        if (! $user) {
-            abort(401);
-        }
-
-        if ($user->isSuperAdmin()) {
-            return;
-        }
-
-        if ($workspace->owner_id === $user->id) {
-            return;
-        }
-
-        $member = $workspace->workspaceUsers()->where('user_id', $user->id)->first();
-        if (! $member) {
-            abort(403);
-        }
-
-        if ($permission && ! in_array($permission, $member->effectivePermissions(), true)) {
-            abort(403);
-        }
-    }
 }

@@ -2,11 +2,15 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\UsesDemoConnection;
+
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class ContactConsent extends Model
 {
+    use UsesDemoConnection;
+
     protected $fillable = [
         'contact_id',
         'workspace_id',

@@ -3,6 +3,8 @@
 namespace App\Http\Controllers;
 
 use App\Services\SesDomainVerificationService;
+use App\Support\Demo;
+use App\Support\DemoUsage;
 use App\Support\WorkspaceSending;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -16,6 +18,10 @@ class SendingDomainController extends Controller
 
     public function show(Request $request): JsonResponse
     {
+        if (Demo::isDemoUser($request->user())) {
+            return response()->json(DemoUsage::sendingDomainStatus());
+        }
+
         $user = $request->user()->fresh();
 
         return response()->json($this->ses->statusForUser($user));

@@ -65,6 +65,7 @@ export default function EasyEmailEditor({
   toolbarTitle,
   backDisabled = false,
   onImportDesign,
+  readOnly = false,
 }) {
   const formApiRef = useRef(null);
   const frameRef = useRef(null);
@@ -182,6 +183,7 @@ export default function EasyEmailEditor({
           {toolbarTitle && (
             <span className="email-editor-toolbar__title">{toolbarTitle}</span>
           )}
+          {!readOnly && (
           <button
             type="button"
             className="email-editor-toolbar__action"
@@ -190,7 +192,8 @@ export default function EasyEmailEditor({
           >
             + Unsubscribe footer
           </button>
-          {workspaceId && (
+          )}
+          {workspaceId && !readOnly && (
             <button
               type="button"
               className="email-editor-toolbar__action"
@@ -200,7 +203,7 @@ export default function EasyEmailEditor({
               Image Gallery
             </button>
           )}
-          {onImportDesign && (
+          {onImportDesign && !readOnly && (
             <button
               type="button"
               className="email-editor-toolbar__action"
@@ -212,7 +215,7 @@ export default function EasyEmailEditor({
           )}
         </div>
         <div className="email-editor-toolbar__right">
-          {onSaveTemplate && (
+          {!readOnly && onSaveTemplate && (
             <button
               type="button"
               className="btn btn--secondary btn--sm"
@@ -222,9 +225,11 @@ export default function EasyEmailEditor({
               Save as Template
             </button>
           )}
+          {!readOnly && onSave && (
           <button type="button" className="btn btn--primary btn--sm" onClick={handleSave}>
             {saveLabel}
           </button>
+          )}
         </div>
       </div>
 

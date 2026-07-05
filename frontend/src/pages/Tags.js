@@ -5,6 +5,7 @@ import axios from 'axios';
 import { FaPlus, FaEdit, FaTrash, FaTag } from 'react-icons/fa';
 import { FiX } from 'react-icons/fi';
 import Layout from '../components/Layout';
+import { isDemoMode } from '../utils/authToken';
 
 const DEFAULT_COLOR = '#6366f1';
 
@@ -16,6 +17,7 @@ const emptyForm = () => ({
 
 export default function Tags() {
   const { workspaceId } = useParams();
+  const demoMode = isDemoMode();
   const [tags, setTags] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -154,9 +156,11 @@ export default function Tags() {
           </span>
         </div>
         <div className="page-toolbar__actions">
-          <button type="button" className="btn btn--primary btn--sm" onClick={openCreate}>
-            <FaPlus /> New tag
-          </button>
+          {!demoMode && (
+            <button type="button" className="btn btn--primary btn--sm" onClick={openCreate}>
+              <FaPlus /> New tag
+            </button>
+          )}
         </div>
       </div>
 
@@ -199,7 +203,7 @@ export default function Tags() {
                 ? 'Create tags to organize contacts and target campaigns.'
                 : 'Try a different search term.'}
             </p>
-            {tags.length === 0 && (
+            {tags.length === 0 && !demoMode && (
               <button type="button" className="btn btn--primary btn--sm" style={{ marginTop: 16 }} onClick={openCreate}>
                 <FaPlus /> Create your first tag
               </button>
@@ -242,6 +246,7 @@ export default function Tags() {
                     {(tag.contacts_count ?? 0).toLocaleString()}
                   </td>
                   <td style={{ textAlign: 'right' }}>
+                    {!demoMode && (
                     <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end' }}>
                       <button
                         type="button"
@@ -261,6 +266,7 @@ export default function Tags() {
                         <FaTrash />
                       </button>
                     </div>
+                    )}
                   </td>
                 </tr>
               ))}

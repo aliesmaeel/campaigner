@@ -2,15 +2,21 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\UsesDemoConnection;
+
+use App\Support\DemoContext;
 use Illuminate\Database\Eloquent\Model;
 
 class Workspace extends Model
 {
+    use UsesDemoConnection;
+
     protected $fillable = [
         'name',
         'slug',
         'owner_id',
         'logo_url',
+        'is_demo',
         'require_gdpr_consent',
         'gdpr_consent_text',
         'privacy_policy_url',
@@ -18,6 +24,12 @@ class Workspace extends Model
 
     public function owner()
     {
+        if (app(DemoContext::class)->isActive()) {
+            return $this->belongsTo(User::class, 'owner_id')->setModel(
+                (new User())->setConnection(app(DemoContext::class)->connection())
+            );
+        }
+
         return $this->belongsTo(User::class, 'owner_id');
     }
 
@@ -89,6 +101,7 @@ class Workspace extends Model
     protected function casts(): array
     {
         return [
+            'is_demo' => 'boolean',
             'require_gdpr_consent' => 'boolean',
         ];
     }

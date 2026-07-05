@@ -148,17 +148,4 @@ class ContactTagController extends Controller
 
         return response()->json($contacts);
     }
-
-    /**
-     * Authorize workspace access for the authenticated user.
-     */
-    private function authorizeWorkspaceAccess(Workspace $workspace): void
-    {
-        $user = auth()->user();
-
-        if ($workspace->owner_id !== $user->id &&
-            !$workspace->users()->where('user_id', $user->id)->exists()) {
-            abort(403, 'Unauthorized access to workspace');
-        }
-    }
 }

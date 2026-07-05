@@ -2,12 +2,16 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\UsesDemoConnection;
+
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\MorphTo;
 
 class EmailEngagementEvent extends Model
 {
+    use UsesDemoConnection;
+
     protected $fillable = [
         'email_send_id', 'sendable_type', 'sendable_id', 'workspace_id',
         'contact_id', 'email', 'ses_message_id',

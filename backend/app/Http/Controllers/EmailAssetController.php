@@ -95,15 +95,4 @@ class EmailAssetController extends Controller
 
         return response()->json(['message' => 'Asset deleted']);
     }
-
-    private function authorizeWorkspaceAccess(Workspace $workspace): void
-    {
-        $user = auth()->user();
-        if (
-            $workspace->owner_id !== $user->id &&
-            !$workspace->users()->where('user_id', $user->id)->exists()
-        ) {
-            abort(403, 'Unauthorized');
-        }
-    }
 }

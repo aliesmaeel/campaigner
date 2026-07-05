@@ -2,6 +2,8 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\UsesDemoConnection;
+
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -9,8 +11,10 @@ use Illuminate\Database\Eloquent\Relations\MorphTo;
 
 class EmailSend extends Model
 {
+    use UsesDemoConnection;
+
     protected $fillable = [
-        'sendable_type', 'sendable_id', 'workspace_id', 'contact_id', 'email',
+        'sendable_type', 'sendable_id', 'workspace_id', 'contact_id', 'email', 'ab_variant',
         'status', 'ses_message_id', 'error', 'sent_at',
     ];
 

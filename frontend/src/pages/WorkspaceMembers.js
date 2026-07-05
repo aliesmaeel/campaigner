@@ -4,8 +4,7 @@ import { useParams } from 'react-router-dom';
 import axios from 'axios';
 import { FaUserPlus, FaTrash, FaCheck } from 'react-icons/fa';
 import Layout from '../components/Layout';
-
-
+import { isDemoMode } from '../utils/authToken';
 
 const PERMISSION_LABELS = {
   'contacts.read':    'View contacts',
@@ -25,6 +24,7 @@ const PERMISSION_LABELS = {
 
 const WorkspaceMembers = () => {
   const { workspaceId } = useParams();
+  const demoMode = isDemoMode();
   const [members, setMembers] = useState([]);
   const [catalog, setCatalog] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -158,9 +158,11 @@ const WorkspaceMembers = () => {
           </span>
         </div>
         <div className="page-toolbar__actions">
-          <button className="btn btn--primary btn--sm" onClick={() => setInviteOpen(true)}>
-            <FaUserPlus /> Invite member
-          </button>
+          {!demoMode && (
+            <button className="btn btn--primary btn--sm" onClick={() => setInviteOpen(true)}>
+              <FaUserPlus /> Invite member
+            </button>
+          )}
         </div>
       </div>
 
@@ -192,6 +194,8 @@ const WorkspaceMembers = () => {
                   <td>
                     {m.role === 'owner' ? (
                       <span className="role-pill role-pill--owner">owner</span>
+                    ) : demoMode ? (
+                      <span className="role-pill">{m.role}</span>
                     ) : (
                       <select
                         className="luxury-modal-input"
@@ -208,7 +212,7 @@ const WorkspaceMembers = () => {
                     {m.permissions.length} {m.permissions_overridden ? '(custom)' : '(role default)'}
                   </td>
                   <td style={{ textAlign: 'right', display: 'flex', gap: 8, justifyContent: 'flex-end' }}>
-                    {m.role !== 'owner' && (
+                    {!demoMode && m.role !== 'owner' && (
                       <>
                         <button className="btn btn--secondary btn--sm" onClick={() => startEdit(m)}>
                           Edit permissions

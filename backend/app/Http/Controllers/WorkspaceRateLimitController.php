@@ -109,19 +109,4 @@ class WorkspaceRateLimitController extends Controller
 
         return response()->json($blocks);
     }
-
-    private function authorizeWorkspace(Workspace $workspace): void
-    {
-        $user = request()->user();
-        if (! $user) {
-            abort(401);
-        }
-
-        $isMember = $workspace->owner_id === $user->id
-            || $workspace->workspaceUsers()->where('user_id', $user->id)->exists();
-
-        if (! $isMember && ! $user->isSuperAdmin()) {
-            abort(403);
-        }
-    }
 }
