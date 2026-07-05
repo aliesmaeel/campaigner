@@ -203,6 +203,38 @@ export default function CampaignReport({
         </div>
       ) : engagement ? (
         <div className="campaign-report__grid">
+          {engagement.ab && (
+            <div className="camp-card camp-card--full" style={{ gridColumn: '1 / -1' }}>
+              <h4 className="campaign-report-chart__title">Subject A/B test</h4>
+              <p style={{ fontSize: 13, color: 'var(--text-muted)', margin: '0 0 16px' }}>
+                Split: {engagement.ab.split_percent}% Subject A / {100 - engagement.ab.split_percent}% Subject B
+                {engagement.ab.winner && (
+                  <span style={{ marginLeft: 8, color: '#059669', fontWeight: 600 }}>
+                    Leading: Variant {engagement.ab.winner.toUpperCase()} (by open rate)
+                  </span>
+                )}
+              </p>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 12 }}>
+                {['a', 'b'].map((v) => {
+                  const stats = engagement.ab.variants?.[v];
+                  const subject = v === 'a' ? engagement.ab.subject_a : engagement.ab.subject_b;
+                  return (
+                    <div key={v} style={{ border: '1px solid var(--border)', borderRadius: 10, padding: 14 }}>
+                      <div style={{ fontSize: 11, fontWeight: 700, color: 'var(--text-muted)', marginBottom: 4 }}>
+                        VARIANT {v.toUpperCase()}
+                      </div>
+                      <div style={{ fontSize: 13, fontWeight: 600, marginBottom: 10, lineHeight: 1.4 }}>{subject}</div>
+                      <div style={{ fontSize: 13, color: 'var(--text-muted)' }}>
+                        Delivered: {stats?.delivered?.toLocaleString() ?? 0}
+                      </div>
+                      <div style={{ fontSize: 13 }}>Open rate: {pct(stats?.open_rate)}</div>
+                      <div style={{ fontSize: 13 }}>Click rate: {pct(stats?.click_rate)}</div>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          )}
           <div className="campaign-report__col campaign-report__col--stats">
             <StatSection
               title="Delivery"

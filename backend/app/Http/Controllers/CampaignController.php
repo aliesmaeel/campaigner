@@ -103,6 +103,9 @@ class CampaignController extends Controller
             $rules['audience_emails']   = 'sometimes|array|min:1|max:' . Campaign::MAX_TEST_RECIPIENTS;
             $rules['audience_emails.*'] = 'email|max:255';
         } else {
+            $rules['ab_enabled']        = 'sometimes|boolean';
+            $rules['subject_b']         = 'nullable|string|max:255|required_if:ab_enabled,true';
+            $rules['ab_split_percent']  = 'nullable|integer|min:10|max:90';
             $rules['audience_type']      = 'sometimes|in:all,tags';
             $rules['audience_tag_ids']   = 'nullable|array';
             $rules['audience_tag_ids.*'] = 'exists:contact_tags,id';
@@ -125,6 +128,10 @@ class CampaignController extends Controller
             'name', 'subject', 'from_name', 'from_email', 'reply_to',
             'content_html', 'content_json', 'scheduled_at',
         ]);
+
+        if (!$this->isTestMode) {
+            $data = array_merge($data, $request->only(['ab_enabled', 'subject_b', 'ab_split_percent']));
+        }
 
         if ($this->isTestMode) {
             if ($request->has('audience_emails')) {
@@ -530,15 +537,6 @@ class CampaignController extends Controller
 
         if ((bool) $campaign->is_test !== $this->isTestMode) {
             abort(404, 'Campaign not found');
-        }
-    }
-
-    private function authorizeWorkspaceAccess(Workspace $workspace): void
-    {
-        $user = auth()->user();
-        if ($workspace->owner_id !== $user->id &&
-            !$workspace->users()->where('user_id', $user->id)->exists()) {
-            abort(403, 'Unauthorized access to workspace');
         }
     }
 }

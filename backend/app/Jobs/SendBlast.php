@@ -4,6 +4,7 @@ namespace App\Jobs;
 
 use App\Contracts\Sendable;
 use App\Mail\CampaignMail;
+use App\Models\Campaign;
 use App\Models\Contact;
 use App\Models\EmailSend;
 use App\Support\CampaignAudience;
@@ -33,6 +34,12 @@ class SendBlast implements ShouldQueue
 
         if (!$workspace || !WorkspaceSending::canSendCampaigns($workspace)) {
             Log::warning('Blast send aborted: sending domain not verified', $logCtx);
+            $blast->update(['status' => 'draft']);
+            return;
+        }
+
+        if (\App\Support\Demo::isDemoWorkspace($workspace)) {
+            Log::warning('Blast send aborted: demo workspace', $logCtx);
             $blast->update(['status' => 'draft']);
             return;
         }
@@ -147,6 +154,7 @@ class SendBlast implements ShouldQueue
         array $logCtx,
     ): array {
         $configSet = $workspace?->owner?->ses_configuration_set;
+        $abVariant = $this->assignAbVariant($blast, $email);
 
         $log = EmailSend::create([
             'sendable_type' => $blast->getMorphClass(),
@@ -154,12 +162,13 @@ class SendBlast implements ShouldQueue
             'workspace_id'  => $blast->workspace_id,
             'contact_id'    => $contactId,
             'email'         => $email,
+            'ab_variant'    => $abVariant,
             'status'        => 'queued',
         ]);
 
         try {
             $html    = CampaignMail::renderForContact($blast, $contact);
-            $subject = CampaignMail::personalizedSubject($blast, $contact);
+            $subject = CampaignMail::personalizedSubject($blast, $contact, $abVariant);
             $plain   = EmailHtml::plainTextSnippet($html);
 
             $sentMessage = Mail::html($html, function ($message) use ($blast, $email, $subject, $plain, $configSet) {
@@ -201,5 +210,17 @@ class SendBlast implements ShouldQueue
 
             return [false];
         }
+    }
+
+    private function assignAbVariant(Sendable $blast, string $email): ?string
+    {
+        if (!$blast instanceof Campaign || !$blast->ab_enabled || empty($blast->subject_b)) {
+            return null;
+        }
+
+        $pct = max(10, min(90, (int) ($blast->ab_split_percent ?? 50)));
+        $bucket = crc32(strtolower(trim($email))) % 100;
+
+        return $bucket < $pct ? 'a' : 'b';
     }
 }

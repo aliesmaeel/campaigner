@@ -52,9 +52,14 @@ class CampaignMail extends Mailable
         return (new self($blast, $contact))->renderBodyHtml();
     }
 
-    public static function personalizedSubject(Sendable $blast, Contact $contact): string
+    public static function personalizedSubject(Sendable $blast, Contact $contact, ?string $abVariant = null): string
     {
-        return strtr($blast->subject ?? '', self::mergeTags($contact));
+        $subject = $blast->subject ?? '';
+        if ($abVariant === 'b' && !empty($blast->ab_enabled) && !empty($blast->subject_b)) {
+            $subject = $blast->subject_b;
+        }
+
+        return strtr($subject, self::mergeTags($contact));
     }
 
     public function envelope(): Envelope

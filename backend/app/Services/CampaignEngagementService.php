@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Contracts\Sendable;
+use App\Models\Campaign;
 use App\Models\Contact;
 use App\Models\EmailEngagementEvent;
 use App\Models\EmailSend;
@@ -15,10 +16,16 @@ class CampaignEngagementService
     {
         $summary = $this->summary($blast);
 
-        return [
+        $payload = [
             'summary' => $summary,
             'links'   => $this->linkPerformance($blast, (int) $summary['delivered'], (int) $summary['recipients']),
         ];
+
+        if ($blast instanceof Campaign && $blast->ab_enabled) {
+            $payload['ab'] = $this->abResults($blast);
+        }
+
+        return $payload;
     }
 
     public function summary(Sendable $blast): array
@@ -64,6 +71,60 @@ class CampaignEngagementService
             'complaint_rate'     => $attempted > 0 ? round(100 * $complained / $attempted, 3) : 0.0,
             'unsubscribe_rate'   => $rate($unsubscribes, $delivered),
             'sent_at'            => $blast->sent_at?->toIso8601String(),
+        ];
+    }
+
+    public function abResults(Campaign $campaign): array
+    {
+        $variants = [];
+        $bestVariant = null;
+        $bestOpenRate = -1.0;
+
+        foreach (['a', 'b'] as $variant) {
+            $stats = $this->variantSummary($campaign, $variant);
+            $variants[$variant] = $stats;
+            if ($stats['delivered'] > 0 && $stats['open_rate'] > $bestOpenRate) {
+                $bestOpenRate = $stats['open_rate'];
+                $bestVariant = $variant;
+            }
+        }
+
+        return [
+            'enabled' => true,
+            'split_percent' => (int) ($campaign->ab_split_percent ?? 50),
+            'subject_a' => $campaign->subject,
+            'subject_b' => $campaign->subject_b,
+            'variants' => $variants,
+            'winner' => $bestVariant,
+        ];
+    }
+
+    private function variantSummary(Campaign $campaign, string $variant): array
+    {
+        $sendIds = EmailSend::where('sendable_type', $campaign->getMorphClass())
+            ->where('sendable_id', $campaign->getKey())
+            ->where('ab_variant', $variant)
+            ->pluck('id');
+
+        $delivered = EmailSend::whereIn('id', $sendIds)->where('status', 'sent')->count();
+        $base = EmailEngagementEvent::where('sendable_type', $campaign->getMorphClass())
+            ->where('sendable_id', $campaign->getKey())
+            ->whereIn('email_send_id', $sendIds);
+
+        $uniqueOpens = (clone $base)->where('event_type', 'open')->distinct('email')->count('email');
+        $uniqueClicks = (clone $base)->where('event_type', 'click')->distinct('email')->count('email');
+
+        $rate = static fn (int|float $num, int|float $den): float => $den > 0
+            ? round(100 * $num / $den, 2)
+            : 0.0;
+
+        return [
+            'recipients' => $sendIds->count(),
+            'delivered' => $delivered,
+            'unique_opens' => $uniqueOpens,
+            'unique_clicks' => $uniqueClicks,
+            'open_rate' => $rate($uniqueOpens, $delivered),
+            'click_rate' => $rate($uniqueClicks, $delivered),
         ];
     }
 

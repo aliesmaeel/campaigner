@@ -10,6 +10,7 @@ import ImportHtmlModal from '../components/ImportHtmlModal';
 import { TEMPLATES } from '../email-editor/emailStarters';
 import { loadProTemplateManifest, loadProTemplateData } from '../email-editor/proTemplates';
 import { suggestedFromEmail } from '../utils/suggestedFromEmail';
+import { isDemoMode } from '../utils/authToken';
 import { TIMEZONES } from './Newsletters';
 
 export { TEMPLATES };
@@ -47,6 +48,8 @@ export default function CampaignEditor() {
     ? `/workspaces/${workspaceId}/test-emails/reports/${campaignId}`
     : `/workspaces/${workspaceId}/reports/${campaignId}`;
 
+  const demoMode = isDemoMode();
+
   const [campaign, setCampaign] = useState(null);
   const [loading, setLoading]   = useState(true);
   const [step, setStep]         = useState(0); // 0=Details 1=Design 2=Audience/Recipients 3=Review
@@ -57,6 +60,9 @@ export default function CampaignEditor() {
 
   // Step 0 — details (mirror campaign fields for editing)
   const [details, setDetails] = useState({ name: '', subject: '', from_name: '', from_email: '', reply_to: '' });
+  const [abEnabled, setAbEnabled] = useState(false);
+  const [subjectB, setSubjectB] = useState('');
+  const [abSplitPercent, setAbSplitPercent] = useState(50);
 
   // Step 1 — design
   const [selectedTemplate, setSelectedTemplate]   = useState(null);
@@ -162,6 +168,7 @@ export default function CampaignEditor() {
   }, [sendingStatus, campaign]);
 
   const isSent = campaign?.status === 'sent';
+  const viewOnly = isSent || demoMode;
 
   const loadCampaign = async () => {
     try {
@@ -173,6 +180,11 @@ export default function CampaignEditor() {
       setCampaign(c);
       fromEmailManual.current = Boolean(c.from_email);
       setDetails({ name: c.name, subject: c.subject, from_name: c.from_name, from_email: c.from_email, reply_to: c.reply_to || '' });
+      if (!isTest) {
+        setAbEnabled(Boolean(c.ab_enabled));
+        setSubjectB(c.subject_b || '');
+        setAbSplitPercent(c.ab_split_percent ?? 50);
+      }
       setSavedHtml(c.content_html || '');
       setSavedJson(c.content_json ? JSON.stringify(c.content_json) : '');
       setAudienceType(c.audience_type || (isTest ? 'emails' : 'all'));
@@ -248,9 +260,15 @@ export default function CampaignEditor() {
     setSaving(true);
     setError(null);
     try {
+      const payload = { ...details };
+      if (!isTest) {
+        payload.ab_enabled = abEnabled;
+        payload.subject_b = abEnabled ? subjectB : null;
+        payload.ab_split_percent = abEnabled ? abSplitPercent : 50;
+      }
       await axios.put(
         `${API_BASE}/workspaces/${workspaceId}/${resource}/${campaignId}`,
-        details,
+        payload,
         { headers: headers() }
       );
       setStep(1);
@@ -415,13 +433,14 @@ export default function CampaignEditor() {
             initialHtml={editorInit.html}
             initialJson={editorInit.json || null}
             subject={details.subject}
-            onSave={handleDesignSave}
-            onSaveTemplate={handleSaveTemplate}
+            onSave={viewOnly ? undefined : handleDesignSave}
+            onSaveTemplate={viewOnly ? undefined : handleSaveTemplate}
             workspaceId={workspaceId}
             onBack={() => setEditorMode(false)}
             backLabel="← Back"
             toolbarTitle={details.name}
-            onImportDesign={handleEditorHtmlImport}
+            onImportDesign={viewOnly ? undefined : handleEditorHtmlImport}
+            readOnly={viewOnly}
           />
         </div>
 
@@ -488,7 +507,7 @@ export default function CampaignEditor() {
 
       {error && <div className="import-error-msg" style={{ marginBottom: 16 }}>{error}</div>}
 
-      {!isSent && (
+      {!viewOnly && (
         <SendingDomainBanner status={sendingStatus} />
       )}
 
@@ -503,15 +522,56 @@ export default function CampaignEditor() {
           )}
           <div className="luxury-modal-field">
             <label className="luxury-modal-label">{isTest ? 'Name *' : 'Campaign Name *'}</label>
-            <input className="luxury-modal-input" value={details.name} onChange={e => setDetails({ ...details, name: e.target.value })} readOnly={isSent} />
+            <input className="luxury-modal-input" value={details.name} onChange={e => setDetails({ ...details, name: e.target.value })} readOnly={viewOnly} />
           </div>
           <div className="luxury-modal-field">
             <label className="luxury-modal-label">Email Subject *</label>
-            <input className="luxury-modal-input" value={details.subject} onChange={e => setDetails({ ...details, subject: e.target.value })} placeholder="Use {{name}} or {{email}} for personalisation" readOnly={isSent} />
+            <input className="luxury-modal-input" value={details.subject} onChange={e => setDetails({ ...details, subject: e.target.value })} placeholder="Use {{name}} or {{email}} for personalisation" readOnly={viewOnly} />
           </div>
+          {!isTest && !isSent && (
+            <>
+              <div className="luxury-modal-field" style={{ marginTop: 8 }}>
+                <label style={{ display: 'flex', alignItems: 'center', gap: 8, cursor: 'pointer', fontSize: 14 }}>
+                  <input
+                    type="checkbox"
+                    checked={abEnabled}
+                    onChange={e => setAbEnabled(e.target.checked)}
+                  />
+                  A/B test subject lines
+                </label>
+              </div>
+              {abEnabled && (
+                <>
+                  <div className="luxury-modal-field">
+                    <label className="luxury-modal-label">Subject B *</label>
+                    <input
+                      className="luxury-modal-input"
+                      value={subjectB}
+                      onChange={e => setSubjectB(e.target.value)}
+                      placeholder="Alternative subject line"
+                    />
+                  </div>
+                  <div className="luxury-modal-field">
+                    <label className="luxury-modal-label">Split for Subject A: {abSplitPercent}%</label>
+                    <input
+                      type="range"
+                      min={10}
+                      max={90}
+                      value={abSplitPercent}
+                      onChange={e => setAbSplitPercent(Number(e.target.value))}
+                      style={{ width: '100%' }}
+                    />
+                    <p style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 6 }}>
+                      {abSplitPercent}% get Subject A, {100 - abSplitPercent}% get Subject B.
+                    </p>
+                  </div>
+                </>
+              )}
+            </>
+          )}
           <div className="luxury-modal-field">
             <label className="luxury-modal-label">From Name *</label>
-            <input className="luxury-modal-input" value={details.from_name} onChange={e => handleFromNameChange(e.target.value)} readOnly={isSent} />
+            <input className="luxury-modal-input" value={details.from_name} onChange={e => handleFromNameChange(e.target.value)} readOnly={viewOnly} />
           </div>
           <div className="luxury-modal-field">
             <label className="luxury-modal-label">From Email *</label>
@@ -521,7 +581,7 @@ export default function CampaignEditor() {
               value={details.from_email}
               onChange={e => handleFromEmailChange(e.target.value)}
               placeholder={sendingStatus?.domain ? `news@${sendingStatus.domain}` : 'you@example.com'}
-              readOnly={isSent}
+              readOnly={viewOnly}
             />
             {sendingStatus?.domain && !isSent && (
               <p style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 6 }}>
@@ -531,7 +591,7 @@ export default function CampaignEditor() {
           </div>
           <div className="luxury-modal-field">
             <label className="luxury-modal-label">Reply-To <span style={{ color: 'var(--text-muted)', fontWeight: 400 }}>(optional)</span></label>
-            <input type="email" className="luxury-modal-input" value={details.reply_to} onChange={e => setDetails({ ...details, reply_to: e.target.value })} readOnly={isSent} />
+            <input type="email" className="luxury-modal-input" value={details.reply_to} onChange={e => setDetails({ ...details, reply_to: e.target.value })} readOnly={viewOnly} />
           </div>
           <div style={{ marginTop: 24, display: 'flex', justifyContent: 'flex-end' }}>
             {isSent ? (
@@ -543,7 +603,7 @@ export default function CampaignEditor() {
                 View Report →
               </button>
             ) : (
-              <button className="btn btn--primary" onClick={saveDetails} disabled={saving || !details.name || !details.subject || !details.from_name || !details.from_email}>
+              <button className="btn btn--primary" onClick={saveDetails} disabled={saving || !details.name || !details.subject || !details.from_name || !details.from_email || (abEnabled && !subjectB)}>
                 {saving ? 'Saving…' : 'Next: Design →'}
               </button>
             )}
@@ -560,7 +620,7 @@ export default function CampaignEditor() {
             <div style={{ marginBottom: 24 }}>
               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 12 }}>
                 <span style={{ fontSize: 14, color: '#22c55e', fontWeight: 600 }}>✓ Email design saved</span>
-                {!isSent && (
+                {!viewOnly && (
                   <button className="btn btn--secondary btn--sm" onClick={() => { setEditorInit({ html: savedHtml, json: savedJson }); setEditorMode(true); }}>Edit Design</button>
                 )}
               </div>
@@ -569,7 +629,7 @@ export default function CampaignEditor() {
                 title="Email Preview"
                 style={{ width: '100%', height: 400, border: '1px solid var(--glass-border)', borderRadius: 8, background: '#fff' }}
               />
-              {!isSent && (
+              {!viewOnly && (
                 <p style={{ fontSize: 13, color: 'var(--text-muted)', marginTop: 12, marginBottom: 0 }}>
                   Choose a different template below to replace your current design.
                 </p>
@@ -581,7 +641,7 @@ export default function CampaignEditor() {
             <p style={{ color: 'var(--text-muted)', fontSize: 14, marginBottom: 20 }}>Choose a starting template or start from scratch.</p>
           )}
 
-          {!isSent && (
+          {!viewOnly && (
             <section style={{ marginBottom: 24 }}>
               <p style={{ fontSize: 11, color: 'var(--text-muted)', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.06em', marginBottom: 12 }}>
                 Import
@@ -725,7 +785,7 @@ export default function CampaignEditor() {
                       <div className="template-card__desc">{t.description || 'Saved template'}</div>
                     </div>
                     {selectedTemplate === 'saved-' + t.id && <div className="template-card__check">✓</div>}
-                    {!isSent && (
+                    {!viewOnly && (
                     <button
                       className="template-card__del"
                       title="Delete template"
@@ -740,7 +800,7 @@ export default function CampaignEditor() {
 
           <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: 16 }}>
             <button className="btn btn--secondary" onClick={() => setStep(0)}>← Back</button>
-            {!isSent && (
+            {!viewOnly && (
               savedHtml && !hasNewTemplateSelection ? (
                 <button className="btn btn--primary" onClick={() => setStep(2)}>
                   {isTest ? 'Next: Recipients →' : 'Next: Audience →'}
@@ -772,7 +832,7 @@ export default function CampaignEditor() {
                   value={audienceEmailsText}
                   onChange={e => setAudienceEmailsText(e.target.value)}
                   placeholder={"you@example.com\nteammate@example.com"}
-                  readOnly={isSent}
+                  readOnly={viewOnly}
                   style={{ resize: 'vertical', fontFamily: 'inherit' }}
                 />
                 <p style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 6 }}>
@@ -828,7 +888,7 @@ export default function CampaignEditor() {
 
           <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: 16 }}>
             <button className="btn btn--secondary" onClick={() => setStep(1)}>← Back</button>
-            {!isSent && (
+            {!viewOnly && (
               <button
                 className="btn btn--primary"
                 onClick={saveAudience}
@@ -856,7 +916,9 @@ export default function CampaignEditor() {
             </div>
             <div className="camp-review-row">
               <span className="camp-review-label">Subject</span>
-              <span className="camp-review-value">{details.subject}</span>
+              <span className="camp-review-value">
+                {abEnabled ? `A: ${details.subject} · B: ${subjectB}` : details.subject}
+              </span>
             </div>
             <div className="camp-review-row">
               <span className="camp-review-label">From</span>
@@ -956,7 +1018,7 @@ export default function CampaignEditor() {
               >
                 ⬇ Download HTML preview
               </button>
-              {!isSent && (
+              {!viewOnly && (
               <button
                 className="btn btn--primary"
                 onClick={handleSend}
