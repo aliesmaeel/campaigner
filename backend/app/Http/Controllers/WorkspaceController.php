@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Jobs\SendWorkspaceInvitation;
 use App\Models\Workspace;
 use App\Models\WorkspaceInvitation;
 use App\Models\WorkspaceUser;
@@ -217,7 +218,7 @@ class WorkspaceController extends Controller
             'expires_at' => now()->addDays(7),
         ]);
 
-        // TODO: Send email
+        SendWorkspaceInvitation::dispatch($invitation->id, $user->id);
 
         return response()->json($invitation, 201);
     }
