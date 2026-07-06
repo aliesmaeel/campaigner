@@ -7,6 +7,7 @@ import { FaPlus, FaEdit, FaTrash, FaCopy, FaChartLine, FaVial } from 'react-icon
 import { FiX } from 'react-icons/fi';
 import Layout from '../components/Layout';
 import SendingDomainBanner from '../components/SendingDomainBanner';
+import { isDemoMode } from '../utils/authToken';
 
 const STATUS_META = {
   draft:     { label: 'Draft',     color: '#6b7280' },
@@ -31,6 +32,7 @@ const SkeletonRows = () => (
 export default function TestEmails() {
   const { workspaceId } = useParams();
   const navigate = useNavigate();
+  const demoMode = isDemoMode();
   const [items, setItems] = useState([]);
   const [loading, setLoading] = useState(true);
   const [totalRows, setTotalRows] = useState(0);
@@ -212,7 +214,7 @@ export default function TestEmails() {
           </span>
         </div>
         <div className="page-toolbar__actions">
-          {selectedIds.length > 0 && (
+          {!demoMode && selectedIds.length > 0 && (
             <button
               type="button"
               className="btn btn--danger btn--sm"
@@ -221,13 +223,15 @@ export default function TestEmails() {
               <FaTrash /> Delete ({selectedIds.length})
             </button>
           )}
-          <button type="button" className="btn btn--primary btn--sm" onClick={openCreateModal}>
-            <FaPlus /> New test email
-          </button>
+          {!demoMode && (
+            <button type="button" className="btn btn--primary btn--sm" onClick={openCreateModal}>
+              <FaPlus /> New test email
+            </button>
+          )}
         </div>
       </div>
 
-      <SendingDomainBanner status={sendingStatus} />
+      {!demoMode && <SendingDomainBanner status={sendingStatus} />}
 
       <div className="data-surface">
         {loading ? <SkeletonRows /> : items.length === 0 ? (
@@ -237,15 +241,18 @@ export default function TestEmails() {
             <p className="empty-state__text">
               Send a test to specific addresses and review delivery, opens, and clicks — without affecting campaign reports.
             </p>
-            <button className="btn btn--primary" onClick={openCreateModal}>
-              <FaPlus /> New test email
-            </button>
+            {!demoMode && (
+              <button className="btn btn--primary" onClick={openCreateModal}>
+                <FaPlus /> New test email
+              </button>
+            )}
           </div>
         ) : (
           <table className="camp-table">
             <thead>
               <tr>
                 <th className="camp-cell--check">
+                  {!demoMode && (
                   <input
                     type="checkbox"
                     className="camp-checkbox"
@@ -254,6 +261,7 @@ export default function TestEmails() {
                     onChange={toggleSelectAll}
                     aria-label="Select all test emails on this page"
                   />
+                  )}
                 </th>
                 <th>Test email</th>
                 <th>Status</th>
@@ -274,6 +282,7 @@ export default function TestEmails() {
                     onClick={() => navigate(`/workspaces/${workspaceId}/test-emails/${c.id}/edit`)}
                   >
                     <td className="camp-cell camp-cell--check" onClick={e => e.stopPropagation()}>
+                      {!demoMode && (
                       <input
                         type="checkbox"
                         className="camp-checkbox"
@@ -282,6 +291,7 @@ export default function TestEmails() {
                         onChange={() => toggleSelect(c.id)}
                         aria-label={`Select ${c.name}`}
                       />
+                      )}
                     </td>
                     <td className="camp-cell camp-cell--name">
                       <div className="camp-name">{c.name}</div>
@@ -306,9 +316,11 @@ export default function TestEmails() {
                         <button className="row-action row-action--edit" title="Edit" onClick={() => navigate(`/workspaces/${workspaceId}/test-emails/${c.id}/edit`)}>
                           <FaEdit />
                         </button>
-                        <button className="row-action" style={{ color: '#a78bfa' }} title="Duplicate" onClick={() => handleDuplicate(c)}>
-                          <FaCopy />
-                        </button>
+                        {!demoMode && (
+                          <button className="row-action" style={{ color: '#a78bfa' }} title="Duplicate" onClick={() => handleDuplicate(c)}>
+                            <FaCopy />
+                          </button>
+                        )}
                         {c.status === 'sent' && (
                           <button
                             className="row-action"
@@ -319,7 +331,7 @@ export default function TestEmails() {
                             <FaChartLine />
                           </button>
                         )}
-                        {deletable && (
+                        {deletable && !demoMode && (
                           <button className="row-action row-action--delete" title="Delete" onClick={() => setDeleteTarget(c)}>
                             <FaTrash />
                           </button>

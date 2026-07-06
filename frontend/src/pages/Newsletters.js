@@ -7,6 +7,7 @@ import { FaPlus, FaEdit, FaTrash, FaPause, FaPlay, FaRegNewspaper, FaPaperPlane,
 import { FiX } from 'react-icons/fi';
 import Layout from '../components/Layout';
 import SendingDomainBanner from '../components/SendingDomainBanner';
+import { isDemoMode } from '../utils/authToken';
 
 const STATUS_META = {
   active: { label: 'Active', color: '#22c55e' },
@@ -166,6 +167,7 @@ const SkeletonRows = () => (
 export default function Newsletters() {
   const { workspaceId } = useParams();
   const navigate = useNavigate();
+  const demoMode = isDemoMode();
   const [newsletters, setNewsletters] = useState([]);
   const [loading, setLoading] = useState(true);
   const [totalRows, setTotalRows] = useState(0);
@@ -329,13 +331,15 @@ export default function Newsletters() {
           </span>
         </div>
         <div className="page-toolbar__actions">
-          <button type="button" className="btn btn--primary btn--sm" onClick={openCreateModal}>
-            <FaPlus /> New Newsletter
-          </button>
+          {!demoMode && (
+            <button type="button" className="btn btn--primary btn--sm" onClick={openCreateModal}>
+              <FaPlus /> New Newsletter
+            </button>
+          )}
         </div>
       </div>
 
-      <SendingDomainBanner status={sendingStatus} />
+      {!demoMode && <SendingDomainBanner status={sendingStatus} />}
 
       <div className="campaign-stats-row">
         {[
@@ -358,9 +362,11 @@ export default function Newsletters() {
             <FaRegNewspaper className="empty-state__icon" />
             <h3 className="empty-state__title">No newsletters yet</h3>
             <p className="empty-state__text">Create a recurring newsletter to email your contacts automatically every week or month.</p>
-            <button className="btn btn--primary" onClick={openCreateModal}>
-              <FaPlus /> New Newsletter
-            </button>
+            {!demoMode && (
+              <button className="btn btn--primary" onClick={openCreateModal}>
+                <FaPlus /> New Newsletter
+              </button>
+            )}
           </div>
         ) : (
           <table className="camp-table">
@@ -416,25 +422,29 @@ export default function Newsletters() {
                         >
                           <FaChartLine />
                         </button>
-                        <button
-                          className="row-action"
-                          style={{ color: n.status === 'active' ? '#f59e0b' : '#22c55e' }}
-                          title={n.status === 'active' ? 'Pause' : 'Resume'}
-                          onClick={() => togglePause(n)}
-                        >
-                          {n.status === 'active' ? <FaPause /> : <FaPlay />}
-                        </button>
-                        <button
-                          className="row-action"
-                          style={{ color: '#6366f1' }}
-                          title="Send now"
-                          onClick={() => { setSendNowError(null); setSendNowTarget(n); }}
-                        >
-                          <FaPaperPlane />
-                        </button>
-                        <button className="row-action row-action--delete" title="Delete" onClick={() => setDeleteTarget(n)}>
-                          <FaTrash />
-                        </button>
+                        {!demoMode && (
+                          <>
+                            <button
+                              className="row-action"
+                              style={{ color: n.status === 'active' ? '#f59e0b' : '#22c55e' }}
+                              title={n.status === 'active' ? 'Pause' : 'Resume'}
+                              onClick={() => togglePause(n)}
+                            >
+                              {n.status === 'active' ? <FaPause /> : <FaPlay />}
+                            </button>
+                            <button
+                              className="row-action"
+                              style={{ color: '#6366f1' }}
+                              title="Send now"
+                              onClick={() => { setSendNowError(null); setSendNowTarget(n); }}
+                            >
+                              <FaPaperPlane />
+                            </button>
+                            <button className="row-action row-action--delete" title="Delete" onClick={() => setDeleteTarget(n)}>
+                              <FaTrash />
+                            </button>
+                          </>
+                        )}
                       </div>
                     </td>
                   </tr>

@@ -10,6 +10,7 @@ import ImportHtmlModal from '../components/ImportHtmlModal';
 import { TEMPLATES } from '../email-editor/emailStarters';
 import { loadProTemplateManifest, loadProTemplateData } from '../email-editor/proTemplates';
 import { suggestedFromEmail } from '../utils/suggestedFromEmail';
+import { isDemoMode } from '../utils/authToken';
 import { RecurrenceFields } from './Newsletters';
 
 const STEPS = ['Details', 'Design', 'Audience', 'Schedule'];
@@ -32,6 +33,8 @@ const scheduleLabel = (r) => {
 export default function NewsletterEditor() {
   const { workspaceId, newsletterId } = useParams();
   const navigate = useNavigate();
+  const demoMode = isDemoMode();
+  const viewOnly = demoMode;
 
   const [newsletter, setNewsletter] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -161,6 +164,10 @@ export default function NewsletterEditor() {
   };
 
   const saveDetails = async () => {
+    if (viewOnly) {
+      setStep(1);
+      return;
+    }
     setSaving(true);
     setError(null);
     try {
@@ -194,6 +201,10 @@ export default function NewsletterEditor() {
   };
 
   const saveAudience = async () => {
+    if (viewOnly) {
+      setStep(3);
+      return;
+    }
     setSaving(true);
     try {
       await axios.put(
@@ -363,13 +374,14 @@ export default function NewsletterEditor() {
             initialHtml={editorInit.html}
             initialJson={editorInit.json || null}
             subject={details.subject}
-            onSave={handleDesignSave}
-            onSaveTemplate={handleSaveTemplate}
+            onSave={viewOnly ? undefined : handleDesignSave}
+            onSaveTemplate={viewOnly ? undefined : handleSaveTemplate}
             workspaceId={workspaceId}
             onBack={() => setEditorMode(false)}
             backLabel="← Back"
             toolbarTitle={details.name}
-            onImportDesign={handleEditorHtmlImport}
+            onImportDesign={viewOnly ? undefined : handleEditorHtmlImport}
+            readOnly={viewOnly}
           />
         </div>
         {showSaveTemplateModal && (
@@ -426,7 +438,7 @@ export default function NewsletterEditor() {
         </div>
       )}
 
-      <SendingDomainBanner status={sendingStatus} />
+      {!demoMode && <SendingDomainBanner status={sendingStatus} />}
 
       {/* Step 0: Details */}
       {step === 0 && (
@@ -734,21 +746,25 @@ export default function NewsletterEditor() {
               <button type="button" className="btn btn--secondary" onClick={() => navigate(`/workspaces/${workspaceId}/newsletters/${newsletterId}/reports`)}>
                 📊 View reports
               </button>
-              <button type="button" className="btn btn--secondary" onClick={toggleStatus} disabled={busy}>
-                {status === 'active' ? '⏸ Pause' : '▶ Resume'}
-              </button>
-              <button
-                type="button"
-                className="btn btn--secondary"
-                onClick={() => setShowSendNow(true)}
-                disabled={busy || !savedHtml || !sendingStatus?.verified}
-                title={!sendingStatus?.verified ? 'Verify your sending domain in Email setup first' : undefined}
-              >
-                🚀 Send Now
-              </button>
-              <button className="btn btn--primary" onClick={saveSchedule} disabled={busy || !savedHtml}>
-                {busy ? 'Saving…' : 'Save Schedule'}
-              </button>
+              {!viewOnly && (
+                <>
+                  <button type="button" className="btn btn--secondary" onClick={toggleStatus} disabled={busy}>
+                    {status === 'active' ? '⏸ Pause' : '▶ Resume'}
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn--secondary"
+                    onClick={() => setShowSendNow(true)}
+                    disabled={busy || !savedHtml || !sendingStatus?.verified}
+                    title={!sendingStatus?.verified ? 'Verify your sending domain in Email setup first' : undefined}
+                  >
+                    🚀 Send Now
+                  </button>
+                  <button className="btn btn--primary" onClick={saveSchedule} disabled={busy || !savedHtml}>
+                    {busy ? 'Saving…' : 'Save Schedule'}
+                  </button>
+                </>
+              )}
             </div>
           </div>
         </div>

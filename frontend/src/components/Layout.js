@@ -132,15 +132,11 @@ const Layout = ({ children, title }) => {
     ] : []),
   ];
 
-  const sendChildren = wsId ? (
-    demoMode
-      ? [{ icon: FaEnvelope, label: 'Campaigns', path: `/workspaces/${wsId}/campaigns`, tourKey: NAV_TOUR.Campaigns }]
-      : [
-          { icon: FaEnvelope, label: 'Campaigns', path: `/workspaces/${wsId}/campaigns`, tourKey: NAV_TOUR.Campaigns },
-          { icon: FaRegNewspaper, label: 'Newsletters', path: `/workspaces/${wsId}/newsletters` },
-          { icon: FaVial, label: 'Send test email', path: `/workspaces/${wsId}/test-emails` },
-        ]
-  ) : [];
+  const sendChildren = wsId ? [
+    { icon: FaEnvelope, label: 'Campaigns', path: `/workspaces/${wsId}/campaigns`, tourKey: NAV_TOUR.Campaigns },
+    { icon: FaRegNewspaper, label: 'Newsletters', path: `/workspaces/${wsId}/newsletters` },
+    { icon: FaVial, label: 'Send test email', path: `/workspaces/${wsId}/test-emails` },
+  ] : [];
 
   const isSendPath = (path) =>
     path.includes('/campaigns') || path.includes('/newsletters') || path.includes('/test-emails');

@@ -10,13 +10,17 @@ use App\Models\EmailSend;
 use App\Models\EmailTemplate;
 use App\Models\GdprAuditLog;
 use App\Models\GdprRetentionPolicy;
+use App\Models\Newsletter;
+use App\Models\NewsletterRun;
 use App\Models\User;
 use App\Models\Workspace;
 use App\Models\WorkspaceApiKey;
 use App\Models\WorkspacePrivacyPolicy;
 use App\Models\WorkspaceUser;
 use App\Support\Demo;
+use App\Support\NewsletterScheduler;
 use Illuminate\Database\Seeder;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Str;
@@ -41,6 +45,8 @@ class DemoWorkspaceSeeder extends Seeder
             $contacts = $this->seedContacts($conn, $workspace, $tags);
             $template = $this->seedEmailTemplate($conn, $workspace);
             $this->seedCampaigns($conn, $workspace, $owner, $contacts);
+            $this->seedNewsletters($conn, $workspace, $owner, $tags, $contacts);
+            $this->seedTestEmails($conn, $workspace, $owner);
             $this->seedIntegrations($conn, $workspace, $template, $tags);
             $this->seedGdpr($conn, $workspace, $contacts[0] ?? null);
         });
@@ -143,7 +149,9 @@ class DemoWorkspaceSeeder extends Seeder
     {
         EmailEngagementEvent::on($conn)->where('workspace_id', $workspace->id)->delete();
         EmailSend::on($conn)->where('workspace_id', $workspace->id)->delete();
-        Campaign::on($conn)->where('workspace_id', $workspace->id)->where('is_test', false)->delete();
+        Campaign::on($conn)->where('workspace_id', $workspace->id)->delete();
+        NewsletterRun::on($conn)->where('workspace_id', $workspace->id)->delete();
+        Newsletter::on($conn)->where('workspace_id', $workspace->id)->delete();
         WorkspaceApiKey::on($conn)->where('workspace_id', $workspace->id)->delete();
         GdprAuditLog::on($conn)->where('workspace_id', $workspace->id)->delete();
         GdprRetentionPolicy::on($conn)->where('workspace_id', $workspace->id)->delete();
@@ -299,6 +307,143 @@ class DemoWorkspaceSeeder extends Seeder
             'content_json' => $contentJson,
             'status' => 'cancelled',
             'audience_type' => 'all',
+        ]);
+    }
+
+    /** @param array<string, ContactTag> $tags */
+    /** @param list<Contact> $contacts */
+    private function seedNewsletters(string $conn, Workspace $workspace, User $user, array $tags, array $contacts): void
+    {
+        $html = $this->sampleEmailHtml();
+        $contentJson = $this->sampleContentJson();
+        $fromEmail = 'hello@demo.swiftcampaign.net';
+        $scheduler = app(NewsletterScheduler::class);
+
+        $weekly = Newsletter::on($conn)->create([
+            'workspace_id' => $workspace->id,
+            'user_id' => $user->id,
+            'name' => 'Weekly Digest',
+            'subject' => 'Your weekly roundup 🗞️',
+            'from_name' => 'Acme Store',
+            'from_email' => $fromEmail,
+            'reply_to' => 'support@demo.swiftcampaign.net',
+            'content_html' => $html,
+            'content_json' => $contentJson,
+            'audience_type' => 'tags',
+            'audience_tag_ids' => [$tags['Newsletter']->id],
+            'frequency' => 'weekly',
+            'day_of_week' => 2,
+            'send_time' => '09:00',
+            'timezone' => 'America/New_York',
+            'status' => 'active',
+            'runs_count' => 1,
+            'last_run_at' => now()->subWeek(),
+        ]);
+        $weekly->update(['next_run_at' => $scheduler->nextRunAt($weekly, Carbon::now())]);
+
+        $run = NewsletterRun::on($conn)->create([
+            'workspace_id' => $workspace->id,
+            'user_id' => $user->id,
+            'newsletter_id' => $weekly->id,
+            'name' => $weekly->name,
+            'subject' => $weekly->subject,
+            'from_name' => $weekly->from_name,
+            'from_email' => $weekly->from_email,
+            'reply_to' => $weekly->reply_to,
+            'content_html' => $html,
+            'content_json' => $contentJson,
+            'status' => 'sent',
+            'audience_type' => 'tags',
+            'audience_tag_ids' => [$tags['Newsletter']->id],
+            'total_recipients' => 36,
+            'sent_count' => 36,
+            'failed_count' => 0,
+            'sent_at' => now()->subWeek(),
+        ]);
+
+        $sentAt = $run->sent_at ?? now()->subWeek();
+        foreach (array_slice($contacts, 0, 12) as $index => $contact) {
+            $send = EmailSend::on($conn)->create([
+                'sendable_type' => 'newsletter_run',
+                'sendable_id' => $run->id,
+                'workspace_id' => $workspace->id,
+                'contact_id' => $contact->id,
+                'email' => $contact->email,
+                'status' => 'sent',
+                'ses_message_id' => 'demo-nl-' . Str::uuid(),
+                'sent_at' => $sentAt,
+            ]);
+
+            if ($index % 3 !== 2) {
+                EmailEngagementEvent::on($conn)->create([
+                    'email_send_id' => $send->id,
+                    'sendable_type' => 'newsletter_run',
+                    'sendable_id' => $run->id,
+                    'workspace_id' => $workspace->id,
+                    'contact_id' => $contact->id,
+                    'email' => $contact->email,
+                    'event_type' => 'open',
+                    'occurred_at' => $sentAt->copy()->addHours(1 + $index),
+                ]);
+            }
+        }
+
+        Newsletter::on($conn)->create([
+            'workspace_id' => $workspace->id,
+            'user_id' => $user->id,
+            'name' => 'Monthly Highlights',
+            'subject' => 'What you missed this month',
+            'from_name' => 'Acme Store',
+            'from_email' => $fromEmail,
+            'content_html' => $html,
+            'content_json' => $contentJson,
+            'audience_type' => 'all',
+            'frequency' => 'monthly',
+            'day_of_month' => 0,
+            'send_time' => '10:30',
+            'timezone' => 'UTC',
+            'status' => 'paused',
+            'runs_count' => 0,
+            'next_run_at' => null,
+        ]);
+    }
+
+    private function seedTestEmails(string $conn, Workspace $workspace, User $user): void
+    {
+        $html = $this->sampleEmailHtml();
+        $contentJson = $this->sampleContentJson();
+        $fromEmail = 'hello@demo.swiftcampaign.net';
+
+        Campaign::on($conn)->create([
+            'workspace_id' => $workspace->id,
+            'user_id' => $user->id,
+            'is_test' => true,
+            'name' => 'Welcome flow check',
+            'subject' => 'Test: Welcome to Acme',
+            'from_name' => 'Acme Store',
+            'from_email' => $fromEmail,
+            'content_html' => $html,
+            'content_json' => $contentJson,
+            'status' => 'sent',
+            'audience_emails' => ['qa@acme-demo.example', 'design@acme-demo.example'],
+            'sent_at' => now()->subDays(2),
+            'total_recipients' => 2,
+            'sent_count' => 2,
+            'failed_count' => 0,
+        ]);
+
+        Campaign::on($conn)->create([
+            'workspace_id' => $workspace->id,
+            'user_id' => $user->id,
+            'is_test' => true,
+            'name' => 'CTA button spacing',
+            'subject' => 'Test: CTA layout',
+            'from_name' => 'Acme Store',
+            'from_email' => $fromEmail,
+            'content_html' => $html,
+            'content_json' => $contentJson,
+            'status' => 'draft',
+            'audience_emails' => ['qa@acme-demo.example'],
         ]);
     }
 

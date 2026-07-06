@@ -74,13 +74,13 @@ function App() {
           <Route path="/workspaces/:workspaceId/tags"     element={<RequireAuth><Tags /></RequireAuth>} />
           <Route path="/workspaces/:workspaceId/campaigns" element={<RequireAuth><Campaigns /></RequireAuth>} />
           <Route path="/workspaces/:workspaceId/campaigns/:campaignId/edit" element={<RequireAuth><CampaignEditor /></RequireAuth>} />
-          <Route path="/workspaces/:workspaceId/test-emails" element={<RequireRegularAuth><TestEmails /></RequireRegularAuth>} />
-          <Route path="/workspaces/:workspaceId/test-emails/reports/:campaignId?" element={<RequireRegularAuth><TestEmailReports /></RequireRegularAuth>} />
-          <Route path="/workspaces/:workspaceId/test-emails/:campaignId/edit" element={<RequireRegularAuth><CampaignEditor /></RequireRegularAuth>} />
-          <Route path="/workspaces/:workspaceId/newsletters" element={<RequireRegularAuth><Newsletters /></RequireRegularAuth>} />
-          <Route path="/workspaces/:workspaceId/newsletters/:newsletterId/edit" element={<RequireRegularAuth><NewsletterEditor /></RequireRegularAuth>} />
-          <Route path="/workspaces/:workspaceId/newsletters/:newsletterId/reports" element={<RequireRegularAuth><NewsletterReports /></RequireRegularAuth>} />
-          <Route path="/workspaces/:workspaceId/newsletters/:newsletterId/runs/:runId/report" element={<RequireRegularAuth><NewsletterRunReport /></RequireRegularAuth>} />
+          <Route path="/workspaces/:workspaceId/test-emails" element={<RequireAuth><TestEmails /></RequireAuth>} />
+          <Route path="/workspaces/:workspaceId/test-emails/reports/:campaignId?" element={<RequireAuth><TestEmailReports /></RequireAuth>} />
+          <Route path="/workspaces/:workspaceId/test-emails/:campaignId/edit" element={<RequireAuth><CampaignEditor /></RequireAuth>} />
+          <Route path="/workspaces/:workspaceId/newsletters" element={<RequireAuth><Newsletters /></RequireAuth>} />
+          <Route path="/workspaces/:workspaceId/newsletters/:newsletterId/edit" element={<RequireAuth><NewsletterEditor /></RequireAuth>} />
+          <Route path="/workspaces/:workspaceId/newsletters/:newsletterId/reports" element={<RequireAuth><NewsletterReports /></RequireAuth>} />
+          <Route path="/workspaces/:workspaceId/newsletters/:newsletterId/runs/:runId/report" element={<RequireAuth><NewsletterRunReport /></RequireAuth>} />
           <Route path="/workspaces/:workspaceId/reports/:campaignId?" element={<RequireAuth><CampaignReports /></RequireAuth>} />
           <Route path="/workspaces/:workspaceId/templates" element={<RequireAuth><EmailTemplates /></RequireAuth>} />
           <Route path="/workspaces/:workspaceId/members" element={<RequireAuth><WorkspaceMembers /></RequireAuth>} />
