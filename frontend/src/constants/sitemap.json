@@ -7,6 +7,12 @@
       "lastmod": "build"
     },
     {
+      "path": "/email-campaigns",
+      "changefreq": "monthly",
+      "priority": 0.95,
+      "lastmod": "build"
+    },
+    {
       "path": "/demo",
       "changefreq": "monthly",
       "priority": 0.9,

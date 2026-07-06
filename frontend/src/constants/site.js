@@ -23,11 +23,18 @@ export const ORG_LOGO_IMAGE = `${SITE_URL}/favicon-192x192.png`;
 export const HOMEPAGE_SEO_TITLE = 'SwiftCampaign — Email marketing platform for growing teams';
 
 export const DEFAULT_SEO_KEYWORDS =
-  'swiftcampaign, swift campaign, email marketing, email campaigns, newsletter software, drag and drop email editor, AWS SES, contact management, engagement analytics, small business email marketing';
+  'swiftcampaign, swift campaign, email campaign, email campaigns, email marketing, newsletter software, drag and drop email editor, AWS SES, contact management, engagement analytics, small business email marketing';
+
+export const EMAIL_CAMPAIGNS_SEO_TITLE = 'Email Campaign Software — Create, Send & Track Campaigns';
+export const EMAIL_CAMPAIGNS_SEO_DESCRIPTION =
+  'Create and send email campaigns with SwiftCampaign. Drag-and-drop editor, AWS SES delivery, open and click tracking, contact lists, and campaign reports — with a free trial.';
+export const EMAIL_CAMPAIGNS_SEO_KEYWORDS =
+  'email campaign, email campaigns, email campaign software, create email campaign, send email campaign, email campaign tool, email campaign analytics, newsletter campaigns, AWS SES';
 
 export const SEO_KEYWORDS_BY_PATH = {
   '/': DEFAULT_SEO_KEYWORDS,
-  '/demo': 'email marketing demo, campaign editor demo, email analytics preview, SwiftCampaign demo',
+  '/email-campaigns': EMAIL_CAMPAIGNS_SEO_KEYWORDS,
+  '/demo': 'email campaign demo, email marketing demo, campaign editor demo, email analytics preview, SwiftCampaign demo',
   '/about': 'SwiftCampaign, email marketing platform, Amazon SES, UK email SaaS, small business marketing',
   '/signup': 'email marketing free trial, sign up email marketing, newsletter software trial, SwiftCampaign signup',
   '/privacy-policy': 'SwiftCampaign privacy, email marketing privacy policy, data protection',
@@ -69,6 +76,7 @@ export function homepageJsonLd() {
         '@type': 'SoftwareApplication',
         name: SITE_NAME,
         applicationCategory: 'BusinessApplication',
+        applicationSubCategory: 'Email Campaign Software',
         operatingSystem: 'Web',
         url: SITE_URL,
         description: DEFAULT_SEO_DESCRIPTION,
@@ -78,6 +86,71 @@ export function homepageJsonLd() {
           priceCurrency: 'USD',
           description: 'Free trial available',
         },
+      },
+    ],
+  };
+}
+
+const EMAIL_CAMPAIGN_FAQ = [
+  {
+    question: 'What is an email campaign?',
+    answer:
+      'An email campaign is a coordinated set of marketing emails sent to a defined audience — for example a product launch, newsletter, or promotional offer. SwiftCampaign lets you design each email, choose who receives it, schedule delivery, and measure opens and clicks.',
+  },
+  {
+    question: 'How do I create an email campaign?',
+    answer:
+      'Sign up for SwiftCampaign, import or add opted-in contacts, design your email in the drag-and-drop editor, choose your audience segment, and send or schedule the campaign. You can preview on desktop and mobile before it goes out.',
+  },
+  {
+    question: 'Can I track email campaign performance?',
+    answer:
+      'Yes. Every email campaign includes delivery, open, and click tracking. Reports show funnel metrics, per-link click rates, and exportable lists of contacts who engaged.',
+  },
+  {
+    question: 'What makes SwiftCampaign different for email campaigns?',
+    answer:
+      'SwiftCampaign combines a visual email editor, Amazon SES delivery, built-in unsubscribe handling, and real-time engagement analytics in one workspace — without enterprise pricing or complexity.',
+  },
+];
+
+/** Schema.org JSON-LD for the /email-campaigns landing page. */
+export function emailCampaignsJsonLd() {
+  return {
+    '@context': 'https://schema.org',
+    '@graph': [
+      {
+        '@type': 'WebPage',
+        name: EMAIL_CAMPAIGNS_SEO_TITLE,
+        url: `${SITE_URL}/email-campaigns`,
+        description: EMAIL_CAMPAIGNS_SEO_DESCRIPTION,
+        isPartOf: { '@type': 'WebSite', name: SITE_NAME, url: SITE_URL },
+      },
+      {
+        '@type': 'SoftwareApplication',
+        name: SITE_NAME,
+        applicationCategory: 'BusinessApplication',
+        applicationSubCategory: 'Email Campaign Software',
+        operatingSystem: 'Web',
+        url: `${SITE_URL}/email-campaigns`,
+        description: EMAIL_CAMPAIGNS_SEO_DESCRIPTION,
+        offers: {
+          '@type': 'Offer',
+          price: '0',
+          priceCurrency: 'USD',
+          description: 'Free trial available',
+        },
+      },
+      {
+        '@type': 'FAQPage',
+        mainEntity: EMAIL_CAMPAIGN_FAQ.map((item) => ({
+          '@type': 'Question',
+          name: item.question,
+          acceptedAnswer: {
+            '@type': 'Answer',
+            text: item.answer,
+          },
+        })),
       },
     ],
   };

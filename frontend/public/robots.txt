@@ -1,6 +1,7 @@
 # https://www.robotstxt.org/robotstxt.html
 User-agent: *
 Allow: /
+Allow: /email-campaigns
 Allow: /demo
 Allow: /about
 Allow: /signup

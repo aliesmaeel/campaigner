@@ -33,7 +33,7 @@ const Subscription       = lazy(() => import('./pages/Subscription'));
 const CancelSubscription = lazy(() => import('./pages/CancelSubscription'));
 const RefundPolicy       = lazy(() => import('./pages/RefundPolicy'));
 const PrivacyPolicy      = lazy(() => import('./pages/PrivacyPolicy'));
-const About              = lazy(() => import('./pages/About'));
+const EmailCampaigns = lazy(() => import('./pages/EmailCampaigns'));
 const Usage          = lazy(() => import('./pages/Usage'));
 const AdminPanel     = lazy(() => import('./pages/AdminPanel'));
 const WorkspaceMembers = lazy(() => import('./pages/WorkspaceMembers'));
@@ -97,6 +97,7 @@ function App() {
           <Route path="/refund-policy" element={<RefundPolicy />} />
           <Route path="/privacy-policy" element={<PrivacyPolicy />} />
           <Route path="/about" element={<About />} />
+          <Route path="/email-campaigns" element={<EmailCampaigns />} />
           <Route path="/admin/:section?/:tab?" element={<RequireRegularAuth><AdminPanel /></RequireRegularAuth>} />
         </Routes>
       </Suspense>

@@ -56,8 +56,8 @@ const Homepage = () => {
       <SeoHead
         title={HOMEPAGE_SEO_TITLE}
         path="/"
-        keywords="swiftcampaign, swift campaign, email marketing platform, email campaigns, newsletter software, AWS SES"
-        description="Send beautiful email campaigns your audience actually opens. Drag-and-drop editor, AWS SES delivery, contact management, and engagement analytics — with a free trial."
+        keywords="swiftcampaign, swift campaign, email campaign, email campaigns, email marketing platform, newsletter software, AWS SES"
+        description="Create and send email campaigns your audience actually opens. Drag-and-drop editor, AWS SES delivery, contact management, and engagement analytics — with a free trial."
         jsonLd={homepageJsonLd()}
       />
       <style>{globalCss}</style>
@@ -67,7 +67,7 @@ const Homepage = () => {
       <section style={styles.hero}>
         <div style={styles.heroInner}>
           <span style={styles.eyebrow}>Email marketing, reimagined</span>
-          <h1 style={styles.h1}>Send beautiful campaigns your audience actually opens.</h1>
+          <h1 style={styles.h1}>Send beautiful email campaigns your audience actually opens.</h1>
           <p style={styles.lead}>
             Build, schedule, and track email campaigns in one workspace. See who opens your emails,
             which links they click, and how each campaign performs — with AWS SES delivery and a
@@ -476,6 +476,7 @@ const Homepage = () => {
       <footer style={styles.footer}>
         <div>© {new Date().getFullYear()} SwiftCampaign. Crafted with care.</div>
         <div style={styles.footerLinks}>
+          <Link to="/email-campaigns" style={styles.footerLink}>Email campaigns</Link>
           <Link to="/about" style={styles.footerLink}>About</Link>
           <Link to="/demo" style={styles.footerLink}>Demo</Link>
           <Link to="/login" style={styles.footerLink}>Login</Link>

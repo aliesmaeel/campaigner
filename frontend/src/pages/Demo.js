@@ -46,7 +46,7 @@ export default function Demo() {
       <SeoHead
         title="Live demo"
         path="/demo"
-        description="Explore the SwiftCampaign workspace with a live demo — campaigns, drag-and-drop email editor, contacts, and engagement analytics. No signup required."
+        description="Explore a live SwiftCampaign demo — create email campaigns, use the drag-and-drop editor, manage contacts, and view engagement analytics. No signup required."
       />
 
       <PublicHeader />
