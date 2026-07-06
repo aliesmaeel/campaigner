@@ -4,16 +4,16 @@
   "description": "Send beautiful email campaigns with a drag-and-drop editor, AWS SES delivery, and engagement analytics.",
   "icons": [
     {
+      "src": "favicon-192x192.png",
+      "type": "image/png",
+      "sizes": "192x192",
+      "purpose": "any maskable"
+    },
+    {
       "src": "logo-icon.svg",
       "type": "image/svg+xml",
       "sizes": "any",
       "purpose": "any"
-    },
-    {
-      "src": "logo.png",
-      "type": "image/png",
-      "sizes": "512x512",
-      "purpose": "any maskable"
     }
   ],
   "start_url": ".",

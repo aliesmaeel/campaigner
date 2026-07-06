@@ -26,8 +26,9 @@
   },
   "scripts": {
     "start": "react-scripts start",
+    "generate-favicons": "node scripts/generate-favicons.mjs",
     "generate-sitemap": "node scripts/generate-sitemap.mjs",
-    "prebuild": "npm run generate-sitemap",
+    "prebuild": "npm run generate-favicons && npm run generate-sitemap",
     "build": "react-scripts build",
     "test": "react-scripts test",
     "eject": "react-scripts eject",
@@ -56,6 +57,8 @@
     ]
   },
   "devDependencies": {
-    "patch-package": "^8.0.1"
+    "patch-package": "^8.0.1",
+    "png-to-ico": "^2.1.8",
+    "sharp": "^0.34.3"
   }
 }

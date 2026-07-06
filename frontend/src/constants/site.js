@@ -19,9 +19,11 @@ export const DEFAULT_SEO_DESCRIPTION =
   'SwiftCampaign helps small businesses and marketing teams send beautiful email campaigns with AWS SES delivery, a drag-and-drop editor, contact management, and real-time engagement analytics.';
 
 export const DEFAULT_OG_IMAGE = `${SITE_URL}/logo.png`;
+export const ORG_LOGO_IMAGE = `${SITE_URL}/favicon-192x192.png`;
+export const HOMEPAGE_SEO_TITLE = 'SwiftCampaign — Email marketing platform for growing teams';
 
 export const DEFAULT_SEO_KEYWORDS =
-  'email marketing, email campaigns, newsletter software, drag and drop email editor, AWS SES, contact management, engagement analytics, small business email marketing';
+  'swiftcampaign, swift campaign, email marketing, email campaigns, newsletter software, drag and drop email editor, AWS SES, contact management, engagement analytics, small business email marketing';
 
 export const SEO_KEYWORDS_BY_PATH = {
   '/': DEFAULT_SEO_KEYWORDS,
@@ -48,7 +50,7 @@ export function homepageJsonLd() {
         name: SITE_NAME,
         legalName: LEGAL_NAME,
         url: SITE_URL,
-        logo: `${SITE_URL}/logo.png`,
+        logo: ORG_LOGO_IMAGE,
         email: CONTACT_EMAIL,
       },
       {
@@ -57,6 +59,11 @@ export function homepageJsonLd() {
         url: SITE_URL,
         description: DEFAULT_SEO_DESCRIPTION,
         publisher: { '@type': 'Organization', name: SITE_NAME },
+        potentialAction: {
+          '@type': 'SearchAction',
+          target: `${SITE_URL}/?q={search_term_string}`,
+          'query-input': 'required name=search_term_string',
+        },
       },
       {
         '@type': 'SoftwareApplication',
@@ -83,3 +90,6 @@ export const WHO_WE_ARE =
 /** Brief explanation of what the app does (reviewers, visitors, legal pages). */
 export const APP_EXPLANATION =
   'SwiftCampaign is a subscription web app. You create a workspace, import contacts who have opted in to receive your emails, design campaigns in a visual editor, and send newsletters and updates through Amazon SES. We provide delivery, unsubscribe links, bounce and complaint handling, team permissions, and analytics—you stay in control of your audience and your brand.';
+
+export const HOMEPAGE_ABOUT_TEASER =
+  'Build and send professional campaigns in minutes, then track opens and clicks in one clean dashboard. SwiftCampaign gives small teams the tools they need to grow with confidence—without enterprise complexity.';

@@ -2,7 +2,14 @@ import React, { useEffect, useState } from 'react';
 import { API_BASE as API } from '../config';
 import axios from 'axios';
 import { Link, useNavigate } from 'react-router-dom';
-import { SITE_NAME, SITE_URL, WHO_WE_ARE, APP_EXPLANATION, homepageJsonLd } from '../constants/site';
+import {
+  SITE_NAME,
+  SITE_URL,
+  WHO_WE_ARE,
+  HOMEPAGE_ABOUT_TEASER,
+  HOMEPAGE_SEO_TITLE,
+  homepageJsonLd,
+} from '../constants/site';
 import PublicHeader from '../components/PublicHeader';
 import DesignShowcase from '../components/DesignShowcase';
 import SeoHead from '../components/SeoHead';
@@ -47,7 +54,9 @@ const Homepage = () => {
   return (
     <div className={`public-shell${isDark ? ' theme-dark' : ''}`} style={styles.page}>
       <SeoHead
+        title={HOMEPAGE_SEO_TITLE}
         path="/"
+        keywords="swiftcampaign, swift campaign, email marketing platform, email campaigns, newsletter software, AWS SES"
         description="Send beautiful email campaigns your audience actually opens. Drag-and-drop editor, AWS SES delivery, contact management, and engagement analytics — with a free trial."
         jsonLd={homepageJsonLd()}
       />
@@ -130,7 +139,7 @@ const Homepage = () => {
         <h2 style={styles.h2}>Who we are</h2>
         <div style={styles.aboutCard}>
           <p style={styles.aboutLead}>{WHO_WE_ARE}</p>
-          <p style={styles.aboutBody}>{APP_EXPLANATION}</p>
+          <p style={styles.aboutBody}>{HOMEPAGE_ABOUT_TEASER}</p>
           <Link to="/about" style={styles.aboutLink}>Read more about {SITE_NAME} →</Link>
         </div>
       </section>

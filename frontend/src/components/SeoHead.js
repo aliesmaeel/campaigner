@@ -66,7 +66,7 @@ export default function SeoHead({
 }) {
   useEffect(() => {
     const pageTitle = title
-      ? `${title} | ${SITE_NAME}`
+      ? (title.includes(SITE_NAME) ? title : `${title} | ${SITE_NAME}`)
       : `${SITE_NAME} — Email marketing platform for growing teams`;
     const canonicalPath = path.startsWith('/') ? path : `/${path}`;
     const url =
