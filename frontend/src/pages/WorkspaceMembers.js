@@ -2,32 +2,22 @@ import React, { useState, useEffect } from 'react';
 import { API_BASE as API } from '../config';
 import { useParams } from 'react-router-dom';
 import axios from 'axios';
-import { FaUserPlus, FaTrash, FaCheck } from 'react-icons/fa';
+import { FaUserPlus, FaTrash } from 'react-icons/fa';
 import Layout from '../components/Layout';
 import { isDemoMode } from '../utils/authToken';
-
-const PERMISSION_LABELS = {
-  'contacts.read':    'View contacts',
-  'contacts.write':   'Edit contacts',
-  'contacts.delete':  'Delete contacts',
-  'campaigns.read':   'View campaigns',
-  'campaigns.write':  'Edit campaigns',
-  'campaigns.send':   'Send/schedule campaigns',
-  'templates.read':   'View templates',
-  'templates.write':  'Edit templates',
-  'tags.manage':      'Manage tags',
-  'imports.run':      'Run imports',
-  'members.manage':   'Manage members',
-  'settings.manage':  'Workspace settings',
-  'billing.manage':   'Billing',
-};
+import { useWorkspacePermissions } from '../hooks/useWorkspacePermissions';
 
 const WorkspaceMembers = () => {
   const { workspaceId } = useParams();
   const demoMode = isDemoMode();
+  const [user, setUser] = useState(null);
+  const workspace = JSON.parse(localStorage.getItem('currentWorkspace') || 'null');
+  const { can } = useWorkspacePermissions(user, workspaceId, workspace);
   const [members, setMembers] = useState([]);
   const [invitations, setInvitations] = useState([]);
   const [catalog, setCatalog] = useState([]);
+  const [permissionGroups, setPermissionGroups] = useState({});
+  const [permissionLabels, setPermissionLabels] = useState({});
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [editing, setEditing] = useState(null); // member object
@@ -40,6 +30,12 @@ const WorkspaceMembers = () => {
   const auth = () => ({ headers: { Authorization: `Bearer ${localStorage.getItem('token')}` } });
 
   useEffect(() => {
+    const token = localStorage.getItem('token');
+    if (token) {
+      axios.get(`${API}/auth/me`, { headers: { Authorization: `Bearer ${token}` } })
+        .then(r => setUser(r.data.user ?? r.data))
+        .catch(() => {});
+    }
     Promise.all([fetchMembers(), fetchInvitations(), fetchCatalog()]).finally(() => setLoading(false));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [workspaceId]);
@@ -72,6 +68,8 @@ const WorkspaceMembers = () => {
     try {
       const r = await axios.get(`${API}/permissions/catalog`, auth());
       setCatalog(r.data.permissions);
+      setPermissionGroups(r.data.groups || {});
+      setPermissionLabels(r.data.labels || {});
     } catch (err) {
       // non-fatal
     }
@@ -84,6 +82,15 @@ const WorkspaceMembers = () => {
 
   const togglePerm = (key) => {
     setDraftPerms(prev => prev.includes(key) ? prev.filter(p => p !== key) : [...prev, key]);
+  };
+
+  const toggleGroupPerms = (groupPerms, allSelected) => {
+    setDraftPerms(prev => {
+      if (allSelected) {
+        return prev.filter(p => !groupPerms.includes(p));
+      }
+      return [...new Set([...prev, ...groupPerms])];
+    });
   };
 
   const saveEdit = async () => {
@@ -196,7 +203,7 @@ const WorkspaceMembers = () => {
           </span>
         </div>
         <div className="page-toolbar__actions">
-          {!demoMode && (
+          {!demoMode && can('members.write') && (
             <button className="btn btn--primary btn--sm" onClick={() => setInviteOpen(true)}>
               <FaUserPlus /> Invite member
             </button>
@@ -234,7 +241,7 @@ const WorkspaceMembers = () => {
                       <span className="role-pill role-pill--owner">owner</span>
                     ) : demoMode ? (
                       <span className="role-pill">{m.role}</span>
-                    ) : (
+                    ) : can('members.write') ? (
                       <select
                         className="luxury-modal-input"
                         style={{ padding: '6px 10px', fontSize: 13, width: 'auto' }}
@@ -244,20 +251,28 @@ const WorkspaceMembers = () => {
                         <option value="admin">admin</option>
                         <option value="member">member</option>
                       </select>
+                    ) : (
+                      <span className="role-pill">{m.role}</span>
                     )}
                   </td>
                   <td style={{ fontSize: 13, color: 'var(--text-muted)' }}>
-                    {m.permissions.length} {m.permissions_overridden ? '(custom)' : '(role default)'}
+                    {m.permissions_overridden
+                      ? (m.permissions.length === 0
+                        ? 'No access (restricted)'
+                        : `${m.permissions.length} custom`)
+                      : `${m.permissions.length} (role default)`}
                   </td>
                   <td style={{ textAlign: 'right', display: 'flex', gap: 8, justifyContent: 'flex-end' }}>
-                    {!demoMode && m.role !== 'owner' && (
+                    {!demoMode && m.role !== 'owner' && can('members.write') && (
                       <>
                         <button className="btn btn--secondary btn--sm" onClick={() => startEdit(m)}>
                           Edit permissions
                         </button>
-                        <button className="btn btn--danger btn--sm" onClick={() => removeMember(m)} aria-label={`Remove ${m.user?.email}`}>
-                          <FaTrash />
-                        </button>
+                        {can('members.delete') && (
+                          <button className="btn btn--danger btn--sm" onClick={() => removeMember(m)} aria-label={`Remove ${m.user?.email}`}>
+                            <FaTrash />
+                          </button>
+                        )}
                       </>
                     )}
                   </td>
@@ -275,7 +290,7 @@ const WorkspaceMembers = () => {
                     Expires {formatExpires(inv.expires_at)}
                   </td>
                   <td style={{ textAlign: 'right' }}>
-                    {!demoMode && (
+                    {!demoMode && can('members.delete') && (
                       <button
                         className="btn btn--danger btn--sm"
                         onClick={() => revokeInvitation(inv)}
@@ -294,36 +309,69 @@ const WorkspaceMembers = () => {
 
       {editing && (
         <div className="luxury-modal-overlay" onClick={() => !saving && setEditing(null)}>
-          <div className="luxury-modal" onClick={e => e.stopPropagation()} style={{ maxWidth: 540 }}>
+          <div className="luxury-modal" onClick={e => e.stopPropagation()} style={{ maxWidth: 680, maxHeight: '85vh', overflowY: 'auto' }}>
             <div className="luxury-modal-header">
               <h3 className="luxury-modal-title">Permissions for {editing.user?.email}</h3>
             </div>
             <div className="luxury-modal-form">
               <p style={{ margin: 0, fontSize: 13, color: 'var(--text-muted)', lineHeight: 1.5 }}>
-                Tick the permissions this member should have. Leave as-is to keep custom overrides;
-                use Reset to revert to the {editing.role} role's defaults.
+                Custom permissions replace this member&apos;s role defaults. Unchecking everything removes all access.
+                Use Reset to revert to the {editing.role} role&apos;s defaults.
               </p>
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
-                {catalog.map(key => {
-                  const checked = draftPerms.includes(key);
-                  return (
-                    <label key={key} className="perm-row">
-                      <input type="checkbox" checked={checked} onChange={() => togglePerm(key)} />
-                      <span>{PERMISSION_LABELS[key] || key}</span>
-                    </label>
-                  );
-                })}
-              </div>
-              <div className="luxury-modal-actions" style={{ padding: 0, justifyContent: 'space-between' }}>
-                <button type="button" className="luxury-modal-cancel" onClick={resetToRole} disabled={saving} style={{ flex: 'none' }}>
+              {Object.entries(permissionGroups).map(([groupKey, group]) => {
+                const groupPerms = group.permissions || [];
+                const allSelected = groupPerms.length > 0 && groupPerms.every(key => draftPerms.includes(key));
+                const someSelected = groupPerms.some(key => draftPerms.includes(key)) && !allSelected;
+
+                return (
+                <div key={groupKey} style={{ marginTop: 14 }}>
+                  <label className="perm-group-header">
+                    <input
+                      type="checkbox"
+                      checked={allSelected}
+                      ref={(el) => { if (el) el.indeterminate = someSelected; }}
+                      onChange={() => toggleGroupPerms(groupPerms, allSelected)}
+                    />
+                    <span className="perm-group-header__label">{group.label}</span>
+                    <span className="perm-group-header__hint">Select all</span>
+                  </label>
+                  <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
+                    {(group.permissions || []).map(key => {
+                      const checked = draftPerms.includes(key);
+                      return (
+                        <label key={key} className="perm-row">
+                          <input type="checkbox" checked={checked} onChange={() => togglePerm(key)} />
+                          <span>{permissionLabels[key] || key}</span>
+                        </label>
+                      );
+                    })}
+                  </div>
+                </div>
+              );
+              })}
+              {Object.keys(permissionGroups).length === 0 && (
+                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
+                  {catalog.map(key => {
+                    const checked = draftPerms.includes(key);
+                    return (
+                      <label key={key} className="perm-row">
+                        <input type="checkbox" checked={checked} onChange={() => togglePerm(key)} />
+                        <span>{permissionLabels[key] || key}</span>
+                      </label>
+                    );
+                  })}
+                </div>
+              )}
+              <div className="luxury-modal-actions perm-modal-actions">
+                <button type="button" className="luxury-modal-cancel perm-modal-actions__reset" onClick={resetToRole} disabled={saving}>
                   Reset to role defaults
                 </button>
-                <div style={{ display: 'flex', gap: 12 }}>
-                  <button type="button" className="luxury-modal-cancel" onClick={() => setEditing(null)} disabled={saving} style={{ flex: 'none' }}>
+                <div className="perm-modal-actions__right">
+                  <button type="button" className="luxury-modal-cancel" onClick={() => setEditing(null)} disabled={saving}>
                     Cancel
                   </button>
-                  <button type="button" className="luxury-modal-submit" onClick={saveEdit} disabled={saving} style={{ flex: 'none' }}>
-                    {saving ? 'Saving…' : <><FaCheck /> Save</>}
+                  <button type="button" className="luxury-modal-submit" onClick={saveEdit} disabled={saving}>
+                    {saving ? 'Saving…' : 'Save'}
                   </button>
                 </div>
               </div>

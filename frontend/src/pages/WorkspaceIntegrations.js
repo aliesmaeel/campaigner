@@ -17,6 +17,20 @@ const TABS = [
 
 const DEFAULT_CONSENT = 'I agree to receive marketing emails and understand I can unsubscribe at any time.';
 
+function privacyPolicyUrlError(url) {
+  const trimmed = (url || '').trim();
+  if (!trimmed) return '';
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+      return 'Privacy policy URL must start with http:// or https://';
+    }
+  } catch {
+    return 'Enter a valid privacy policy URL (e.g. https://example.com/privacy)';
+  }
+  return '';
+}
+
 const DEFAULT_SAMPLE_JSON = `{
   "email": "test@example.com",
   "first_name": "John",
@@ -129,6 +143,7 @@ export default function WorkspaceIntegrations() {
   const [retentionDays, setRetentionDays] = useState(365);
   const [policyVersion, setPolicyVersion] = useState('1.0');
   const [policyContent, setPolicyContent] = useState('');
+  const [gdprSettingsError, setGdprSettingsError] = useState('');
 
   const auth = useCallback(() => ({
     headers: { Authorization: `Bearer ${localStorage.getItem('token')}` },
@@ -374,12 +389,26 @@ export default function WorkspaceIntegrations() {
   };
 
   const saveGdprSettings = async () => {
-    await axios.put(`${API}/workspaces/${workspaceId}/gdpr/settings`, {
-      require_gdpr_consent: gdprSettings.require_gdpr_consent,
-      gdpr_consent_text: gdprSettings.gdpr_consent_text,
-      privacy_policy_url: gdprSettings.privacy_policy_url,
-    }, auth());
-    await loadGdpr();
+    const privacyUrl = (gdprSettings.privacy_policy_url || '').trim();
+    const urlError = privacyPolicyUrlError(privacyUrl);
+    if (urlError) {
+      setGdprSettingsError(urlError);
+      return;
+    }
+
+    setGdprSettingsError('');
+    try {
+      await axios.put(`${API}/workspaces/${workspaceId}/gdpr/settings`, {
+        require_gdpr_consent: gdprSettings.require_gdpr_consent,
+        gdpr_consent_text: gdprSettings.gdpr_consent_text,
+        privacy_policy_url: privacyUrl || null,
+      }, auth());
+      await loadGdpr();
+    } catch (e) {
+      const errors = e.response?.data?.errors;
+      const firstField = errors && Object.values(errors)[0]?.[0];
+      setGdprSettingsError(firstField || e.response?.data?.message || 'Could not save GDPR settings');
+    }
   };
 
   const addRetention = async () => {
@@ -826,7 +855,22 @@ window.CampaignerConfig = {
               Require explicit GDPR consent on forms
             </label>
             <textarea className="luxury-modal-input" rows={3} style={{ width: '100%' }} value={gdprSettings.gdpr_consent_text || ''} onChange={(e) => setGdprSettings({ ...gdprSettings, gdpr_consent_text: e.target.value })} placeholder={DEFAULT_CONSENT} readOnly={demoMode} />
-            <input className="luxury-modal-input" style={{ width: '100%', marginTop: 8 }} placeholder="Privacy policy URL" value={gdprSettings.privacy_policy_url || ''} onChange={(e) => setGdprSettings({ ...gdprSettings, privacy_policy_url: e.target.value })} readOnly={demoMode} />
+            <input
+              className="luxury-modal-input"
+              style={{ width: '100%', marginTop: 8 }}
+              type="url"
+              placeholder="https://example.com/privacy"
+              value={gdprSettings.privacy_policy_url || ''}
+              onChange={(e) => {
+                setGdprSettings({ ...gdprSettings, privacy_policy_url: e.target.value });
+                if (gdprSettingsError) setGdprSettingsError('');
+              }}
+              readOnly={demoMode}
+              aria-invalid={!!gdprSettingsError}
+            />
+            {gdprSettingsError && (
+              <p style={{ color: 'var(--danger)', fontSize: 13, margin: '8px 0 0' }}>{gdprSettingsError}</p>
+            )}
             {!demoMode && (
             <button type="button" className="btn btn--primary" style={{ marginTop: 8 }} onClick={saveGdprSettings}>Save settings</button>
             )}

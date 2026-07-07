@@ -183,19 +183,20 @@ Route::middleware(['auth:sanctum', 'set.demo.context', 'demo.readonly'])->group(
     Route::get('/billing/invoices', [\App\Http\Controllers\SubscriptionController::class, 'invoices']);
 
     Route::apiResource('workspaces', WorkspaceController::class);
-    Route::get('workspaces/{workspace}/members', [WorkspaceController::class, 'members']);
+    Route::get('workspaces/{workspace}/members', [WorkspaceController::class, 'members'])
+        ->middleware('workspace.permission:members.read');
     Route::post('workspaces/{workspace}/members/invite', [WorkspaceController::class, 'invite'])
-        ->middleware('workspace.permission:members.manage');
+        ->middleware('workspace.permission:members.write');
     Route::get('workspaces/{workspace}/members/invitations', [WorkspaceController::class, 'pendingInvitations'])
-        ->middleware('workspace.permission:members.manage');
+        ->middleware('workspace.permission:members.read');
     Route::delete('workspaces/{workspace}/members/invitations/{invitation}', [WorkspaceController::class, 'revokeInvitation'])
-        ->middleware('workspace.permission:members.manage');
+        ->middleware('workspace.permission:members.delete');
     Route::put('workspaces/{workspace}/members/{workspaceUser}', [WorkspaceController::class, 'changeRole'])
-        ->middleware('workspace.permission:members.manage');
+        ->middleware('workspace.permission:members.write');
     Route::delete('workspaces/{workspace}/members/{workspaceUser}', [WorkspaceController::class, 'removeMember'])
-        ->middleware('workspace.permission:members.manage');
+        ->middleware('workspace.permission:members.delete');
     Route::put('workspaces/{workspace}/members/{workspaceUser}/permissions', [WorkspaceController::class, 'updateMemberPermissions'])
-        ->middleware('workspace.permission:members.manage');
+        ->middleware('workspace.permission:members.write');
     Route::post('workspaces/invitations/accept', [WorkspaceController::class, 'acceptInvite']);
 
     // Sending domain (SES) — one per account, not per workspace
@@ -217,7 +218,7 @@ Route::middleware(['auth:sanctum', 'set.demo.context', 'demo.readonly'])->group(
     // Contact Import Routes
     Route::get('workspaces/{workspace}/imports', [ContactImportController::class, 'index']);
     Route::post('workspaces/{workspace}/imports', [ContactImportController::class, 'store'])
-        ->middleware('workspace.permission:imports.run');
+        ->middleware('workspace.permission:imports.write');
     Route::get('workspaces/{workspace}/imports/{import}', [ContactImportController::class, 'show']);
     Route::delete('workspaces/{workspace}/imports/{import}', [ContactImportController::class, 'destroy']);
 
@@ -243,42 +244,42 @@ Route::middleware(['auth:sanctum', 'set.demo.context', 'demo.readonly'])->group(
     // Test email routes (campaigns with is_test=true; excluded from Reports)
     Route::get('workspaces/{workspace}/test-emails', [TestEmailController::class, 'index']);
     Route::post('workspaces/{workspace}/test-emails', [TestEmailController::class, 'store'])
-        ->middleware('workspace.permission:campaigns.send');
+        ->middleware('workspace.permission:test_emails.write');
     Route::get('workspaces/{workspace}/test-emails/{campaign}', [TestEmailController::class, 'show']);
     Route::get('workspaces/{workspace}/test-emails/{campaign}/engagement', [TestEmailController::class, 'engagement']);
     Route::get('workspaces/{workspace}/test-emails/{campaign}/engagement/export', [TestEmailController::class, 'engagementExport']);
     Route::put('workspaces/{workspace}/test-emails/{campaign}', [TestEmailController::class, 'update'])
-        ->middleware('workspace.permission:campaigns.send');
+        ->middleware('workspace.permission:test_emails.write');
     Route::delete('workspaces/{workspace}/test-emails/bulk-delete', [TestEmailController::class, 'bulkDestroy'])
-        ->middleware('workspace.permission:campaigns.send');
+        ->middleware('workspace.permission:test_emails.delete');
     Route::delete('workspaces/{workspace}/test-emails/{campaign}', [TestEmailController::class, 'destroy'])
-        ->middleware('workspace.permission:campaigns.send');
+        ->middleware('workspace.permission:test_emails.delete');
     Route::get('workspaces/{workspace}/test-emails/{campaign}/preview-html', [TestEmailController::class, 'previewHtml'])
-        ->middleware('workspace.permission:campaigns.send');
+        ->middleware('workspace.permission:test_emails.send');
     Route::post('workspaces/{workspace}/test-emails/{campaign}/send', [TestEmailController::class, 'send'])
-        ->middleware('workspace.permission:campaigns.send');
+        ->middleware('workspace.permission:test_emails.send');
     Route::post('workspaces/{workspace}/test-emails/{campaign}/duplicate', [TestEmailController::class, 'duplicate']);
 
     // Newsletter Routes (recurring campaigns)
     Route::get('workspaces/{workspace}/newsletters', [NewsletterController::class, 'index']);
     Route::post('workspaces/{workspace}/newsletters', [NewsletterController::class, 'store'])
-        ->middleware('workspace.permission:campaigns.send');
+        ->middleware('workspace.permission:newsletters.write');
     Route::get('workspaces/{workspace}/newsletters/{newsletter}', [NewsletterController::class, 'show']);
     Route::get('workspaces/{workspace}/newsletters/{newsletter}/engagement', [NewsletterController::class, 'engagement']);
     Route::get('workspaces/{workspace}/newsletters/{newsletter}/runs/{run}/engagement', [NewsletterController::class, 'runEngagement']);
     Route::get('workspaces/{workspace}/newsletters/{newsletter}/runs/{run}/engagement/export', [NewsletterController::class, 'runEngagementExport']);
     Route::put('workspaces/{workspace}/newsletters/{newsletter}', [NewsletterController::class, 'update'])
-        ->middleware('workspace.permission:campaigns.send');
+        ->middleware('workspace.permission:newsletters.write');
     Route::delete('workspaces/{workspace}/newsletters/{newsletter}', [NewsletterController::class, 'destroy'])
-        ->middleware('workspace.permission:campaigns.send');
+        ->middleware('workspace.permission:newsletters.delete');
     Route::get('workspaces/{workspace}/newsletters/{newsletter}/preview-html', [NewsletterController::class, 'previewHtml'])
-        ->middleware('workspace.permission:campaigns.send');
+        ->middleware('workspace.permission:newsletters.send');
     Route::post('workspaces/{workspace}/newsletters/{newsletter}/send-now', [NewsletterController::class, 'sendNow'])
-        ->middleware('workspace.permission:campaigns.send');
+        ->middleware('workspace.permission:newsletters.send');
     Route::post('workspaces/{workspace}/newsletters/{newsletter}/pause', [NewsletterController::class, 'pause'])
-        ->middleware('workspace.permission:campaigns.send');
+        ->middleware('workspace.permission:newsletters.write');
     Route::post('workspaces/{workspace}/newsletters/{newsletter}/resume', [NewsletterController::class, 'resume'])
-        ->middleware('workspace.permission:campaigns.send');
+        ->middleware('workspace.permission:newsletters.write');
 
     // Email Template Routes
     Route::get('workspaces/{workspace}/email-templates', [EmailTemplateController::class, 'index']);
@@ -300,13 +301,13 @@ Route::middleware(['auth:sanctum', 'set.demo.context', 'demo.readonly'])->group(
     // Workspace API keys & field mapping (form integrations)
     Route::get('workspaces/{workspace}/api-keys', [WorkspaceApiKeyController::class, 'index']);
     Route::post('workspaces/{workspace}/api-keys', [WorkspaceApiKeyController::class, 'store'])
-        ->middleware('workspace.permission:settings.manage');
+        ->middleware('workspace.permission:integrations.write');
     Route::put('workspaces/{workspace}/api-keys/{apiKey}', [WorkspaceApiKeyController::class, 'update'])
-        ->middleware('workspace.permission:settings.manage');
+        ->middleware('workspace.permission:integrations.write');
     Route::delete('workspaces/{workspace}/api-keys/{apiKey}', [WorkspaceApiKeyController::class, 'destroy'])
-        ->middleware('workspace.permission:settings.manage');
+        ->middleware('workspace.permission:integrations.delete');
     Route::post('workspaces/{workspace}/field-mapping/suggest', [WorkspaceApiKeyController::class, 'suggestMapping'])
-        ->middleware('workspace.permission:settings.manage');
+        ->middleware('workspace.permission:integrations.read');
     Route::get('workspaces/{workspace}/form-submissions/recent', [WorkspaceApiKeyController::class, 'recentSubmissions']);
 
     Route::prefix('workspaces/{workspace}/rate-limiting')->group(function () {
@@ -314,7 +315,7 @@ Route::middleware(['auth:sanctum', 'set.demo.context', 'demo.readonly'])->group(
         Route::get('/blocks', [WorkspaceRateLimitController::class, 'recentBlocks']);
     });
 
-    Route::prefix('workspaces/{workspace}/gdpr')->middleware('workspace.permission:settings.manage')->group(function () {
+    Route::prefix('workspaces/{workspace}/gdpr')->group(function () {
         Route::get('/settings', [WorkspaceGdprController::class, 'settings']);
         Route::put('/settings', [WorkspaceGdprController::class, 'updateSettings']);
         Route::get('/requests', [WorkspaceGdprController::class, 'listRequests']);

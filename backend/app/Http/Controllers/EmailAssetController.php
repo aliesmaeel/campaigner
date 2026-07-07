@@ -14,7 +14,7 @@ class EmailAssetController extends Controller
 {
     public function index(Request $request, Workspace $workspace): JsonResponse
     {
-        $this->authorizeWorkspaceAccess($workspace);
+        $this->authorizeWorkspace($workspace, 'templates.read');
 
         $dir  = "email-assets/{$workspace->id}";
         $disk = Storage::disk('public');
@@ -44,7 +44,7 @@ class EmailAssetController extends Controller
 
     public function store(Request $request, Workspace $workspace): JsonResponse
     {
-        $this->authorizeWorkspaceAccess($workspace);
+        $this->authorizeWorkspace($workspace, 'templates.write');
 
         $validator = Validator::make($request->all(), [
             'file' => 'required|file|image|mimes:jpeg,jpg,png,gif,webp|max:5120',
@@ -77,7 +77,7 @@ class EmailAssetController extends Controller
 
     public function destroy(Request $request, Workspace $workspace, string $assetId): JsonResponse
     {
-        $this->authorizeWorkspaceAccess($workspace);
+        $this->authorizeWorkspace($workspace, 'templates.delete');
 
         $assetId = basename($assetId);
         if (!preg_match('/^[a-f0-9\-]+\.(jpe?g|png|gif|webp)$/i', $assetId)) {

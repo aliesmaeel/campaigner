@@ -80,16 +80,14 @@ class WorkspaceController extends Controller
 
     public function show(Request $request, Workspace $workspace)
     {
-        // Middleware already checks access
+        $this->authorizeWorkspace($workspace, 'workspaces.read');
+
         return response()->json($workspace->load('owner'));
     }
 
     public function update(Request $request, Workspace $workspace)
     {
-        // Check if user is owner
-        if ($workspace->owner_id !== $request->user()->id) {
-            return response()->json(['message' => 'Only owner can update workspace'], 403);
-        }
+        $this->authorizeWorkspace($workspace, 'workspaces.write');
 
         $request->validate([
             'name' => 'string|max:255',
@@ -109,8 +107,10 @@ class WorkspaceController extends Controller
 
     public function destroy(Request $request, Workspace $workspace)
     {
-        if ($workspace->owner_id !== $request->user()->id) {
-            return response()->json(['message' => 'Only owner can delete workspace'], 403);
+        $user = $request->user();
+
+        if (!$user->isSuperAdmin() && $workspace->owner_id !== $user->id) {
+            return response()->json(['message' => 'Only the workspace account owner can delete this workspace'], 403);
         }
 
         $workspace->delete();
@@ -121,6 +121,8 @@ class WorkspaceController extends Controller
     // Team members
     public function members(Request $request, Workspace $workspace)
     {
+        $this->authorizeWorkspace($workspace, 'members.read');
+
         $members = $workspace->workspaceUsers()->with('user:id,name,email')->get()
             ->map(function ($wu) {
                 return [
@@ -159,6 +161,7 @@ class WorkspaceController extends Controller
 
         $raw = $request->input('permissions');
         if (is_array($raw)) {
+            $raw = array_values(array_diff($raw, ['workspaces.delete']));
             $clean = array_values(array_intersect($raw, Permissions::all()));
             $workspaceUser->permissions = $clean;
         } else {
@@ -177,21 +180,14 @@ class WorkspaceController extends Controller
 
     public function invite(Request $request, Workspace $workspace)
     {
+        $this->authorizeWorkspace($workspace, 'members.write');
+
         $request->validate([
             'email' => 'required|email',
             'role' => 'in:owner,admin,member',
         ]);
 
         $user = $request->user();
-
-        // Check permission: owner or admin
-        $workspaceUser = WorkspaceUser::where('workspace_id', $workspace->id)
-            ->where('user_id', $user->id)
-            ->first();
-
-        if (!$workspaceUser || !in_array($workspaceUser->role, ['owner', 'admin'])) {
-            return response()->json(['message' => 'Insufficient permissions'], 403);
-        }
 
         // Check if already invited or member
         $existing = WorkspaceUser::where('workspace_id', $workspace->id)
@@ -225,6 +221,8 @@ class WorkspaceController extends Controller
 
     public function pendingInvitations(Request $request, Workspace $workspace)
     {
+        $this->authorizeWorkspace($workspace, 'members.read');
+
         $invitations = WorkspaceInvitation::where('workspace_id', $workspace->id)
             ->where('expires_at', '>', now())
             ->orderByDesc('created_at')
@@ -242,6 +240,8 @@ class WorkspaceController extends Controller
 
     public function revokeInvitation(Request $request, Workspace $workspace, WorkspaceInvitation $invitation)
     {
+        $this->authorizeWorkspace($workspace, 'members.delete');
+
         if ($invitation->workspace_id !== $workspace->id) {
             return response()->json(['message' => 'Invitation not found'], 404);
         }
@@ -253,6 +253,8 @@ class WorkspaceController extends Controller
 
     public function changeRole(Request $request, Workspace $workspace, WorkspaceUser $workspaceUser)
     {
+        $this->authorizeWorkspace($workspace, 'members.write');
+
         $request->validate([
             'role' => 'required|in:owner,admin,member',
         ]);
@@ -262,10 +264,6 @@ class WorkspaceController extends Controller
         $currentUserRole = WorkspaceUser::where('workspace_id', $workspace->id)
             ->where('user_id', $user->id)
             ->value('role');
-
-        if (!$currentUserRole || !in_array($currentUserRole, ['owner', 'admin'])) {
-            return response()->json(['message' => 'Insufficient permissions'], 403);
-        }
 
         // Owner can't be demoted by admin
         if ($workspaceUser->role === 'owner' && $currentUserRole !== 'owner') {
@@ -279,15 +277,7 @@ class WorkspaceController extends Controller
 
     public function removeMember(Request $request, Workspace $workspace, WorkspaceUser $workspaceUser)
     {
-        $user = $request->user();
-
-        $currentUserRole = WorkspaceUser::where('workspace_id', $workspace->id)
-            ->where('user_id', $user->id)
-            ->value('role');
-
-        if (!$currentUserRole || !in_array($currentUserRole, ['owner', 'admin'])) {
-            return response()->json(['message' => 'Insufficient permissions'], 403);
-        }
+        $this->authorizeWorkspace($workspace, 'members.delete');
 
         if ($workspaceUser->role === 'owner') {
             return response()->json(['message' => 'Cannot remove owner'], 403);

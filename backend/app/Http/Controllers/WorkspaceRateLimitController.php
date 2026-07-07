@@ -15,7 +15,7 @@ class WorkspaceRateLimitController extends Controller
 {
     public function stats(Workspace $workspace): JsonResponse
     {
-        $this->authorizeWorkspace($workspace);
+        $this->authorizeWorkspace($workspace, 'integrations.read');
 
         $since = now()->subDays(30);
 
@@ -100,7 +100,7 @@ class WorkspaceRateLimitController extends Controller
 
     public function recentBlocks(Workspace $workspace): JsonResponse
     {
-        $this->authorizeWorkspace($workspace);
+        $this->authorizeWorkspace($workspace, 'integrations.read');
 
         $blocks = FormSubmissionBlock::where('workspace_id', $workspace->id)
             ->orderByDesc('blocked_at')

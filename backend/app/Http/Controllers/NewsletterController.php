@@ -25,7 +25,7 @@ class NewsletterController extends Controller
 {
     public function index(Request $request, Workspace $workspace): JsonResponse
     {
-        $this->authorizeWorkspaceAccess($workspace);
+        $this->authorizeWorkspace($workspace, 'newsletters.read');
 
         $newsletters = $workspace->newsletters()
             ->orderBy('created_at', 'desc')
@@ -36,7 +36,7 @@ class NewsletterController extends Controller
 
     public function store(Request $request, Workspace $workspace): JsonResponse
     {
-        $this->authorizeWorkspaceAccess($workspace);
+        $this->authorizeWorkspace($workspace, 'newsletters.write');
 
         $validator = Validator::make($request->all(), $this->rules(true));
         if ($validator->fails()) {
@@ -62,7 +62,7 @@ class NewsletterController extends Controller
 
     public function show(Workspace $workspace, Newsletter $newsletter): JsonResponse
     {
-        $this->authorizeWorkspaceAccess($workspace);
+        $this->authorizeWorkspace($workspace, 'newsletters.read');
         $this->authorizeNewsletter($workspace, $newsletter);
 
         return response()->json($newsletter);
@@ -70,7 +70,7 @@ class NewsletterController extends Controller
 
     public function update(Request $request, Workspace $workspace, Newsletter $newsletter): JsonResponse
     {
-        $this->authorizeWorkspaceAccess($workspace);
+        $this->authorizeWorkspace($workspace, 'newsletters.write');
         $this->authorizeNewsletter($workspace, $newsletter);
 
         $validator = Validator::make($request->all(), $this->rules(false));
@@ -95,7 +95,7 @@ class NewsletterController extends Controller
 
     public function destroy(Workspace $workspace, Newsletter $newsletter): JsonResponse
     {
-        $this->authorizeWorkspaceAccess($workspace);
+        $this->authorizeWorkspace($workspace, 'newsletters.delete');
         $this->authorizeNewsletter($workspace, $newsletter);
 
         $newsletter->delete();
@@ -105,7 +105,7 @@ class NewsletterController extends Controller
 
     public function pause(Workspace $workspace, Newsletter $newsletter): JsonResponse
     {
-        $this->authorizeWorkspaceAccess($workspace);
+        $this->authorizeWorkspace($workspace, 'newsletters.write');
         $this->authorizeNewsletter($workspace, $newsletter);
 
         $newsletter->update(['status' => 'paused', 'next_run_at' => null]);
@@ -115,7 +115,7 @@ class NewsletterController extends Controller
 
     public function resume(Workspace $workspace, Newsletter $newsletter): JsonResponse
     {
-        $this->authorizeWorkspaceAccess($workspace);
+        $this->authorizeWorkspace($workspace, 'newsletters.write');
         $this->authorizeNewsletter($workspace, $newsletter);
 
         $newsletter->update(['status' => 'active']);
@@ -126,7 +126,7 @@ class NewsletterController extends Controller
 
     public function previewHtml(Workspace $workspace, Newsletter $newsletter): JsonResponse
     {
-        $this->authorizeWorkspaceAccess($workspace);
+        $this->authorizeWorkspace($workspace, 'newsletters.send');
         $this->authorizeNewsletter($workspace, $newsletter);
 
         if (empty($newsletter->content_html)) {
@@ -155,7 +155,7 @@ class NewsletterController extends Controller
 
     public function sendNow(Workspace $workspace, Newsletter $newsletter): JsonResponse
     {
-        $this->authorizeWorkspaceAccess($workspace);
+        $this->authorizeWorkspace($workspace, 'newsletters.send');
         $this->authorizeNewsletter($workspace, $newsletter);
 
         if (empty($newsletter->content_html)) {
@@ -214,7 +214,7 @@ class NewsletterController extends Controller
 
     public function engagement(Workspace $workspace, Newsletter $newsletter, NewsletterEngagementService $engagement): JsonResponse
     {
-        $this->authorizeWorkspaceAccess($workspace);
+        $this->authorizeWorkspace($workspace, 'reports.read');
         $this->authorizeNewsletter($workspace, $newsletter);
 
         return response()->json($engagement->engagement($newsletter));
@@ -222,7 +222,7 @@ class NewsletterController extends Controller
 
     public function runEngagement(Workspace $workspace, Newsletter $newsletter, NewsletterRun $run, CampaignEngagementService $engagement): JsonResponse
     {
-        $this->authorizeWorkspaceAccess($workspace);
+        $this->authorizeWorkspace($workspace, 'reports.read');
         $this->authorizeNewsletter($workspace, $newsletter);
         $this->authorizeRun($newsletter, $run);
 
@@ -231,7 +231,7 @@ class NewsletterController extends Controller
 
     public function runEngagementExport(Request $request, Workspace $workspace, Newsletter $newsletter, NewsletterRun $run, CampaignEngagementService $engagement): StreamedResponse
     {
-        $this->authorizeWorkspaceAccess($workspace);
+        $this->authorizeWorkspace($workspace, 'reports.read');
         $this->authorizeNewsletter($workspace, $newsletter);
         $this->authorizeRun($newsletter, $run);
 

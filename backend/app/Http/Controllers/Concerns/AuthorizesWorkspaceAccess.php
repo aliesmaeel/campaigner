@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Concerns;
 
 use App\Models\Workspace;
 use App\Support\Demo;
+use App\Support\Permissions;
 
 trait AuthorizesWorkspaceAccess
 {
@@ -46,6 +47,22 @@ trait AuthorizesWorkspaceAccess
         }
 
         if ($permission && !in_array($permission, $member->effectivePermissions(), true)) {
+            abort(403);
+        }
+    }
+
+    protected function authorizeAccountPermission(string $permission): void
+    {
+        $user = request()->user();
+        if (!$user) {
+            abort(401);
+        }
+
+        if (Demo::isDemoUser($user)) {
+            return;
+        }
+
+        if (!Permissions::userHasAny($user, $permission)) {
             abort(403);
         }
     }

@@ -18,7 +18,7 @@ class ContactImportController extends Controller
      */
     public function index(Request $request, Workspace $workspace): JsonResponse
     {
-        $this->authorizeWorkspaceAccess($workspace);
+        $this->authorizeWorkspace($workspace, 'imports.read');
 
         $imports = $workspace->contactImports()
             ->with('user')
@@ -33,7 +33,7 @@ class ContactImportController extends Controller
      */
     public function store(Request $request, Workspace $workspace): JsonResponse
     {
-        $this->authorizeWorkspaceAccess($workspace);
+        $this->authorizeWorkspace($workspace, 'imports.write');
 
         $validator = Validator::make($request->all(), [
             'file' => 'required|file|mimes:csv,txt,xlsx,xls|max:51200',
@@ -89,7 +89,7 @@ class ContactImportController extends Controller
      */
     public function show(Workspace $workspace, ContactImport $import): JsonResponse
     {
-        $this->authorizeWorkspaceAccess($workspace);
+        $this->authorizeWorkspace($workspace, 'imports.read');
 
         if ($import->workspace_id !== $workspace->id) {
             return response()->json(['message' => 'Import not found'], 404);
@@ -103,7 +103,7 @@ class ContactImportController extends Controller
      */
     public function cancel(Workspace $workspace, ContactImport $import): JsonResponse
     {
-        $this->authorizeWorkspaceAccess($workspace);
+        $this->authorizeWorkspace($workspace, 'imports.delete');
 
         if ($import->workspace_id !== $workspace->id) {
             return response()->json(['message' => 'Import not found'], 404);
@@ -136,7 +136,7 @@ class ContactImportController extends Controller
      */
     public function destroy(Workspace $workspace, ContactImport $import): JsonResponse
     {
-        $this->authorizeWorkspaceAccess($workspace);
+        $this->authorizeWorkspace($workspace, 'imports.delete');
 
         if ($import->workspace_id !== $workspace->id) {
             return response()->json(['message' => 'Import not found'], 404);

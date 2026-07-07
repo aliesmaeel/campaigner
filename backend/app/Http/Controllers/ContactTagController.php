@@ -16,7 +16,7 @@ class ContactTagController extends Controller
      */
     public function index(Request $request, Workspace $workspace): JsonResponse
     {
-        $this->authorizeWorkspaceAccess($workspace);
+        $this->authorizeWorkspace($workspace, 'tags.read');
 
         $tags = $workspace->contactTags()
             ->withCount('contacts')
@@ -31,7 +31,7 @@ class ContactTagController extends Controller
      */
     public function store(Request $request, Workspace $workspace): JsonResponse
     {
-        $this->authorizeWorkspaceAccess($workspace);
+        $this->authorizeWorkspace($workspace, 'tags.write');
 
         $validator = Validator::make($request->all(), [
             'name' => [
@@ -65,7 +65,7 @@ class ContactTagController extends Controller
      */
     public function show(Workspace $workspace, ContactTag $tag): JsonResponse
     {
-        $this->authorizeWorkspaceAccess($workspace);
+        $this->authorizeWorkspace($workspace, 'tags.read');
 
         if ($tag->workspace_id !== $workspace->id) {
             return response()->json(['message' => 'Tag not found'], 404);
@@ -79,7 +79,7 @@ class ContactTagController extends Controller
      */
     public function update(Request $request, Workspace $workspace, ContactTag $tag): JsonResponse
     {
-        $this->authorizeWorkspaceAccess($workspace);
+        $this->authorizeWorkspace($workspace, 'tags.write');
 
         if ($tag->workspace_id !== $workspace->id) {
             return response()->json(['message' => 'Tag not found'], 404);
@@ -113,7 +113,7 @@ class ContactTagController extends Controller
      */
     public function destroy(Workspace $workspace, ContactTag $tag): JsonResponse
     {
-        $this->authorizeWorkspaceAccess($workspace);
+        $this->authorizeWorkspace($workspace, 'tags.delete');
 
         if ($tag->workspace_id !== $workspace->id) {
             return response()->json(['message' => 'Tag not found'], 404);
@@ -136,7 +136,7 @@ class ContactTagController extends Controller
      */
     public function contacts(Request $request, Workspace $workspace, ContactTag $tag): JsonResponse
     {
-        $this->authorizeWorkspaceAccess($workspace);
+        $this->authorizeWorkspace($workspace, 'tags.read');
 
         if ($tag->workspace_id !== $workspace->id) {
             return response()->json(['message' => 'Tag not found'], 404);

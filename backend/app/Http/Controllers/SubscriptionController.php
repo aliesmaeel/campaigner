@@ -7,6 +7,7 @@ use App\Models\User;
 use App\Support\Demo;
 use App\Support\DemoUsage;
 use App\Support\InvoiceBranding;
+use App\Support\Permissions;
 use App\Support\PlanLimits;
 use App\Services\StripeInvoiceBrandingService;
 use Illuminate\Http\Request;
@@ -44,6 +45,8 @@ class SubscriptionController extends Controller
 
     public function createCheckoutSession(Request $request)
     {
+        $this->authorizeAccountPermission('billing.write');
+
         $request->validate([
             'plan_id' => 'required|exists:plans,id',
             'billing_interval' => 'nullable|in:month,year',
@@ -207,6 +210,10 @@ class SubscriptionController extends Controller
             return response()->json(DemoUsage::billingStatus());
         }
 
+        if (!Permissions::userHasAnyOf($user, [Permissions::BILLING_READ, Permissions::USAGE_READ])) {
+            abort(403);
+        }
+
         $balance = null;
         $availableCredit = null; // in cents, always positive (amount of credit the customer has)
 
@@ -267,6 +274,8 @@ class SubscriptionController extends Controller
      */
     public function confirmCheckout(Request $request)
     {
+        $this->authorizeAccountPermission('billing.write');
+
         $request->validate(['session_id' => 'required|string']);
         $user = $request->user();
 
@@ -332,6 +341,7 @@ class SubscriptionController extends Controller
      */
     public function cancelAtPeriodEnd(Request $request)
     {
+        $this->authorizeAccountPermission('billing.write');
         $user = $request->user();
         if (!$user->stripe_subscription_id || $user->subscription_status !== 'active') {
             return response()->json(['message' => 'No active subscription to cancel.'], 422);
@@ -363,6 +373,7 @@ class SubscriptionController extends Controller
      */
     public function reactivate(Request $request)
     {
+        $this->authorizeAccountPermission('billing.write');
         $user = $request->user();
         if (!$user->stripe_subscription_id || !$user->canceled_at) {
             return response()->json(['message' => 'No pending cancellation to reverse.'], 422);
@@ -388,6 +399,7 @@ class SubscriptionController extends Controller
      */
     public function cancelScheduledChange(Request $request)
     {
+        $this->authorizeAccountPermission('billing.write');
         $user = $request->user();
         if (!$user->next_plan_id) {
             return response()->json(['message' => 'No scheduled plan change to cancel.'], 422);
@@ -403,6 +415,7 @@ class SubscriptionController extends Controller
      */
     public function invoices(Request $request)
     {
+        $this->authorizeAccountPermission('billing.read');
         $user = $request->user();
 
         try {

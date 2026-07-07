@@ -22,6 +22,8 @@ class SendingDomainController extends Controller
             return response()->json(DemoUsage::sendingDomainStatus());
         }
 
+        $this->authorizeAccountPermission('sending.read');
+
         $user = $request->user()->fresh();
 
         return response()->json($this->ses->statusForUser($user));
@@ -29,6 +31,8 @@ class SendingDomainController extends Controller
 
     public function store(Request $request): JsonResponse
     {
+        $this->authorizeAccountPermission('sending.write');
+
         $user = $request->user();
 
         $request->validate([
@@ -57,6 +61,8 @@ class SendingDomainController extends Controller
 
     public function updateSender(Request $request): JsonResponse
     {
+        $this->authorizeAccountPermission('sending.write');
+
         $user = $request->user();
 
         $request->validate([

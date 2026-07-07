@@ -8,6 +8,7 @@ import OnboardingHost, { resolveTourForHelp } from './OnboardingHost';
 import { OnboardingHelpButton } from './OnboardingTour';
 import { FaAddressBook, FaBuilding, FaBars, FaChevronRight, FaChevronDown, FaSun, FaMoon, FaEnvelope, FaPaperPlane, FaRegNewspaper, FaSignOutAlt, FaUserCircle, FaUserShield, FaUsers, FaCreditCard, FaWallet, FaChartBar, FaChartLine, FaFileInvoiceDollar, FaShieldAlt, FaPaintBrush, FaAt, FaHome, FaPlug, FaCog, FaServer, FaTag, FaVial, FaFileAlt } from 'react-icons/fa';
 import { useTheme } from '../hooks/useTheme';
+import { useWorkspacePermissions } from '../hooks/useWorkspacePermissions';
 import { getAuthToken, isDemoMode, exitDemoSession, getDemoWorkspace, getDemoSentCampaignId } from '../utils/authToken';
 
 const Layout = ({ children, title }) => {
@@ -26,6 +27,7 @@ const Layout = ({ children, title }) => {
   const workspace = demoWorkspace || JSON.parse(localStorage.getItem('currentWorkspace') || 'null');
   const wsId = workspaceId || workspace?.id;
   const sentCampaignId = getDemoSentCampaignId();
+  const { can, canAny } = useWorkspacePermissions(user, wsId, workspace);
 
   useEffect(() => {
     const token = getAuthToken();
@@ -126,16 +128,24 @@ const Layout = ({ children, title }) => {
   };
 
   const settingsChildren = [
-    { icon: FaAt, label: 'Email setup', path: '/email-setup' },
-    ...(wsId ? [
+    ...(demoMode || canAny('sending.read', 'sending.write') ? [
+      { icon: FaAt, label: 'Email setup', path: '/email-setup' },
+    ] : []),
+    ...(wsId && (demoMode || canAny('integrations.read', 'integrations.write', 'integrations.delete')) ? [
       { icon: FaPlug, label: 'Integrations', path: `/workspaces/${wsId}/integrations` },
     ] : []),
   ];
 
   const sendChildren = wsId ? [
-    { icon: FaEnvelope, label: 'Campaigns', path: `/workspaces/${wsId}/campaigns`, tourKey: NAV_TOUR.Campaigns },
-    { icon: FaRegNewspaper, label: 'Newsletters', path: `/workspaces/${wsId}/newsletters` },
-    { icon: FaVial, label: 'Send test email', path: `/workspaces/${wsId}/test-emails` },
+    ...(demoMode || canAny('campaigns.read', 'campaigns.write', 'campaigns.delete', 'campaigns.send') ? [
+      { icon: FaEnvelope, label: 'Campaigns', path: `/workspaces/${wsId}/campaigns`, tourKey: NAV_TOUR.Campaigns },
+    ] : []),
+    ...(demoMode || canAny('newsletters.read', 'newsletters.write', 'newsletters.delete', 'newsletters.send') ? [
+      { icon: FaRegNewspaper, label: 'Newsletters', path: `/workspaces/${wsId}/newsletters` },
+    ] : []),
+    ...(demoMode || canAny('test_emails.read', 'test_emails.write', 'test_emails.delete', 'test_emails.send') ? [
+      { icon: FaVial, label: 'Send test email', path: `/workspaces/${wsId}/test-emails` },
+    ] : []),
   ] : [];
 
   const isSendPath = (path) =>
@@ -164,32 +174,44 @@ const Layout = ({ children, title }) => {
   ] : [
     { icon: FaBuilding, label: 'Workspaces', path: '/workspaces' },
     ...(wsId ? [
-      { icon: FaAddressBook, label: 'Contacts',  path: `/workspaces/${wsId}/contacts`,  tourKey: NAV_TOUR.Contacts },
-      { icon: FaTag,         label: 'Tags',      path: `/workspaces/${wsId}/tags` },
-      {
+      ...(demoMode || can('contacts.read') ? [
+        { icon: FaAddressBook, label: 'Contacts',  path: `/workspaces/${wsId}/contacts`,  tourKey: NAV_TOUR.Contacts },
+      ] : []),
+      ...(demoMode || can('tags.read') ? [
+        { icon: FaTag, label: 'Tags', path: `/workspaces/${wsId}/tags` },
+      ] : []),
+      ...(sendChildren.length > 0 ? [{
         icon: FaPaperPlane,
         label: 'Send',
         path: `/workspaces/${wsId}/campaigns`,
         tourKey: NAV_TOUR.Campaigns,
         children: sendChildren,
-      },
-      { icon: FaChartLine,   label: 'Reports',   path: `/workspaces/${wsId}/reports` },
-      { icon: FaPaintBrush,  label: 'Templates', path: `/workspaces/${wsId}/templates`, tourKey: NAV_TOUR.Templates },
-      { icon: FaUsers,       label: 'Members',   path: `/workspaces/${wsId}/members`   },
+      }] : []),
+      ...(demoMode || can('reports.read') ? [
+        { icon: FaChartLine, label: 'Reports', path: `/workspaces/${wsId}/reports` },
+      ] : []),
+      ...(demoMode || can('templates.read') ? [
+        { icon: FaPaintBrush, label: 'Templates', path: `/workspaces/${wsId}/templates`, tourKey: NAV_TOUR.Templates },
+      ] : []),
+      ...(demoMode || can('members.read') ? [
+        { icon: FaUsers, label: 'Members', path: `/workspaces/${wsId}/members` },
+      ] : []),
     ] : []),
-    { icon: FaChartBar, label: 'Usage', path: '/usage' },
-    {
+    ...(demoMode || canAny('usage.read', 'billing.read') ? [
+      { icon: FaChartBar, label: 'Usage', path: '/usage' },
+    ] : []),
+    ...(demoMode || can('billing.read') ? [{
       icon: FaCreditCard, label: 'Billing', path: '/billing/plans',
       children: [
         { icon: FaCreditCard,        label: 'Billing',         path: '/billing/plans' },
         { icon: FaFileInvoiceDollar, label: 'Billing history', path: '/billing/history' },
         { icon: FaWallet,            label: 'Subscription',    path: '/billing/subscription' },
       ],
-    },
-    {
+    }] : []),
+    ...(settingsChildren.length > 0 ? [{
       icon: FaCog, label: 'Settings', path: settingsChildren[0].path, tourKey: NAV_TOUR['Email setup'],
       children: settingsChildren,
-    },
+    }] : []),
     ...(user?.is_super_admin ? [
       {
         icon: FaUserShield, label: 'Admin', path: '/admin/operations',

@@ -16,7 +16,7 @@ class WorkspaceApiKeyController extends Controller
 
     public function index(Workspace $workspace): JsonResponse
     {
-        $this->authorizeWorkspace($workspace);
+        $this->authorizeWorkspace($workspace, 'integrations.read');
 
         $keys = $workspace->apiKeys()
             ->with(['lifecycleSteps' => fn ($q) => $q->orderBy('position')])
@@ -28,7 +28,7 @@ class WorkspaceApiKeyController extends Controller
 
     public function store(Request $request, Workspace $workspace): JsonResponse
     {
-        $this->authorizeWorkspace($workspace);
+        $this->authorizeWorkspace($workspace, 'integrations.write');
 
         $data = $request->validate([
             'name' => 'required|string|max:100',
@@ -49,7 +49,7 @@ class WorkspaceApiKeyController extends Controller
 
     public function destroy(Workspace $workspace, WorkspaceApiKey $apiKey): JsonResponse
     {
-        $this->authorizeWorkspace($workspace);
+        $this->authorizeWorkspace($workspace, 'integrations.delete');
 
         if ($apiKey->workspace_id !== $workspace->id) {
             abort(404);
@@ -62,7 +62,7 @@ class WorkspaceApiKeyController extends Controller
 
     public function update(Request $request, Workspace $workspace, WorkspaceApiKey $apiKey): JsonResponse
     {
-        $this->authorizeWorkspace($workspace, 'settings.manage');
+        $this->authorizeWorkspace($workspace, 'integrations.write');
 
         if ($apiKey->workspace_id !== $workspace->id) {
             abort(404);
@@ -115,7 +115,7 @@ class WorkspaceApiKeyController extends Controller
 
     public function recentSubmissions(Workspace $workspace): JsonResponse
     {
-        $this->authorizeWorkspace($workspace);
+        $this->authorizeWorkspace($workspace, 'integrations.read');
 
         $submissions = $workspace->formSubmissions()
             ->with('contact:id,email,first_name,last_name')
@@ -128,7 +128,7 @@ class WorkspaceApiKeyController extends Controller
 
     public function suggestMapping(Request $request, Workspace $workspace): JsonResponse
     {
-        $this->authorizeWorkspace($workspace);
+        $this->authorizeWorkspace($workspace, 'integrations.read');
 
         $data = $request->validate([
             'sample_submission' => 'required|array',

@@ -19,7 +19,7 @@ class ContactController extends Controller
      */
     public function index(Request $request, Workspace $workspace): JsonResponse
     {
-        $this->authorizeWorkspaceAccess($workspace);
+        $this->authorizeWorkspace($workspace, 'contacts.read');
 
         $query = $workspace->contacts()->with('tags');
 
@@ -71,7 +71,7 @@ class ContactController extends Controller
      */
     public function store(Request $request, Workspace $workspace): JsonResponse
     {
-        $this->authorizeWorkspaceAccess($workspace);
+        $this->authorizeWorkspace($workspace, 'contacts.write');
 
         $owner = $workspace->owner;
         if ($owner) {
@@ -134,7 +134,7 @@ class ContactController extends Controller
      */
     public function show(Workspace $workspace, Contact $contact): JsonResponse
     {
-        $this->authorizeWorkspaceAccess($workspace);
+        $this->authorizeWorkspace($workspace, 'contacts.read');
 
         if ($contact->workspace_id !== $workspace->id) {
             return response()->json(['message' => 'Contact not found'], 404);
@@ -148,7 +148,7 @@ class ContactController extends Controller
      */
     public function update(Request $request, Workspace $workspace, Contact $contact, GdprService $gdprService): JsonResponse
     {
-        $this->authorizeWorkspaceAccess($workspace);
+        $this->authorizeWorkspace($workspace, 'contacts.write');
 
         if ($contact->workspace_id !== $workspace->id) {
             return response()->json(['message' => 'Contact not found'], 404);
@@ -222,7 +222,7 @@ class ContactController extends Controller
      */
     public function destroy(Workspace $workspace, Contact $contact): JsonResponse
     {
-        $this->authorizeWorkspaceAccess($workspace);
+        $this->authorizeWorkspace($workspace, 'contacts.delete');
 
         if ($contact->workspace_id !== $workspace->id) {
             return response()->json(['message' => 'Contact not found'], 404);
@@ -238,7 +238,7 @@ class ContactController extends Controller
      */
     public function bulkDelete(Request $request, Workspace $workspace): JsonResponse
     {
-        $this->authorizeWorkspaceAccess($workspace);
+        $this->authorizeWorkspace($workspace, 'contacts.delete');
 
         $validator = Validator::make($request->all(), [
             'contact_ids' => 'required|array|min:1',
@@ -266,7 +266,7 @@ class ContactController extends Controller
      */
     public function bulkTag(Request $request, Workspace $workspace): JsonResponse
     {
-        $this->authorizeWorkspaceAccess($workspace);
+        $this->authorizeWorkspace($workspace, 'contacts.write');
 
         $validator = Validator::make($request->all(), [
             'contact_ids'   => 'required|array|min:1',
@@ -298,7 +298,7 @@ class ContactController extends Controller
      */
     public function bulkStatus(Request $request, Workspace $workspace): JsonResponse
     {
-        $this->authorizeWorkspaceAccess($workspace);
+        $this->authorizeWorkspace($workspace, 'contacts.write');
 
         $validator = Validator::make($request->all(), [
             'contact_ids'   => 'required|array|min:1',
@@ -322,7 +322,7 @@ class ContactController extends Controller
      */
     public function bulkMove(Request $request, Workspace $workspace): JsonResponse
     {
-        $this->authorizeWorkspaceAccess($workspace);
+        $this->authorizeWorkspace($workspace, 'contacts.write');
 
         $validator = Validator::make($request->all(), [
             'contact_ids'          => 'required|array|min:1',
@@ -335,7 +335,7 @@ class ContactController extends Controller
         }
 
         $target = Workspace::findOrFail($request->target_workspace_id);
-        $this->authorizeWorkspaceAccess($target);
+        $this->authorizeWorkspace($target, 'contacts.write');
 
         if ($target->id === $workspace->id) {
             return response()->json(['message' => 'Target workspace must be different from the current workspace'], 422);
@@ -356,7 +356,7 @@ class ContactController extends Controller
      */
     public function unsubscribe(Workspace $workspace, Contact $contact): JsonResponse
     {
-        $this->authorizeWorkspaceAccess($workspace);
+        $this->authorizeWorkspace($workspace, 'contacts.write');
 
         if ($contact->workspace_id !== $workspace->id) {
             return response()->json(['message' => 'Contact not found'], 404);

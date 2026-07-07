@@ -17,7 +17,7 @@ class WorkspaceGdprController extends Controller
 
     public function settings(Workspace $workspace): JsonResponse
     {
-        $this->authorizeWorkspace($workspace, 'settings.manage');
+        $this->authorizeWorkspace($workspace, 'gdpr.read');
 
         return response()->json([
             'require_gdpr_consent' => $workspace->require_gdpr_consent,
@@ -32,7 +32,11 @@ class WorkspaceGdprController extends Controller
 
     public function updateSettings(Request $request, Workspace $workspace): JsonResponse
     {
-        $this->authorizeWorkspace($workspace, 'settings.manage');
+        $this->authorizeWorkspace($workspace, 'gdpr.write');
+
+        if ($request->has('privacy_policy_url') && trim((string) $request->input('privacy_policy_url')) === '') {
+            $request->merge(['privacy_policy_url' => null]);
+        }
 
         $data = $request->validate([
             'require_gdpr_consent' => 'sometimes|boolean',
@@ -47,7 +51,7 @@ class WorkspaceGdprController extends Controller
 
     public function listRequests(Request $request, Workspace $workspace): JsonResponse
     {
-        $this->authorizeWorkspace($workspace, 'settings.manage');
+        $this->authorizeWorkspace($workspace, 'gdpr.read');
 
         $query = ContactDataRequest::where('workspace_id', $workspace->id)
             ->orderByDesc('created_at');
@@ -61,7 +65,7 @@ class WorkspaceGdprController extends Controller
 
     public function denyRequest(Request $request, Workspace $workspace, ContactDataRequest $contactDataRequest): JsonResponse
     {
-        $this->authorizeWorkspace($workspace, 'settings.manage');
+        $this->authorizeWorkspace($workspace, 'gdpr.write');
         $this->assertRequestBelongsToWorkspace($workspace, $contactDataRequest);
 
         $data = $request->validate(['denial_reason' => 'required|string|max:1000']);
@@ -78,7 +82,7 @@ class WorkspaceGdprController extends Controller
 
     public function auditLog(Request $request, Workspace $workspace): JsonResponse
     {
-        $this->authorizeWorkspace($workspace, 'settings.manage');
+        $this->authorizeWorkspace($workspace, 'gdpr.read');
 
         $query = GdprAuditLog::where('workspace_id', $workspace->id)
             ->orderByDesc('created_at');
@@ -92,14 +96,14 @@ class WorkspaceGdprController extends Controller
 
     public function listRetentionPolicies(Workspace $workspace): JsonResponse
     {
-        $this->authorizeWorkspace($workspace, 'settings.manage');
+        $this->authorizeWorkspace($workspace, 'gdpr.read');
 
         return response()->json($workspace->retentionPolicies()->orderByDesc('created_at')->get());
     }
 
     public function createRetentionPolicy(Request $request, Workspace $workspace): JsonResponse
     {
-        $this->authorizeWorkspace($workspace, 'settings.manage');
+        $this->authorizeWorkspace($workspace, 'gdpr.write');
 
         $data = $request->validate([
             'policy_type' => 'required|in:inactive_contact,unsubscribed,all_contacts',
@@ -115,7 +119,7 @@ class WorkspaceGdprController extends Controller
 
     public function deleteRetentionPolicy(Workspace $workspace, GdprRetentionPolicy $policy): JsonResponse
     {
-        $this->authorizeWorkspace($workspace, 'settings.manage');
+        $this->authorizeWorkspace($workspace, 'gdpr.write');
 
         if ($policy->workspace_id !== $workspace->id) {
             abort(404);
@@ -128,7 +132,7 @@ class WorkspaceGdprController extends Controller
 
     public function listPrivacyPolicies(Workspace $workspace): JsonResponse
     {
-        $this->authorizeWorkspace($workspace, 'settings.manage');
+        $this->authorizeWorkspace($workspace, 'gdpr.read');
 
         return response()->json(
             $workspace->privacyPolicies()->orderByDesc('effective_from')->limit(20)->get()
@@ -137,7 +141,7 @@ class WorkspaceGdprController extends Controller
 
     public function publishPrivacyPolicy(Request $request, Workspace $workspace): JsonResponse
     {
-        $this->authorizeWorkspace($workspace, 'settings.manage');
+        $this->authorizeWorkspace($workspace, 'gdpr.write');
 
         $data = $request->validate([
             'content' => 'required|string',
@@ -159,7 +163,7 @@ class WorkspaceGdprController extends Controller
 
     public function complianceChecklist(Workspace $workspace): JsonResponse
     {
-        $this->authorizeWorkspace($workspace, 'settings.manage');
+        $this->authorizeWorkspace($workspace, 'gdpr.read');
 
         $hasPrivacyPolicy = $workspace->privacyPolicies()->exists()
             || ! empty($workspace->privacy_policy_url);

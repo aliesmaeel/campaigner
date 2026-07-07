@@ -198,8 +198,15 @@ class AdminController extends Controller
      */
     public function permissionsCatalog(): JsonResponse
     {
+        $labels = [];
+        foreach (Permissions::all() as $key) {
+            $labels[$key] = Permissions::label($key);
+        }
+
         return response()->json([
             'permissions' => Permissions::all(),
+            'groups' => Permissions::groups(),
+            'labels' => $labels,
             'role_defaults' => [
                 'owner' => Permissions::defaultsForRole('owner'),
                 'admin' => Permissions::defaultsForRole('admin'),

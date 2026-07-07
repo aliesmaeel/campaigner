@@ -8,6 +8,7 @@ import DataTable from 'react-data-table-component';
 import * as XLSX from 'xlsx';
 import Layout from '../components/Layout';
 import { isDemoMode } from '../utils/authToken';
+import { useWorkspacePermissions } from '../hooks/useWorkspacePermissions';
 
 const SkeletonRows = () => (
   <div className="skeleton-table">
@@ -30,6 +31,9 @@ const MAX_IMPORT_ROWS = 75000;
 const Contacts = () => {
   const { workspaceId } = useParams();
   const demoMode = isDemoMode();
+  const workspace = JSON.parse(localStorage.getItem('currentWorkspace') || 'null');
+  const [user, setUser] = useState(null);
+  const { can } = useWorkspacePermissions(user, workspaceId, workspace);
   const [contacts, setContacts] = useState([]);
   const [tags, setTags] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -106,6 +110,14 @@ const Contacts = () => {
   // Stop polling on unmount
   useEffect(() => {
     return () => { if (pollRef.current) clearInterval(pollRef.current); };
+  }, []);
+
+  useEffect(() => {
+    const token = localStorage.getItem('token');
+    if (!token) return;
+    axios.get(`${API_BASE}/auth/me`, { headers: { Authorization: `Bearer ${token}` } })
+      .then(r => setUser(r.data.user ?? r.data))
+      .catch(() => {});
   }, []);
 
   useEffect(() => {
@@ -798,9 +810,11 @@ const Contacts = () => {
           </span>
         </div>
         <div className="page-toolbar__actions">
-          <button className="btn btn--secondary btn--sm" onClick={openExportModal}>
-            <FaFileExcel /> Export
-          </button>
+          {(demoMode || can('contacts.export')) && (
+            <button className="btn btn--secondary btn--sm" onClick={openExportModal}>
+              <FaFileExcel /> Export
+            </button>
+          )}
           {!demoMode && (
             <>
               <button type="button" className="btn btn--secondary btn--sm" data-tour="contacts-import" onClick={() => setShowImport(true)}>
@@ -979,9 +993,11 @@ const Contacts = () => {
             {selectedRows.length} contact{selectedRows.length !== 1 ? 's' : ''} selected
           </span>
           <div className="bulk-bar__actions">
-            <button className="btn btn--secondary btn--sm" onClick={() => { setExportScope('selected'); setExportColumns(['first_name','last_name','email','phone','tags','status','created_at']); setExportFormat('xlsx'); setShowExportModal(true); }}>
-              <FaFileExcel /> Export
-            </button>
+            {(demoMode || can('contacts.export')) && (
+              <button className="btn btn--secondary btn--sm" onClick={() => { setExportScope('selected'); setExportColumns(['first_name','last_name','email','phone','tags','status','created_at']); setExportFormat('xlsx'); setShowExportModal(true); }}>
+                <FaFileExcel /> Export
+              </button>
+            )}
             <button className="btn btn--secondary btn--sm" onClick={() => { setBulkTagAction('add'); setBulkTagIds([]); setShowBulkTag(true); }}>
               <FaTag /> Tags
             </button>

@@ -25,7 +25,7 @@ class CampaignController extends Controller
 
     public function index(Request $request, Workspace $workspace): JsonResponse
     {
-        $this->authorizeWorkspaceAccess($workspace);
+        $this->authorizeCampaignList($workspace);
 
         $campaigns = $workspace->campaigns()
             ->when($this->isTestMode, fn ($q) => $q->tests(), fn ($q) => $q->regular())
@@ -37,7 +37,7 @@ class CampaignController extends Controller
 
     public function store(Request $request, Workspace $workspace): JsonResponse
     {
-        $this->authorizeWorkspaceAccess($workspace);
+        $this->authorizeCampaignWrite($workspace);
 
         $validator = Validator::make($request->all(), [
             'name'       => 'required|string|max:255',
@@ -73,7 +73,7 @@ class CampaignController extends Controller
 
     public function show(Workspace $workspace, Campaign $campaign): JsonResponse
     {
-        $this->authorizeWorkspaceAccess($workspace);
+        $this->authorizeCampaignList($workspace);
         $this->authorizeCampaign($workspace, $campaign);
 
         return response()->json($campaign);
@@ -81,7 +81,7 @@ class CampaignController extends Controller
 
     public function update(Request $request, Workspace $workspace, Campaign $campaign): JsonResponse
     {
-        $this->authorizeWorkspaceAccess($workspace);
+        $this->authorizeCampaignWrite($workspace);
         $this->authorizeCampaign($workspace, $campaign);
 
         if (in_array($campaign->status, ['sending', 'sent'])) {
@@ -170,7 +170,7 @@ class CampaignController extends Controller
 
     public function destroy(Workspace $workspace, Campaign $campaign): JsonResponse
     {
-        $this->authorizeWorkspaceAccess($workspace);
+        $this->authorizeCampaignDelete($workspace);
         $this->authorizeCampaign($workspace, $campaign);
 
         if ($campaign->status === 'sending') {
@@ -184,7 +184,7 @@ class CampaignController extends Controller
 
     public function bulkDestroy(Request $request, Workspace $workspace): JsonResponse
     {
-        $this->authorizeWorkspaceAccess($workspace);
+        $this->authorizeCampaignDelete($workspace);
 
         $validator = Validator::make($request->all(), [
             'campaign_ids'   => 'required|array|min:1',
@@ -230,7 +230,7 @@ class CampaignController extends Controller
 
     public function send(Workspace $workspace, Campaign $campaign): JsonResponse
     {
-        $this->authorizeWorkspaceAccess($workspace);
+        $this->authorizeCampaignSend($workspace);
         $this->authorizeCampaign($workspace, $campaign);
 
         if (!in_array($campaign->status, ['draft', 'scheduled'])) {
@@ -280,7 +280,7 @@ class CampaignController extends Controller
      */
     public function previewHtml(Workspace $workspace, Campaign $campaign): JsonResponse
     {
-        $this->authorizeWorkspaceAccess($workspace);
+        $this->authorizeCampaignSend($workspace);
         $this->authorizeCampaign($workspace, $campaign);
 
         if (empty($campaign->content_html)) {
@@ -303,7 +303,7 @@ class CampaignController extends Controller
 
     public function schedule(Request $request, Workspace $workspace, Campaign $campaign): JsonResponse
     {
-        $this->authorizeWorkspaceAccess($workspace);
+        $this->authorizeCampaignSend($workspace);
         $this->authorizeCampaign($workspace, $campaign);
 
         if ($this->isTestMode || $campaign->is_test) {
@@ -343,7 +343,7 @@ class CampaignController extends Controller
 
     public function engagement(Request $request, Workspace $workspace, Campaign $campaign, CampaignEngagementService $engagement): JsonResponse
     {
-        $this->authorizeWorkspaceAccess($workspace);
+        $this->authorizeCampaignReports($workspace);
         $this->authorizeCampaign($workspace, $campaign);
 
         return response()->json($engagement->engagement($campaign));
@@ -351,7 +351,7 @@ class CampaignController extends Controller
 
     public function engagementExport(Request $request, Workspace $workspace, Campaign $campaign, CampaignEngagementService $engagement): StreamedResponse
     {
-        $this->authorizeWorkspaceAccess($workspace);
+        $this->authorizeCampaignReports($workspace);
         $this->authorizeCampaign($workspace, $campaign);
 
         $validated = $request->validate([
@@ -380,7 +380,7 @@ class CampaignController extends Controller
 
     public function duplicate(Workspace $workspace, Campaign $campaign): JsonResponse
     {
-        $this->authorizeWorkspaceAccess($workspace);
+        $this->authorizeCampaignWrite($workspace);
         $this->authorizeCampaign($workspace, $campaign);
 
         $copy = $this->replicateCampaign($campaign, $campaign->name . ' (Copy)');
@@ -390,7 +390,7 @@ class CampaignController extends Controller
 
     public function relaunch(Workspace $workspace, Campaign $campaign): JsonResponse
     {
-        $this->authorizeWorkspaceAccess($workspace);
+        $this->authorizeCampaignSend($workspace);
         $this->authorizeCampaign($workspace, $campaign);
 
         if ($this->isTestMode || $campaign->is_test) {
@@ -527,6 +527,47 @@ class CampaignController extends Controller
             'limit' => $info['limit'],
             'audience' => $info['audience'],
         ], 402);
+    }
+
+    private function authorizeCampaignList(Workspace $workspace): void
+    {
+        if ($this->isTestMode) {
+            $this->authorizeWorkspace($workspace, 'test_emails.read');
+            return;
+        }
+        $this->authorizeWorkspace($workspace, 'campaigns.read');
+    }
+
+    private function authorizeCampaignWrite(Workspace $workspace): void
+    {
+        if ($this->isTestMode) {
+            $this->authorizeWorkspace($workspace, 'test_emails.write');
+            return;
+        }
+        $this->authorizeWorkspace($workspace, 'campaigns.write');
+    }
+
+    private function authorizeCampaignDelete(Workspace $workspace): void
+    {
+        if ($this->isTestMode) {
+            $this->authorizeWorkspace($workspace, 'test_emails.delete');
+            return;
+        }
+        $this->authorizeWorkspace($workspace, 'campaigns.delete');
+    }
+
+    private function authorizeCampaignSend(Workspace $workspace): void
+    {
+        if ($this->isTestMode) {
+            $this->authorizeWorkspace($workspace, 'test_emails.send');
+            return;
+        }
+        $this->authorizeWorkspace($workspace, 'campaigns.send');
+    }
+
+    private function authorizeCampaignReports(Workspace $workspace): void
+    {
+        $this->authorizeWorkspace($workspace, 'reports.read');
     }
 
     private function authorizeCampaign(Workspace $workspace, Campaign $campaign): void

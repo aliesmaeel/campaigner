@@ -13,7 +13,7 @@ class EmailTemplateController extends Controller
 {
     public function index(Workspace $workspace): JsonResponse
     {
-        $this->authorizeWorkspaceAccess($workspace);
+        $this->authorizeWorkspace($workspace, 'templates.read');
 
         $templates = $workspace->emailTemplates()
             ->orderBy('created_at', 'desc')
@@ -24,7 +24,7 @@ class EmailTemplateController extends Controller
 
     public function store(Request $request, Workspace $workspace): JsonResponse
     {
-        $this->authorizeWorkspaceAccess($workspace);
+        $this->authorizeWorkspace($workspace, 'templates.write');
 
         $validator = Validator::make($request->all(), [
             'name'         => 'required|string|max:255',
@@ -54,7 +54,7 @@ class EmailTemplateController extends Controller
 
     public function show(Workspace $workspace, EmailTemplate $emailTemplate): JsonResponse
     {
-        $this->authorizeWorkspaceAccess($workspace);
+        $this->authorizeWorkspace($workspace, 'templates.read');
         $this->authorizeTemplate($workspace, $emailTemplate);
 
         return response()->json($emailTemplate);
@@ -62,7 +62,7 @@ class EmailTemplateController extends Controller
 
     public function update(Request $request, Workspace $workspace, EmailTemplate $emailTemplate): JsonResponse
     {
-        $this->authorizeWorkspaceAccess($workspace);
+        $this->authorizeWorkspace($workspace, 'templates.write');
         $this->authorizeTemplate($workspace, $emailTemplate);
 
         $validator = Validator::make($request->all(), [
@@ -96,7 +96,7 @@ class EmailTemplateController extends Controller
 
     public function destroy(Workspace $workspace, EmailTemplate $emailTemplate): JsonResponse
     {
-        $this->authorizeWorkspaceAccess($workspace);
+        $this->authorizeWorkspace($workspace, 'templates.delete');
         $this->authorizeTemplate($workspace, $emailTemplate);
 
         $emailTemplate->delete();
