@@ -40,7 +40,7 @@ export default function ImageGalleryModal({ workspaceId, onClose, onSelect }) {
 
   return (
     <div className="luxury-modal-overlay" style={{ zIndex: 1200 }} onClick={onClose}>
-      <div className="luxury-modal" style={{ maxWidth: 720 }} onClick={(e) => e.stopPropagation()}>
+      <div className="luxury-modal luxury-modal--wide email-gallery-modal" onClick={(e) => e.stopPropagation()}>
         <div className="luxury-modal-header">
           <h3 className="luxury-modal-title">Image Gallery</h3>
           <button type="button" className="luxury-modal-close" onClick={onClose}><FiX /></button>

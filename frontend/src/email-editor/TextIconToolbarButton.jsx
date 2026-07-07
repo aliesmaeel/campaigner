@@ -124,7 +124,10 @@ export default function TextIconToolbarButton({ onInsert }) {
             type="button"
             className="text-icon-picker__item"
             title={item.label}
-            onClick={() => handleInsert(item.html)}
+            onMouseDown={(event) => {
+              event.preventDefault();
+              handleInsert(item.html);
+            }}
           >
             <span
               className="text-icon-picker__preview"

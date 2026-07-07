@@ -4,6 +4,7 @@ import MobileSettingsPanel from './MobileSettingsPanel';
 import { MOBILE_SUPPORTED_TYPES } from './mobileStyles';
 
 import './imageAttributePanel';
+import './socialAttributePanel';
 
 let registered = false;
 

@@ -1,5 +1,10 @@
 /** Merge tags available in the Easy Email editor toolbar. */
 export const MERGE_TAGS = {
+  unsubscribe_url: {
+    name: 'Unsubscribe URL',
+    value: '{{unsubscribe_url}}',
+    sample: 'https://example.com/unsubscribe',
+  },
   name: {
     name: 'Name',
     value: '{{name}}',
@@ -20,9 +25,12 @@ export const MERGE_TAGS = {
     value: '{{last_name}}',
     sample: 'Doe',
   },
-  unsubscribe_url: {
-    name: 'Unsubscribe URL',
-    value: '{{unsubscribe_url}}',
-    sample: 'https://example.com/unsubscribe',
-  },
 };
+
+/** Insert the correct `{{tag}}` when picking from the merge-tag tree. */
+export function mergeTagGenerate(path) {
+  const root = String(path || '').split('.')[0];
+  const entry = MERGE_TAGS[root];
+  if (entry?.value) return entry.value;
+  return `{{${path}}}`;
+}

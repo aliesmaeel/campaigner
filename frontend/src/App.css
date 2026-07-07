@@ -4462,6 +4462,46 @@ body.ee-panel-resizing * {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+
+/* Merge tag picker (rich text toolbar popover) */
+.merge-tag-picker {
+  width: 260px;
+  max-height: 320px;
+  overflow-y: auto;
+  padding: 6px;
+}
+.merge-tag-picker__item {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  width: 100%;
+  border: 1px solid rgba(15, 23, 42, 0.08);
+  background: #fff;
+  border-radius: 8px;
+  padding: 8px 10px;
+  margin-bottom: 6px;
+  cursor: pointer;
+  text-align: left;
+  transition: border-color 0.15s, background 0.15s;
+}
+.merge-tag-picker__item:last-child {
+  margin-bottom: 0;
+}
+.merge-tag-picker__item:hover {
+  border-color: rgba(37, 99, 235, 0.35);
+  background: rgba(37, 99, 235, 0.04);
+}
+.merge-tag-picker__label {
+  font-size: 13px;
+  font-weight: 600;
+  color: #0f172a;
+}
+.merge-tag-picker__value {
+  font-size: 11px;
+  color: #64748b;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+}
 .easy-email-editor-frame .os-viewport,
 .easy-email-editor-frame .os-content {
   overflow-y: auto !important;
@@ -4481,53 +4521,92 @@ body.ee-panel-resizing * {
   padding: 8px 16px;
   flex-shrink: 0;
 }
+.email-gallery-modal {
+  max-width: 860px;
+}
+
 .email-gallery-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(120px, 1fr));
-  gap: 12px;
-  max-height: 360px;
+  grid-template-columns: repeat(auto-fill, minmax(148px, 1fr));
+  gap: 14px;
+  max-height: min(62vh, 520px);
   overflow-y: auto;
   padding: 4px 0 16px;
 }
+
 .email-gallery-item {
   position: relative;
-  border-radius: 8px;
+  aspect-ratio: 1;
+  border-radius: 10px;
   overflow: hidden;
   border: 1px solid var(--border);
   background: var(--input-bg);
+  box-shadow: var(--shadow-sm, 0 1px 2px rgba(15, 23, 42, 0.06));
+  transition: border-color 0.15s ease, box-shadow 0.15s ease, transform 0.15s ease;
 }
+
+.email-gallery-item:hover {
+  border-color: rgba(79, 70, 229, 0.35);
+  box-shadow: 0 8px 20px rgba(15, 23, 42, 0.12);
+  transform: translateY(-1px);
+}
+
 .email-gallery-item__select {
   display: block;
   width: 100%;
+  height: 100%;
   padding: 0;
+  margin: 0;
   border: none;
+  border-radius: 0;
   background: transparent;
   cursor: pointer;
+  font-weight: normal;
+  transform: none;
 }
+
+.email-gallery-item__select:hover,
+.email-gallery-item__select:focus-visible {
+  transform: none;
+}
+
 .email-gallery-item__select img {
   display: block;
   width: 100%;
-  height: 100px;
+  height: 100%;
   object-fit: cover;
+  background: #f8fafc;
 }
+
 .email-gallery-item__delete {
   position: absolute;
-  top: 6px;
-  right: 6px;
-  width: 26px;
-  height: 26px;
+  top: 8px;
+  right: 8px;
+  width: 28px;
+  height: 28px;
   border-radius: 50%;
   border: none;
-  background: rgba(0,0,0,0.55);
+  background: rgba(15, 23, 42, 0.72);
   color: #fff;
   display: flex;
   align-items: center;
   justify-content: center;
   cursor: pointer;
   opacity: 0;
-  transition: opacity 0.15s;
+  transition: opacity 0.15s ease, background-color 0.15s ease;
+  transform: none;
+  padding: 0;
 }
-.email-gallery-item:hover .email-gallery-item__delete { opacity: 1; }
+
+.email-gallery-item__delete:hover {
+  background: rgba(220, 38, 38, 0.9);
+  transform: none;
+}
+
+.email-gallery-item:hover .email-gallery-item__delete,
+.email-gallery-item:focus-within .email-gallery-item__delete {
+  opacity: 1;
+}
 
 
 /* Saved template card delete button */

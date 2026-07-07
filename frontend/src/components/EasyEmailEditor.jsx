@@ -15,7 +15,8 @@ import {
 import { EMAIL_EDITOR_CATEGORIES } from '../email-editor/emailEditorCategories';
 import { EMAIL_EDITOR_TOOLBAR } from '../email-editor/emailEditorToolbar';
 import { uploadEmailImageBlob } from '../email-editor/emailAssets';
-import { MERGE_TAGS } from '../email-editor/mergeTags';
+import { MERGE_TAGS, mergeTagGenerate } from '../email-editor/mergeTags';
+import { renderMergeTagPicker } from '../email-editor/mergeTagPicker';
 import { SOCIAL_ICONS } from '../email-editor/socialDefaults';
 import '../email-editor/mobileAttributePanels';
 import { syncEmailStyles } from '../email-editor/emailStyles';
@@ -242,6 +243,8 @@ export default function EasyEmailEditor({
           onUploadImage={workspaceId ? handleUploadImage : undefined}
           onBeforePreview={onBeforePreview}
           mergeTags={MERGE_TAGS}
+          mergeTagGenerate={mergeTagGenerate}
+          renderMergeTagContent={renderMergeTagPicker}
           socialIcons={SOCIAL_ICONS}
           enabledMergeTagsBadge
           toolbar={EMAIL_EDITOR_TOOLBAR}
