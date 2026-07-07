@@ -1,4 +1,5 @@
 import { AdvancedType } from 'easy-email-core';
+import { DEFAULT_SOCIAL_BLOCK } from './socialDefaults';
 
 /** Block palette categories for StandardLayout / ExtensionProvider. */
 export const EMAIL_EDITOR_CATEGORIES = [
@@ -12,7 +13,10 @@ export const EMAIL_EDITOR_CATEGORIES = [
         payload: { attributes: { padding: '0px 0px 0px 0px' } },
       },
       { type: AdvancedType.BUTTON },
-      { type: AdvancedType.SOCIAL },
+      {
+        type: AdvancedType.SOCIAL,
+        payload: DEFAULT_SOCIAL_BLOCK,
+      },
       { type: AdvancedType.DIVIDER },
       { type: AdvancedType.SPACER },
       { type: AdvancedType.HERO },
