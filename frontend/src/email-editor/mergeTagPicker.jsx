@@ -22,6 +22,7 @@ function MergeTagPickerList({ onChange }) {
           type="button"
           className="merge-tag-picker__item"
           role="option"
+          aria-selected={false}
           onMouseDown={(event) => handleTagPick(event, onChange, tag.value)}
           onClick={(event) => handleTagPick(event, onChange, tag.value)}
         >
