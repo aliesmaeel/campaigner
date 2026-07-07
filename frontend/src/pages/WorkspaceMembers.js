@@ -26,6 +26,7 @@ const WorkspaceMembers = () => {
   const { workspaceId } = useParams();
   const demoMode = isDemoMode();
   const [members, setMembers] = useState([]);
+  const [invitations, setInvitations] = useState([]);
   const [catalog, setCatalog] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -39,7 +40,7 @@ const WorkspaceMembers = () => {
   const auth = () => ({ headers: { Authorization: `Bearer ${localStorage.getItem('token')}` } });
 
   useEffect(() => {
-    Promise.all([fetchMembers(), fetchCatalog()]).finally(() => setLoading(false));
+    Promise.all([fetchMembers(), fetchInvitations(), fetchCatalog()]).finally(() => setLoading(false));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [workspaceId]);
 
@@ -49,6 +50,21 @@ const WorkspaceMembers = () => {
       setMembers(r.data);
     } catch (err) {
       setError(err.response?.data?.message || 'Failed to load members');
+    }
+  };
+
+  const fetchInvitations = async () => {
+    if (demoMode) {
+      setInvitations([]);
+      return;
+    }
+    try {
+      const r = await axios.get(`${API}/workspaces/${workspaceId}/members/invitations`, auth());
+      setInvitations(r.data);
+    } catch (err) {
+      if (err.response?.status !== 403) {
+        setError(err.response?.data?.message || 'Failed to load invitations');
+      }
     }
   };
 
@@ -143,10 +159,29 @@ const WorkspaceMembers = () => {
       setInviteOpen(false);
       setInviteEmail('');
       setInviteRole('member');
-      fetchMembers();
+      fetchInvitations();
     } catch (err) {
       setError(err.response?.data?.message || 'Invite failed');
     }
+  };
+
+  const revokeInvitation = async (invitation) => {
+    if (!window.confirm(`Cancel the invitation for ${invitation.email}?`)) return;
+    try {
+      await axios.delete(
+        `${API}/workspaces/${workspaceId}/members/invitations/${invitation.id}`,
+        auth(),
+      );
+      fetchInvitations();
+    } catch (err) {
+      setError(err.response?.data?.message || 'Failed to cancel invitation');
+    }
+  };
+
+  const formatExpires = (iso) => {
+    if (!iso) return '';
+    const d = new Date(iso);
+    return d.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
   };
 
   return (
@@ -155,6 +190,9 @@ const WorkspaceMembers = () => {
         <div className="page-toolbar__left">
           <span style={{ fontSize: 14, color: 'var(--text-muted)', fontWeight: 500 }}>
             {members.length} member{members.length !== 1 ? 's' : ''}
+            {invitations.length > 0 && (
+              <> · {invitations.length} pending invitation{invitations.length !== 1 ? 's' : ''}</>
+            )}
           </span>
         </div>
         <div className="page-toolbar__actions">
@@ -221,6 +259,30 @@ const WorkspaceMembers = () => {
                           <FaTrash />
                         </button>
                       </>
+                    )}
+                  </td>
+                </tr>
+              ))}
+              {invitations.map(inv => (
+                <tr key={`inv-${inv.id}`} className="admin-table__row--pending">
+                  <td style={{ color: 'var(--text-muted)' }}>—</td>
+                  <td>{inv.email}</td>
+                  <td>
+                    <span className="role-pill role-pill--pending">pending</span>
+                    <span className="role-pill" style={{ marginLeft: 6 }}>{inv.role}</span>
+                  </td>
+                  <td style={{ fontSize: 13, color: 'var(--text-muted)' }}>
+                    Expires {formatExpires(inv.expires_at)}
+                  </td>
+                  <td style={{ textAlign: 'right' }}>
+                    {!demoMode && (
+                      <button
+                        className="btn btn--danger btn--sm"
+                        onClick={() => revokeInvitation(inv)}
+                        aria-label={`Cancel invitation for ${inv.email}`}
+                      >
+                        <FaTrash />
+                      </button>
                     )}
                   </td>
                 </tr>

@@ -186,6 +186,10 @@ Route::middleware(['auth:sanctum', 'set.demo.context', 'demo.readonly'])->group(
     Route::get('workspaces/{workspace}/members', [WorkspaceController::class, 'members']);
     Route::post('workspaces/{workspace}/members/invite', [WorkspaceController::class, 'invite'])
         ->middleware('workspace.permission:members.manage');
+    Route::get('workspaces/{workspace}/members/invitations', [WorkspaceController::class, 'pendingInvitations'])
+        ->middleware('workspace.permission:members.manage');
+    Route::delete('workspaces/{workspace}/members/invitations/{invitation}', [WorkspaceController::class, 'revokeInvitation'])
+        ->middleware('workspace.permission:members.manage');
     Route::put('workspaces/{workspace}/members/{workspaceUser}', [WorkspaceController::class, 'changeRole'])
         ->middleware('workspace.permission:members.manage');
     Route::delete('workspaces/{workspace}/members/{workspaceUser}', [WorkspaceController::class, 'removeMember'])

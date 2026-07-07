@@ -14,6 +14,7 @@ use App\Models\NewsletterRun;
 use App\Models\User;
 use App\Models\Workspace;
 use App\Models\WorkspaceApiKey;
+use App\Models\WorkspaceInvitation;
 use App\Models\WorkspaceUser;
 use App\Support\Demo;
 use Illuminate\Database\Eloquent\Model;
@@ -43,6 +44,7 @@ class AppServiceProvider extends ServiceProvider
             'tag' => ContactTag::class,
             'emailTemplate' => EmailTemplate::class,
             'workspaceUser' => WorkspaceUser::class,
+            'invitation' => WorkspaceInvitation::class,
             'apiKey' => WorkspaceApiKey::class,
             'newsletter' => Newsletter::class,
             'run' => NewsletterRun::class,

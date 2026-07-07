@@ -223,6 +223,34 @@ class WorkspaceController extends Controller
         return response()->json($invitation, 201);
     }
 
+    public function pendingInvitations(Request $request, Workspace $workspace)
+    {
+        $invitations = WorkspaceInvitation::where('workspace_id', $workspace->id)
+            ->where('expires_at', '>', now())
+            ->orderByDesc('created_at')
+            ->get()
+            ->map(fn ($inv) => [
+                'id' => $inv->id,
+                'email' => $inv->email,
+                'role' => $inv->role,
+                'expires_at' => $inv->expires_at,
+                'created_at' => $inv->created_at,
+            ]);
+
+        return response()->json($invitations);
+    }
+
+    public function revokeInvitation(Request $request, Workspace $workspace, WorkspaceInvitation $invitation)
+    {
+        if ($invitation->workspace_id !== $workspace->id) {
+            return response()->json(['message' => 'Invitation not found'], 404);
+        }
+
+        $invitation->delete();
+
+        return response()->json(['message' => 'Invitation revoked']);
+    }
+
     public function changeRole(Request $request, Workspace $workspace, WorkspaceUser $workspaceUser)
     {
         $request->validate([

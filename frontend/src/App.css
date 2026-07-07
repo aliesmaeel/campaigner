@@ -4565,6 +4565,8 @@ body.ee-panel-resizing * {
 .role-pill--owner  { background: var(--accent-soft); color: var(--accent); border-color: rgba(37,99,235,0.3); }
 .role-pill--admin  { background: rgba(99,102,241,0.10); color: #4338ca; border-color: rgba(99,102,241,0.3); }
 .role-pill--member { background: rgba(15,23,42,0.05); color: var(--text-secondary); border-color: rgba(15,23,42,0.10); }
+.role-pill--pending { background: rgba(245,158,11,0.12); color: #b45309; border-color: rgba(245,158,11,0.35); }
+.admin-table__row--pending { background: rgba(245,158,11,0.04); }
 
 /* ---------- presence (live online/offline status) ---------- */
 .presence-dot {
