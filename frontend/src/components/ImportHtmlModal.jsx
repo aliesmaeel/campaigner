@@ -61,8 +61,9 @@ export default function ImportHtmlModal({
         </div>
         <form className="luxury-modal-form" onSubmit={handleImport}>
           <p style={{ margin: '0 0 12px', fontSize: 13, color: 'var(--text-muted)', lineHeight: 1.5 }}>
-            Paste email HTML or MJML below. It will be converted into editable blocks in the visual editor.
-            Complex table layouts and Outlook-specific markup may not map perfectly.
+            Paste email HTML or MJML below. Table-based emails are decomposed into editable
+            sections, columns, and components in the visual editor. Complex Outlook-specific
+            markup may not map perfectly.
           </p>
           <div className="luxury-modal-field">
             <label className="luxury-modal-label">HTML / MJML</label>

@@ -1,5 +1,13 @@
 import { MjmlToJson } from 'easy-email-extensions';
 import { htmlToMjml } from './htmlToMjmlBrowser';
+import {
+  htmlTableEmailToMjml,
+  isTableBasedEmail,
+  parseEmailDocument,
+  extractEmailMetadata,
+} from './htmlTableEmailToMjml';
+import { ensureWrapperHierarchy, applyPageMetadata } from './importPostProcess';
+import { syncEmailStyles } from './emailStyles';
 
 /** Escape bare ampersands so DOMParser can read MJML as XML. */
 export function sanitizeMjml(mjml) {
@@ -56,36 +64,71 @@ function mjmlToContent(mjml) {
   return content;
 }
 
+function postProcessContent(content, metadata = {}) {
+  let next = ensureWrapperHierarchy(content, {
+    direction: metadata.direction || 'ltr',
+    backgroundColor: metadata.wrapperBg || '#ffffff',
+  });
+  next = applyPageMetadata(next, metadata);
+  const { content: synced } = syncEmailStyles(next);
+  return synced;
+}
+
 /**
  * Convert pasted HTML or MJML into an easy-email template object.
  * @returns {{ subject: string, subTitle: string, content: object }}
  */
 export function importHtmlToEasyEmail(html, { subject = '', subTitle = '' } = {}) {
-  const normalized = normalizeImportedHtml(html);
-  if (!normalized) {
+  const trimmed = (html || '').trim();
+  if (!trimmed) {
     throw new Error('Please paste HTML or MJML content to import.');
   }
 
   let content;
   let resolvedSubject = subject;
   let resolvedSubTitle = subTitle;
+  let metadata = {};
 
-  if (detectMjml(normalized)) {
-    const title = extractMjmlTitle(normalized);
+  if (detectMjml(trimmed)) {
+    const title = extractMjmlTitle(trimmed);
     if (title && !resolvedSubject) resolvedSubject = title;
-    content = mjmlToContent(normalized);
+    content = mjmlToContent(trimmed);
+    const doc = parseEmailDocument(trimmed);
+    metadata = extractEmailMetadata(doc);
   } else {
-    let mjml;
-    try {
-      mjml = htmlToMjml(normalized);
-    } catch (err) {
-      throw new Error(err?.message || 'Failed to convert HTML to MJML.');
+    const doc = parseEmailDocument(trimmed);
+
+    if (isTableBasedEmail(doc)) {
+      let result;
+      try {
+        result = htmlTableEmailToMjml(trimmed);
+      } catch (err) {
+        throw new Error(err?.message || 'Failed to convert table-based HTML to MJML.');
+      }
+      metadata = result.metadata;
+      if (metadata.title && !resolvedSubject) resolvedSubject = metadata.title;
+      if (metadata.preheader && !resolvedSubTitle) resolvedSubTitle = metadata.preheader;
+      content = mjmlToContent(result.mjml);
+    } else {
+      const normalized = normalizeImportedHtml(trimmed);
+      if (!normalized) {
+        throw new Error('Please paste HTML or MJML content to import.');
+      }
+      let mjml;
+      try {
+        mjml = htmlToMjml(normalized);
+      } catch (err) {
+        throw new Error(err?.message || 'Failed to convert HTML to MJML.');
+      }
+      if (!mjml?.trim()) {
+        throw new Error('HTML conversion produced empty output.');
+      }
+      metadata = extractEmailMetadata(doc);
+      content = mjmlToContent(mjml);
     }
-    if (!mjml?.trim()) {
-      throw new Error('HTML conversion produced empty output.');
-    }
-    content = mjmlToContent(mjml);
   }
+
+  content = postProcessContent(content, metadata);
 
   return {
     subject: resolvedSubject,

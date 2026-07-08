@@ -20,16 +20,10 @@ for (const k of ['window', 'document', 'DOMParser', 'Node', 'Element', 'HTMLElem
 }
 
 const { MjmlToJson } = await import('easy-email-extensions');
+const { ensureWrapperHierarchy, sanitizeTextHtml } = await import('../src/email-editor/importPostProcess.js');
 
 function sanitizeMjml(mjml) {
   return mjml.replace(/&(?!(#\d+|#x[\da-fA-F]+|[a-zA-Z]+;))/g, '&amp;');
-}
-
-/** MjmlToJson rejects literal &nbsp; and unclosed <br> inside mj-text HTML. */
-function sanitizeTextHtml(html) {
-  return html
-    .replace(/&nbsp;/g, '\u00A0')
-    .replace(/<br>/gi, '<br/>');
 }
 
 function escapeAttr(value) {
@@ -309,27 +303,6 @@ function buildMjml(html, images) {
     </mj-wrapper>
   </mj-body>
 </mjml>`;
-}
-
-function ensureWrapperHierarchy(content) {
-  if (!content || content.type !== 'page') return content;
-  const children = content.children || [];
-  const hasWrapper = children.some((c) => c.type === 'wrapper');
-  if (hasWrapper) return content;
-
-  const wrapper = {
-    type: 'wrapper',
-    data: { value: {} },
-    attributes: {
-      padding: '0px 0px 0px 0px',
-      border: 'none',
-      direction: 'ltr',
-      'text-align': 'center',
-      'background-color': '#ffffff',
-    },
-    children,
-  };
-  return { ...content, children: [wrapper] };
 }
 
 function writeThumbnail(heroSrc, outPath) {
