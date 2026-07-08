@@ -133,6 +133,7 @@ Route::middleware(['auth:sanctum', 'set.demo.context', 'demo.readonly'])->group(
         Route::get('/deliverability/campaigns', [AdminDeliverabilityController::class, 'campaigns']);
         Route::get('/deliverability/metrics', [AdminDeliverabilityController::class, 'index']);
         Route::get('/deliverability/bounce-breakdown', [AdminDeliverabilityController::class, 'bounceBreakdown']);
+        Route::post('/deliverability/suppress-email', [AdminDeliverabilityController::class, 'suppressEmail']);
 
         // SES daily (rolling 24h) sending usage
         Route::get('/email-usage', [\App\Http\Controllers\AdminEmailUsageController::class, 'index']);

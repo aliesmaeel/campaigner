@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Models\Campaign;
 use App\Models\EmailSend;
+use App\Models\EmailSuppression;
 use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
@@ -68,17 +69,34 @@ class BounceBreakdownService
             ->values()
             ->all();
 
-        $recent = (clone $base)
+        $recentRows = (clone $base)
             ->select(['email', 'bounce_type', 'bounce_sub_type', 'error', 'created_at'])
             ->orderByDesc('created_at')
             ->limit(25)
-            ->get()
+            ->get();
+
+        $suppressedEmails = EmailSuppression::query()
+            ->whereIn(
+                'email',
+                $recentRows
+                    ->pluck('email')
+                    ->map(fn (string $email) => EmailSuppression::normalizeEmail($email))
+                    ->filter()
+                    ->unique()
+                    ->values()
+                    ->all(),
+            )
+            ->pluck('email')
+            ->flip();
+
+        $recent = $recentRows
             ->map(fn (EmailSend $send) => [
                 'email' => $send->email,
                 'bounce_type' => $send->bounce_type,
                 'bounce_sub_type' => $send->bounce_sub_type,
                 'error' => $send->error,
                 'created_at' => $send->created_at?->toIso8601String(),
+                'is_suppressed' => $suppressedEmails->has(EmailSuppression::normalizeEmail($send->email)),
             ])
             ->all();
 

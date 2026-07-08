@@ -3,6 +3,8 @@
 namespace App\Http\Controllers;
 
 use App\Models\Campaign;
+use App\Models\Contact;
+use App\Models\EmailSuppression;
 use App\Services\BounceBreakdownService;
 use App\Services\CloudWatchMetricsService;
 use Illuminate\Http\JsonResponse;
@@ -88,5 +90,40 @@ class AdminDeliverabilityController extends Controller
         }
 
         return response()->json($data);
+    }
+
+    public function suppressEmail(Request $request): JsonResponse
+    {
+        $validated = $request->validate([
+            'email' => 'required|email|max:255',
+            'bounce_type' => 'nullable|string|max:64',
+            'bounce_sub_type' => 'nullable|string|max:64',
+            'diagnostic' => 'nullable|string|max:2000',
+        ]);
+
+        $email = EmailSuppression::normalizeEmail($validated['email']);
+        $bounceType = $validated['bounce_type'] ?? null;
+        $reason = $bounceType === 'Permanent' ? 'hard_bounce' : 'manual';
+        $subType = $validated['bounce_sub_type'] ?? ($reason === 'manual' ? 'admin_bounce_suppress' : null);
+
+        EmailSuppression::suppress(
+            $email,
+            $reason,
+            $subType,
+            $validated['diagnostic'] ?? null,
+        );
+
+        $contactsDeactivated = Contact::query()
+            ->whereRaw('LOWER(TRIM(email)) = ?', [$email])
+            ->where('is_active', true)
+            ->update(['is_active' => false]);
+
+        $suppression = EmailSuppression::query()->where('email', $email)->first();
+
+        return response()->json([
+            'message' => 'Email added to suppression list',
+            'suppression' => $suppression,
+            'contacts_deactivated' => $contactsDeactivated,
+        ]);
     }
 }

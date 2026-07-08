@@ -59,8 +59,34 @@ function buildFilterParams({ range, userFilter, workspaceFilter, campaignFilter,
   return params;
 }
 
-function BounceBreakdownSection({ breakdown }) {
+function BounceBreakdownSection({ breakdown, auth, onSuppressed }) {
+  const [suppressing, setSuppressing] = useState({});
+  const [suppressError, setSuppressError] = useState('');
+  const [localSuppressed, setLocalSuppressed] = useState({});
+
   if (!breakdown) return null;
+
+  const handleSuppress = async (row) => {
+    const email = row.email;
+    setSuppressError('');
+    setSuppressing((prev) => ({ ...prev, [email]: true }));
+    try {
+      await axios.post(`${API}/admin/deliverability/suppress-email`, {
+        email,
+        bounce_type: row.bounce_type,
+        bounce_sub_type: row.bounce_sub_type,
+        diagnostic: row.error,
+      }, auth());
+      setLocalSuppressed((prev) => ({ ...prev, [email]: true }));
+      onSuppressed?.(email);
+    } catch (err) {
+      setSuppressError(err.response?.data?.message || `Failed to suppress ${email}`);
+    } finally {
+      setSuppressing((prev) => ({ ...prev, [email]: false }));
+    }
+  };
+
+  const isRowSuppressed = (row) => row.is_suppressed || localSuppressed[row.email];
 
   const total = breakdown.total_bounces || 0;
   const typeCount = (type) => {
@@ -78,7 +104,7 @@ function BounceBreakdownSection({ breakdown }) {
   ];
 
   return (
-    <div className="camp-card" style={{ marginBottom: 20 }}>
+    <div className="camp-card-full" style={{ marginBottom: 20 }}>
       <h3 style={{ margin: '0 0 12px', fontSize: 15, fontWeight: 600 }}>Bounce breakdown</h3>
       {total === 0 ? (
         <p style={{ color: 'var(--text-muted)', fontSize: 13, margin: 0 }}>No bounces in this range.</p>
@@ -123,6 +149,11 @@ function BounceBreakdownSection({ breakdown }) {
           {(breakdown.recent || []).length > 0 && (
             <div>
               <h4 style={{ margin: '0 0 8px', fontSize: 13, fontWeight: 600 }}>Recent bounces</h4>
+              {suppressError && (
+                <div className="camp-alert camp-alert--error" style={{ marginBottom: 8, fontSize: 12 }}>
+                  {suppressError}
+                </div>
+              )}
               <div style={{ overflowX: 'auto' }}>
                 <table className="camp-table" style={{ width: '100%', fontSize: 12 }}>
                   <thead>
@@ -131,6 +162,7 @@ function BounceBreakdownSection({ breakdown }) {
                       <th style={{ textAlign: 'left' }}>Type</th>
                       <th style={{ textAlign: 'left' }}>Subtype</th>
                       <th style={{ textAlign: 'left' }}>When</th>
+                      <th style={{ textAlign: 'right' }}>Actions</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -140,6 +172,20 @@ function BounceBreakdownSection({ breakdown }) {
                         <td>{bounceTypeLabel(row.bounce_type)}</td>
                         <td>{bounceSubtypeLabel(row.bounce_sub_type)}</td>
                         <td>{row.created_at ? new Date(row.created_at).toLocaleString() : '—'}</td>
+                        <td style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>
+                          {isRowSuppressed(row) ? (
+                            <span style={{ fontSize: 11, color: 'var(--text-muted)' }}>Suppressed</span>
+                          ) : (
+                            <button
+                              type="button"
+                              className="btn btn--secondary btn--sm"
+                              disabled={!!suppressing[row.email]}
+                              onClick={() => handleSuppress(row)}
+                            >
+                              {suppressing[row.email] ? 'Adding…' : 'Add to suppressions'}
+                            </button>
+                          )}
+                        </td>
                       </tr>
                     ))}
                   </tbody>
@@ -437,7 +483,7 @@ export default function AdminDeliverabilityPanel({ users, workspaces, auth }) {
             ))}
           </div>
 
-          <BounceBreakdownSection breakdown={bounceBreakdown} />
+          <BounceBreakdownSection breakdown={bounceBreakdown} auth={auth} />
 
           <div className="camp-card" style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
             {chartMetrics.map(m => (
