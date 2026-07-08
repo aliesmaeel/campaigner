@@ -17,7 +17,7 @@ export default function CampaignReports() {
   const headers = () => ({ Authorization: `Bearer ${token()}` });
 
   const sentCampaigns = campaigns
-    .filter(c => c.status === 'sent')
+    .filter(c => c.status === 'sent' || ((Number(c.sent_count) || 0) > 0 && c.status === 'sending'))
     .sort((a, b) => new Date(b.sent_at || b.created_at) - new Date(a.sent_at || a.created_at));
   const selectedId = campaignIdParam ? Number(campaignIdParam) : null;
   const selectedCampaign = sentCampaigns.find(c => c.id === selectedId) || null;

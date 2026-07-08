@@ -28,7 +28,7 @@ class CampaignController extends Controller
         $this->authorizeCampaignList($workspace);
 
         $campaigns = $workspace->campaigns()
-            ->when($this->isTestMode, fn ($q) => $q->tests(), fn ($q) => $q->regular())
+            ->when($this->isTestMode, fn($q) => $q->tests(), fn($q) => $q->regular())
             ->orderBy('created_at', 'desc')
             ->paginate($request->get('per_page', 25));
 
@@ -125,8 +125,14 @@ class CampaignController extends Controller
         }
 
         $data = $request->only([
-            'name', 'subject', 'from_name', 'from_email', 'reply_to',
-            'content_html', 'content_json', 'scheduled_at',
+            'name',
+            'subject',
+            'from_name',
+            'from_email',
+            'reply_to',
+            'content_html',
+            'content_json',
+            'scheduled_at',
         ]);
 
         if (!$this->isTestMode) {
@@ -198,7 +204,7 @@ class CampaignController extends Controller
         $ids = array_values(array_unique(array_map('intval', $request->campaign_ids)));
 
         $scope = $workspace->campaigns()
-            ->when($this->isTestMode, fn ($q) => $q->tests(), fn ($q) => $q->regular());
+            ->when($this->isTestMode, fn($q) => $q->tests(), fn($q) => $q->regular());
 
         $sendingIds = (clone $scope)
             ->whereIn('id', $ids)

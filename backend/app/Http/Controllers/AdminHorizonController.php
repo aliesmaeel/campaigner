@@ -189,6 +189,7 @@ class AdminHorizonController extends Controller
 
             $workspace = match (true) {
                 $command instanceof \App\Jobs\SendBlast => $command->blast?->workspace,
+                $command instanceof \App\Jobs\SendBlastChunk => $command->blast?->workspace,
                 $command instanceof \App\Jobs\ProcessContactImport => $command->import?->workspace,
                 $command instanceof \App\Jobs\ProcessFormLifecycleStep =>
                     \App\Models\FormLifecycleEnrollment::find($command->enrollmentId)?->workspace,

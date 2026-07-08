@@ -3,25 +3,26 @@
 namespace App\Jobs;
 
 use App\Contracts\Sendable;
-use App\Mail\CampaignMail;
-use App\Models\Campaign;
-use App\Models\Contact;
 use App\Models\EmailSend;
 use App\Support\CampaignAudience;
-use App\Support\EmailHtml;
-use App\Support\SesMessageIds;
 use App\Support\WorkspaceSending;
+use Illuminate\Bus\Batch;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
+use Illuminate\Support\Facades\Bus;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Log;
-use Illuminate\Support\Facades\Mail;
+use Throwable;
 
 class SendBlast implements ShouldQueue
 {
     use Queueable;
 
-    public int $timeout = 3600;
-    public int $tries   = 1;
+    public int $timeout = 600;
+
+    public int $tries = 1;
+
+    public const CHUNK_SIZE = 100;
 
     public function __construct(public Sendable $blast) {}
 
@@ -35,192 +36,242 @@ class SendBlast implements ShouldQueue
         if (!$workspace || !WorkspaceSending::canSendCampaigns($workspace)) {
             Log::warning('Blast send aborted: sending domain not verified', $logCtx);
             $blast->update(['status' => 'draft']);
+
             return;
         }
 
         if (\App\Support\Demo::isDemoWorkspace($workspace)) {
             Log::warning('Blast send aborted: demo workspace', $logCtx);
             $blast->update(['status' => 'draft']);
+
             return;
         }
 
         if (WorkspaceSending::fromEmailError($workspace, $blast->from_email)) {
             Log::warning('Blast send aborted: from_email does not match verified domain', $logCtx);
             $blast->update(['status' => 'draft']);
+
             return;
         }
 
         try {
-            $blast->update(['status' => 'sending']);
+            [$sent, $failed] = static::reconcileCounts($blast);
 
-            if (CampaignAudience::isEmailAudience($blast)) {
-                $this->sendToEmails($blast, $workspace, $logCtx);
-            } else {
-                $this->sendToContacts($blast, $workspace, $logCtx);
+            $blast->update([
+                'status'       => 'sending',
+                'sent_count'   => $sent,
+                'failed_count' => $failed,
+            ]);
+
+            $jobs = CampaignAudience::isEmailAudience($blast)
+                ? $this->emailChunkJobs($blast, $logCtx)
+                : $this->contactChunkJobs($blast, $logCtx);
+
+            if ($jobs === []) {
+                return;
             }
-        } catch (\Throwable $e) {
-            $blast->update(['status' => 'draft']);
+
+            $type = $blast->getMorphClass();
+            $id = $blast->getKey();
+
+            Bus::batch($jobs)
+                ->name("blast:{$type}:{$id}")
+                ->allowFailures()
+                ->finally(function (Batch $batch) use ($type, $id) {
+                    if ($batch->finished()) {
+                        static::finalizeBlast($type, $id, $batch);
+                    }
+                })
+                ->dispatch();
+        } catch (Throwable $e) {
+            $this->preserveOnError($blast);
             Log::error('Blast send failed', $logCtx + ['error' => $e->getMessage()]);
             throw $e;
         }
     }
 
-    private function sendToContacts(Sendable $blast, $workspace, array $logCtx): void
+    /**
+     * @return list<SendBlastChunk>
+     */
+    private function contactChunkJobs(Sendable $blast, array $logCtx): array
     {
-        $query = CampaignAudience::query($blast);
+        $pendingQuery = CampaignAudience::queryPending($blast);
+        $totalAudience = CampaignAudience::count($blast);
+        $blast->update(['total_recipients' => $totalAudience]);
 
-        $total = $query->count();
-        $blast->update(['total_recipients' => $total]);
+        $contactIds = $pendingQuery->orderBy('id')->pluck('id')->all();
 
-        if ($total === 0) {
-            $blast->update(['status' => 'draft']);
-            Log::warning('Blast send skipped: no eligible recipients', $logCtx);
-            return;
+        if ($contactIds === []) {
+            static::finalizeFromCounts($blast, $logCtx);
+
+            return [];
         }
 
-        $sent   = 0;
-        $failed = 0;
+        $chunks = array_chunk($contactIds, self::CHUNK_SIZE);
 
-        $query->chunk(200, function ($contacts) use ($blast, $workspace, $logCtx, &$sent, &$failed) {
-            foreach ($contacts as $contact) {
-                [$ok] = $this->deliverToRecipient($blast, $workspace, $contact, $contact->email, $contact->id, $logCtx);
-                if ($ok) {
-                    $sent++;
-                } else {
-                    $failed++;
-                }
-            }
-
-            $blast->update(['sent_count' => $sent, 'failed_count' => $failed]);
-        });
-
-        $blast->update([
-            'status'       => $sent > 0 ? 'sent' : 'draft',
-            'sent_at'      => $sent > 0 ? now() : null,
-            'sent_count'   => $sent,
-            'failed_count' => $failed,
-        ]);
-    }
-
-    private function sendToEmails(Sendable $blast, $workspace, array $logCtx): void
-    {
-        $emails = CampaignAudience::emails($blast);
-        $total  = count($emails);
-        $blast->update(['total_recipients' => $total]);
-
-        if ($total === 0) {
-            $blast->update(['status' => 'draft']);
-            Log::warning('Blast send skipped: no eligible recipients', $logCtx);
-            return;
-        }
-
-        $sent   = 0;
-        $failed = 0;
-
-        foreach ($emails as $email) {
-            $contact = new Contact([
-                'workspace_id' => $blast->workspace_id,
-                'email'        => $email,
-            ]);
-            $contact->id = null;
-
-            [$ok] = $this->deliverToRecipient($blast, $workspace, $contact, $email, null, $logCtx);
-            if ($ok) {
-                $sent++;
-            } else {
-                $failed++;
-            }
-
-            $blast->update(['sent_count' => $sent, 'failed_count' => $failed]);
-        }
-
-        $blast->update([
-            'status'       => $sent > 0 ? 'sent' : 'draft',
-            'sent_at'      => $sent > 0 ? now() : null,
-            'sent_count'   => $sent,
-            'failed_count' => $failed,
-        ]);
+        return array_map(
+            fn (array $ids) => new SendBlastChunk($blast, contactIds: $ids),
+            $chunks,
+        );
     }
 
     /**
-     * @return array{0: bool}
+     * @return list<SendBlastChunk>
      */
-    private function deliverToRecipient(
-        Sendable $blast,
-        $workspace,
-        Contact $contact,
-        string $email,
-        ?int $contactId,
-        array $logCtx,
-    ): array {
-        $configSet = $workspace?->owner?->ses_configuration_set;
-        $abVariant = $this->assignAbVariant($blast, $email);
+    private function emailChunkJobs(Sendable $blast, array $logCtx): array
+    {
+        $allEmails = CampaignAudience::emails($blast);
+        $blast->update(['total_recipients' => count($allEmails)]);
 
-        $log = EmailSend::create([
-            'sendable_type' => $blast->getMorphClass(),
-            'sendable_id'   => $blast->getKey(),
-            'workspace_id'  => $blast->workspace_id,
-            'contact_id'    => $contactId,
-            'email'         => $email,
-            'ab_variant'    => $abVariant,
-            'status'        => 'queued',
-        ]);
+        $emails = CampaignAudience::emailsPending($blast);
+
+        if ($emails === []) {
+            static::finalizeFromCounts($blast, $logCtx);
+
+            return [];
+        }
+
+        $chunks = array_chunk($emails, self::CHUNK_SIZE);
+
+        return array_map(
+            fn (array $chunk) => new SendBlastChunk($blast, emails: $chunk),
+            $chunks,
+        );
+    }
+
+    public static function finalizeBlast(string $type, int|string $id, Batch $batch): void
+    {
+        $lock = Cache::lock("blast-finalize:{$type}:{$id}", 30);
+        if (!$lock->get()) {
+            return;
+        }
 
         try {
-            $html    = CampaignMail::renderForContact($blast, $contact);
-            $subject = CampaignMail::personalizedSubject($blast, $contact, $abVariant);
-            $plain   = EmailHtml::plainTextSnippet($html);
+            $blast = static::resolveBlast($type, $id);
+            if (!$blast) {
+                return;
+            }
 
-            $sentMessage = Mail::html($html, function ($message) use ($blast, $email, $subject, $plain, $configSet) {
-                $message->to($email)
-                    ->subject($subject)
-                    ->from($blast->from_email, $blast->from_name);
+            if ($blast->status === 'sent') {
+                return;
+            }
 
-                if (!empty($blast->reply_to)) {
-                    $message->replyTo($blast->reply_to);
+            [$sent, $failed] = static::reconcileCounts($blast);
+
+            if ($sent > 0) {
+                $blast->update([
+                    'status'       => 'sent',
+                    'sent_at'      => $blast->sent_at ?? now(),
+                    'sent_count'   => $sent,
+                    'failed_count' => $failed,
+                ]);
+
+                if ($batch->hasFailures()) {
+                    Log::warning('Blast batch completed with some chunk failures', [
+                        'type'       => $type,
+                        'id'         => $id,
+                        'sent'       => $sent,
+                        'failed'     => $failed,
+                        'failedJobs' => $batch->failedJobs,
+                    ]);
                 }
 
-                if ($configSet) {
-                    $message->getHeaders()->addTextHeader('X-SES-CONFIGURATION-SET', $configSet);
-                }
+                return;
+            }
 
-                if ($plain !== '') {
-                    $message->getSymfonyMessage()->text($plain);
-                }
-            });
-
-            $messageId = SesMessageIds::fromSentMessage($sentMessage);
-
-            $log->update([
-                'status'         => 'sent',
-                'ses_message_id' => $messageId,
-                'sent_at'        => now(),
+            $blast->update([
+                'status'       => 'draft',
+                'sent_at'      => null,
+                'sent_count'   => 0,
+                'failed_count' => $failed,
             ]);
 
-            return [true];
-        } catch (\Throwable $e) {
-            $log->update([
-                'status' => 'failed',
-                'error'  => substr($e->getMessage(), 0, 500),
+            Log::warning('Blast batch finished with zero successful sends', [
+                'type'       => $type,
+                'id'         => $id,
+                'batch_id'   => $batch->id,
+                'failedJobs' => $batch->failedJobs,
             ]);
-            Log::error('Blast send failed for recipient', $logCtx + [
-                'email' => $email,
-                'error' => $e->getMessage(),
-            ]);
-
-            return [false];
+        } finally {
+            optional($lock)->release();
         }
     }
 
-    private function assignAbVariant(Sendable $blast, string $email): ?string
+    private static function finalizeFromCounts(Sendable $blast, array $logCtx): void
     {
-        if (!$blast instanceof Campaign || !$blast->ab_enabled || empty($blast->subject_b)) {
+        [$sent, $failed] = static::reconcileCounts($blast);
+
+        if ($sent > 0) {
+            $blast->update([
+                'status'       => 'sent',
+                'sent_at'      => $blast->sent_at ?? now(),
+                'sent_count'   => $sent,
+                'failed_count' => $failed,
+            ]);
+
+            return;
+        }
+
+        $blast->update([
+            'status'       => 'draft',
+            'sent_at'      => null,
+            'sent_count'   => 0,
+            'failed_count' => $failed,
+        ]);
+        Log::warning('Blast send skipped: no eligible recipients', $logCtx);
+    }
+
+    /**
+     * @return array{0: int, 1: int}
+     */
+    private static function reconcileCounts(Sendable $blast): array
+    {
+        $base = EmailSend::query()
+            ->where('sendable_type', $blast->getMorphClass())
+            ->where('sendable_id', $blast->getKey());
+
+        $sent = (int) (clone $base)->where('status', 'sent')->count();
+        $failed = (int) (clone $base)->where('status', 'failed')->count();
+
+        return [$sent, $failed];
+    }
+
+    private static function resolveBlast(string $type, int|string $id): ?Sendable
+    {
+        $map = [
+            'campaign'       => \App\Models\Campaign::class,
+            'newsletter_run' => \App\Models\NewsletterRun::class,
+        ];
+
+        $class = $map[$type] ?? null;
+        if (!$class) {
             return null;
         }
 
-        $pct = max(10, min(90, (int) ($blast->ab_split_percent ?? 50)));
-        $bucket = crc32(strtolower(trim($email))) % 100;
+        /** @var Sendable|null $model */
+        $model = $class::query()->find($id);
 
-        return $bucket < $pct ? 'a' : 'b';
+        return $model;
+    }
+
+    private function preserveOnError(Sendable $blast): void
+    {
+        [$sent, $failed] = static::reconcileCounts($blast);
+
+        if ($sent > 0) {
+            $blast->update([
+                'status'       => 'sending',
+                'sent_count'   => $sent,
+                'failed_count' => $failed,
+            ]);
+
+            return;
+        }
+
+        $blast->update([
+            'status'       => 'draft',
+            'sent_count'   => 0,
+            'failed_count' => $failed,
+        ]);
     }
 }

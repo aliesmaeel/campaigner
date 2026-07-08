@@ -304,7 +304,9 @@ export default function TestEmails() {
                     </td>
                     <td className="camp-cell camp-cell--muted">{recipientLabel(c)}</td>
                     <td className="camp-cell camp-cell--muted">
-                      {c.status === 'sent' ? `${c.sent_count.toLocaleString()} / ${c.total_recipients.toLocaleString()}` : '—'}
+                      {(c.status === 'sent' || c.status === 'sending' || (Number(c.sent_count) || 0) > 0)
+                        ? `${(c.sent_count || 0).toLocaleString()} / ${(c.total_recipients || 0).toLocaleString()}`
+                        : '—'}
                     </td>
                     <td className="camp-cell camp-cell--muted">
                       {c.status === 'sent' && c.sent_at
@@ -321,7 +323,7 @@ export default function TestEmails() {
                             <FaCopy />
                           </button>
                         )}
-                        {c.status === 'sent' && (
+                        {(c.status === 'sent' || ((Number(c.sent_count) || 0) > 0)) && (
                           <button
                             className="row-action"
                             style={{ color: '#22c55e' }}

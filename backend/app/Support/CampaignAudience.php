@@ -22,7 +22,7 @@ class CampaignAudience
             ->subscribed();
 
         if ($blast->audience_type === 'tags' && !empty($blast->audience_tag_ids)) {
-            $query->whereHas('tags', fn ($q) => $q->whereIn('contact_tags.id', $blast->audience_tag_ids));
+            $query->whereHas('tags', fn($q) => $q->whereIn('contact_tags.id', $blast->audience_tag_ids));
         }
 
         $query->whereNotExists(function ($sub) {
@@ -32,6 +32,53 @@ class CampaignAudience
         });
 
         return $query;
+    }
+
+    /**
+     * Eligible contacts not yet attempted for this blast (skip sent/queued/bounced/complained).
+     * Failed rows may be retried.
+     */
+    public static function queryPending(Sendable $blast): Builder
+    {
+        return static::query($blast)->whereNotExists(function ($sub) use ($blast) {
+            $sub->select(DB::raw(1))
+                ->from('email_sends')
+                ->whereColumn('email_sends.contact_id', 'contacts.id')
+                ->where('email_sends.sendable_type', $blast->getMorphClass())
+                ->where('email_sends.sendable_id', $blast->getKey())
+                ->whereIn('email_sends.status', ['sent', 'queued', 'bounced', 'complained']);
+        });
+    }
+
+    /**
+     * Test-blast emails not yet attempted for this sendable.
+     *
+     * @return list<string>
+     */
+    public static function emailsPending(Sendable $blast): array
+    {
+        $emails = static::emails($blast);
+        if ($emails === []) {
+            return [];
+        }
+
+        $attempted = $blast->sends()
+            ->whereIn('status', ['sent', 'queued', 'bounced', 'complained'])
+            ->pluck('email')
+            ->map(fn ($email) => strtolower(trim((string) $email)))
+            ->filter()
+            ->all();
+
+        if ($attempted === []) {
+            return $emails;
+        }
+
+        $lookup = array_fill_keys($attempted, true);
+
+        return array_values(array_filter(
+            $emails,
+            static fn (string $email) => !isset($lookup[strtolower($email)]),
+        ));
     }
 
     /**
