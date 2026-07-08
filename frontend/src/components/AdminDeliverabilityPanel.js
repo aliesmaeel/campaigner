@@ -63,8 +63,43 @@ function BounceBreakdownSection({ breakdown, auth, onSuppressed }) {
   const [suppressing, setSuppressing] = useState({});
   const [suppressError, setSuppressError] = useState('');
   const [localSuppressed, setLocalSuppressed] = useState({});
+  const [typeFilter, setTypeFilter] = useState('');
+  const [subtypeFilter, setSubtypeFilter] = useState('');
+
+  const recentRows = breakdown?.recent || [];
+
+  const typeOptions = useMemo(() => {
+    const types = new Set(recentRows.map((row) => row.bounce_type ?? ''));
+    return [...types].sort((a, b) => bounceTypeLabel(a).localeCompare(bounceTypeLabel(b)));
+  }, [recentRows]);
+
+  const subtypeOptions = useMemo(() => {
+    const rows = typeFilter
+      ? recentRows.filter((row) => (row.bounce_type ?? '') === typeFilter)
+      : recentRows;
+    const subtypes = new Set(rows.map((row) => row.bounce_sub_type ?? ''));
+    return [...subtypes].sort((a, b) => bounceSubtypeLabel(a).localeCompare(bounceSubtypeLabel(b)));
+  }, [recentRows, typeFilter]);
+
+  const filteredRecent = useMemo(() => recentRows.filter((row) => {
+    const rowType = row.bounce_type ?? '';
+    const rowSubtype = row.bounce_sub_type ?? '';
+    if (typeFilter && rowType !== typeFilter) return false;
+    if (subtypeFilter && rowSubtype !== subtypeFilter) return false;
+    return true;
+  }), [recentRows, typeFilter, subtypeFilter]);
 
   if (!breakdown) return null;
+
+  const handleTypeFilterChange = (value) => {
+    setTypeFilter(value);
+    if (value && subtypeFilter) {
+      const stillValid = recentRows.some(
+        (row) => (row.bounce_type ?? '') === value && (row.bounce_sub_type ?? '') === subtypeFilter,
+      );
+      if (!stillValid) setSubtypeFilter('');
+    }
+  };
 
   const handleSuppress = async (row) => {
     const email = row.email;
@@ -148,7 +183,42 @@ function BounceBreakdownSection({ breakdown, auth, onSuppressed }) {
 
           {(breakdown.recent || []).length > 0 && (
             <div>
-              <h4 style={{ margin: '0 0 8px', fontSize: 13, fontWeight: 600 }}>Recent bounces</h4>
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center', marginBottom: 8 }}>
+                <h4 style={{ margin: 0, fontSize: 13, fontWeight: 600 }}>Recent bounces</h4>
+                <select
+                  className="camp-input"
+                  style={{ width: 'auto', fontSize: 12 }}
+                  value={typeFilter}
+                  onChange={(e) => handleTypeFilterChange(e.target.value)}
+                  aria-label="Filter by bounce type"
+                >
+                  <option value="">Type: All</option>
+                  {typeOptions.map((type) => (
+                    <option key={type || '__unknown__'} value={type}>
+                      {bounceTypeLabel(type || null)}
+                    </option>
+                  ))}
+                </select>
+                <select
+                  className="camp-input"
+                  style={{ width: 'auto', fontSize: 12 }}
+                  value={subtypeFilter}
+                  onChange={(e) => setSubtypeFilter(e.target.value)}
+                  aria-label="Filter by bounce subtype"
+                >
+                  <option value="">Subtype: All</option>
+                  {subtypeOptions.map((subType) => (
+                    <option key={subType || '__unknown__'} value={subType}>
+                      {bounceSubtypeLabel(subType || null)}
+                    </option>
+                  ))}
+                </select>
+                {(typeFilter || subtypeFilter) && (
+                  <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>
+                    {filteredRecent.length} of {recentRows.length}
+                  </span>
+                )}
+              </div>
               {suppressError && (
                 <div className="camp-alert camp-alert--error" style={{ marginBottom: 8, fontSize: 12 }}>
                   {suppressError}
@@ -166,7 +236,13 @@ function BounceBreakdownSection({ breakdown, auth, onSuppressed }) {
                     </tr>
                   </thead>
                   <tbody>
-                    {breakdown.recent.map((row) => (
+                    {filteredRecent.length === 0 ? (
+                      <tr>
+                        <td colSpan={5} style={{ color: 'var(--text-muted)', padding: '12px 8px' }}>
+                          No bounces match the selected filters.
+                        </td>
+                      </tr>
+                    ) : filteredRecent.map((row) => (
                       <tr key={`${row.email}-${row.created_at}`}>
                         <td style={{ fontFamily: 'monospace' }}>{row.email}</td>
                         <td>{bounceTypeLabel(row.bounce_type)}</td>
