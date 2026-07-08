@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { API_BASE } from '../config';
 import axios from 'axios';
-import { FaPlus, FaSearch, FaEdit, FaTrash, FaTag, FaUpload, FaFileCsv, FaFileExcel, FaAddressBook, FaTimes } from 'react-icons/fa';
+import { FaPlus, FaSearch, FaEdit, FaTrash, FaTag, FaUpload, FaFileCsv, FaFileExcel, FaAddressBook, FaTimes, FaGripLines } from 'react-icons/fa';
 import { FiDownload, FiX } from 'react-icons/fi';
 import { useParams } from 'react-router-dom';
 import DataTable from 'react-data-table-component';
@@ -73,6 +73,19 @@ const Contacts = () => {
   const importRowsRef = useRef([]);
   const importSessionRef = useRef(0); // incremented each import; stale callbacks check this
 
+  // Divider state
+  const [showDivide, setShowDivide] = useState(false);
+  const [divideSegments, setDivideSegments] = useState(3);
+  const [dividePrefix, setDividePrefix] = useState('');
+  const [dividePhase, setDividePhase] = useState(null); // null|processing|completed|failed
+  const [divideError, setDivideError] = useState(null);
+  const [divideStats, setDivideStats] = useState({ processed: 0, total: 0 });
+  const [dividePreview, setDividePreview] = useState(null);
+  const [divideSummary, setDivideSummary] = useState(null);
+  const dividePollRef = useRef(null);
+  const divideSessionRef = useRef(0);
+  const dividePreviewDebounceRef = useRef(null);
+
   const [selectedRows, setSelectedRows] = useState([]);
   const [toggleCleared, setToggleCleared] = useState(false);
   const [showBulkDeleteConfirm, setShowBulkDeleteConfirm] = useState(false);
@@ -119,8 +132,37 @@ const Contacts = () => {
 
   // Stop polling on unmount
   useEffect(() => {
-    return () => { if (pollRef.current) clearInterval(pollRef.current); };
+    return () => {
+      if (pollRef.current) clearInterval(pollRef.current);
+      if (dividePollRef.current) clearInterval(dividePollRef.current);
+      if (dividePreviewDebounceRef.current) clearTimeout(dividePreviewDebounceRef.current);
+    };
   }, []);
+
+  useEffect(() => {
+    if (!showDivide || dividePhase) return undefined;
+    const segments = Number(divideSegments);
+    if (!Number.isInteger(segments) || segments < 2 || segments > 50) {
+      setDividePreview(null);
+      return undefined;
+    }
+    if (dividePreviewDebounceRef.current) clearTimeout(dividePreviewDebounceRef.current);
+    dividePreviewDebounceRef.current = setTimeout(async () => {
+      const token = localStorage.getItem('token');
+      try {
+        const res = await axios.get(
+          `${API_BASE}/workspaces/${workspaceId}/contacts/divide/preview`,
+          { params: { segments }, headers: { Authorization: `Bearer ${token}` } }
+        );
+        setDividePreview(res.data);
+      } catch {
+        setDividePreview(null);
+      }
+    }, 300);
+    return () => {
+      if (dividePreviewDebounceRef.current) clearTimeout(dividePreviewDebounceRef.current);
+    };
+  }, [showDivide, divideSegments, dividePhase, workspaceId]);
 
   useEffect(() => {
     const token = localStorage.getItem('token');
@@ -243,7 +285,6 @@ const Contacts = () => {
       );
       const created = response.data;
       setTags(prev => [...prev, created]);
-      // Auto-select the new tag in whichever modal is currently open
       if (showBulkTag) {
         setBulkTagIds(prev => [...prev, created.id]);
       }
@@ -336,6 +377,102 @@ const Contacts = () => {
     setImportStats({ processed: 0, total: 0, successful: 0, failed: 0 });
     setImportError(null);
     setImportFailedErrors([]);
+  };
+
+  const resetDivide = () => {
+    if (dividePollRef.current) clearInterval(dividePollRef.current);
+    dividePollRef.current = null;
+    setShowDivide(false);
+    setDividePhase(null);
+    setDivideError(null);
+    setDividePrefix('');
+    setDivideSegments(3);
+    setDividePreview(null);
+    setDivideSummary(null);
+    setDivideStats({ processed: 0, total: 0 });
+  };
+
+  const openDivideModal = () => {
+    setDivideError(null);
+    setDividePhase(null);
+    setDivideSummary(null);
+    setDividePrefix('');
+    setDivideSegments(3);
+    setDividePreview(null);
+    setShowDivide(true);
+  };
+
+  const handleStartDivide = async () => {
+    const prefix = dividePrefix.trim();
+    const segments = Number(divideSegments);
+    if (!prefix || !Number.isInteger(segments) || segments < 2 || segments > 50) return;
+
+    if (dividePollRef.current) {
+      clearInterval(dividePollRef.current);
+      dividePollRef.current = null;
+    }
+
+    divideSessionRef.current += 1;
+    const session = divideSessionRef.current;
+    const token = localStorage.getItem('token');
+    setDivideError(null);
+    setDividePhase('processing');
+    setDivideStats({ processed: 0, total: dividePreview?.total_contacts || 0 });
+
+    try {
+      const response = await axios.post(
+        `${API_BASE}/workspaces/${workspaceId}/contacts/divide`,
+        { segments, tag_prefix: prefix },
+        { headers: { Authorization: `Bearer ${token}` } }
+      );
+
+      if (divideSessionRef.current !== session) return;
+
+      const divide = response.data.divide;
+      setDivideStats({ processed: 0, total: divide.total_contacts || 0 });
+
+      const intervalId = setInterval(async () => {
+        if (divideSessionRef.current !== session) {
+          clearInterval(intervalId);
+          return;
+        }
+        try {
+          const res = await axios.get(
+            `${API_BASE}/workspaces/${workspaceId}/contacts/divide/${divide.id}`,
+            { headers: { Authorization: `Bearer ${token}` } }
+          );
+          if (divideSessionRef.current !== session) {
+            clearInterval(intervalId);
+            return;
+          }
+          const d = res.data;
+          setDivideStats({
+            processed: d.processed_contacts || 0,
+            total: d.total_contacts || 0,
+          });
+          if (d.status === 'completed') {
+            clearInterval(intervalId);
+            dividePollRef.current = null;
+            setDivideSummary(d);
+            setDividePhase('completed');
+            loadContacts();
+            loadTags();
+          } else if (d.status === 'failed') {
+            clearInterval(intervalId);
+            dividePollRef.current = null;
+            setDividePhase('failed');
+            setDivideError(d.error || 'Divide failed. Please try again.');
+          }
+        } catch {
+          /* ignore transient poll errors */
+        }
+      }, 1500);
+      dividePollRef.current = intervalId;
+    } catch (err) {
+      if (divideSessionRef.current !== session) return;
+      setDividePhase('failed');
+      setDivideError(err.response?.data?.message || 'Failed to start divide.');
+    }
   };
 
   const handleFileSelect = (file) => {
@@ -850,6 +987,11 @@ const Contacts = () => {
               <button type="button" className="btn btn--secondary btn--sm" data-tour="contacts-import" onClick={() => setShowImport(true)}>
                 <FaUpload /> Import
               </button>
+              {can('contacts.write') && (
+                <button type="button" className="btn btn--secondary btn--sm" onClick={openDivideModal}>
+                  <FaGripLines /> Divider
+                </button>
+              )}
               <button type="button" className="btn btn--primary btn--sm" data-tour="contacts-add" onClick={openCreateForm}>
                 <FaPlus /> Add Contact
               </button>
@@ -1212,6 +1354,119 @@ const Contacts = () => {
                 </button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+
+      {showDivide && (
+        <div className="luxury-modal-overlay" onClick={() => dividePhase !== 'processing' && resetDivide()}>
+          <div className="luxury-modal" style={{ maxWidth: 520 }} onClick={e => e.stopPropagation()}>
+            <div className="luxury-modal-header">
+              <h3 className="luxury-modal-title">Divider</h3>
+              {dividePhase !== 'processing' && (
+                <button className="luxury-modal-close" onClick={resetDivide}><FiX /></button>
+              )}
+            </div>
+
+            {!dividePhase && (
+              <div className="luxury-modal-form">
+                <p style={{ margin: '0 0 16px', fontSize: 13, color: 'var(--text-muted)', lineHeight: 1.5 }}>
+                  Split all contacts in this workspace into equal segments and tag each segment automatically.
+                </p>
+                <div className="luxury-modal-field">
+                  <label className="luxury-modal-label">Number of segments</label>
+                  <input
+                    type="number"
+                    min={2}
+                    max={50}
+                    className="luxury-modal-input"
+                    value={divideSegments}
+                    onChange={e => setDivideSegments(e.target.value)}
+                  />
+                  <p className="luxury-modal-help">Between 2 and 50 segments</p>
+                </div>
+                <div className="luxury-modal-field">
+                  <label className="luxury-modal-label">Tag prefix</label>
+                  <input
+                    type="text"
+                    className="luxury-modal-input"
+                    placeholder="e.g. Split-July"
+                    value={dividePrefix}
+                    onChange={e => setDividePrefix(e.target.value)}
+                    maxLength={100}
+                  />
+                  <p className="luxury-modal-help">Creates tags like &quot;{dividePrefix.trim() || 'Split-July'} 1&quot;, &quot;{dividePrefix.trim() || 'Split-July'} 2&quot;, …</p>
+                </div>
+                {dividePreview && (
+                  <p style={{ margin: '0 0 8px', fontSize: 13, color: 'var(--text-primary)' }}>
+                    Will divide <strong>{dividePreview.total_contacts.toLocaleString()}</strong> contacts into{' '}
+                    <strong>{dividePreview.segments}</strong> segments
+                    {dividePreview.total_contacts > 0 && (
+                      <> (~{dividePreview.min_per_segment}–{dividePreview.max_per_segment} per segment)</>
+                    )}
+                  </p>
+                )}
+                {divideError && (
+                  <div className="import-error-msg" style={{ marginBottom: 12 }}>{divideError}</div>
+                )}
+                <div className="luxury-modal-actions">
+                  <button type="button" onClick={resetDivide} className="luxury-modal-cancel">Cancel</button>
+                  <button
+                    type="button"
+                    className="luxury-modal-submit"
+                    disabled={!dividePrefix.trim() || !dividePreview || dividePreview.total_contacts === 0}
+                    onClick={handleStartDivide}
+                  >
+                    Start divide
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {dividePhase === 'processing' && (
+              <div className="luxury-modal-form">
+                <p style={{ margin: '0 0 12px', fontSize: 14, color: 'var(--text-primary)' }}>
+                  Dividing contacts and applying tags…
+                </p>
+                <div style={{ height: 8, background: 'var(--bg-surface)', borderRadius: 4, overflow: 'hidden', marginBottom: 8 }}>
+                  <div style={{
+                    height: '100%',
+                    width: `${divideStats.total > 0 ? Math.round((divideStats.processed / divideStats.total) * 100) : 0}%`,
+                    background: 'var(--accent, #2563EB)',
+                    transition: 'width 0.3s',
+                  }} />
+                </div>
+                <p style={{ fontSize: 13, color: 'var(--text-muted)' }}>
+                  {divideStats.processed.toLocaleString()} / {divideStats.total.toLocaleString()} contacts
+                </p>
+              </div>
+            )}
+
+            {dividePhase === 'completed' && divideSummary && (
+              <div className="luxury-modal-form">
+                <p style={{ margin: '0 0 12px', fontSize: 14, color: 'var(--text-primary)' }}>
+                  Divide complete. {(divideSummary.segment_counts || []).map((count, i) => (
+                    <span key={i}>
+                      {i > 0 && ', '}
+                      <strong>{divideSummary.tag_prefix} {i + 1}</strong>: {count}
+                    </span>
+                  ))}
+                </p>
+                <div className="luxury-modal-actions">
+                  <button type="button" onClick={resetDivide} className="luxury-modal-submit">Done</button>
+                </div>
+              </div>
+            )}
+
+            {dividePhase === 'failed' && (
+              <div className="luxury-modal-form">
+                <div className="import-error-msg" style={{ marginBottom: 12 }}>{divideError || 'Divide failed.'}</div>
+                <div className="luxury-modal-actions">
+                  <button type="button" onClick={() => { setDividePhase(null); setDivideError(null); }} className="luxury-modal-cancel">Back</button>
+                  <button type="button" onClick={resetDivide} className="luxury-modal-submit">Close</button>
+                </div>
+              </div>
+            )}
           </div>
         </div>
       )}

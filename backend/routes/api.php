@@ -13,6 +13,7 @@ use App\Http\Controllers\NewsletterController;
 use App\Http\Controllers\ContactController;
 use App\Http\Controllers\EmailTemplateController;
 use App\Http\Controllers\EmailAssetController;
+use App\Http\Controllers\ContactDivideController;
 use App\Http\Controllers\ContactImportController;
 use App\Http\Controllers\ContactTagController;
 use App\Http\Controllers\FormSubmissionController;
@@ -211,6 +212,9 @@ Route::middleware(['auth:sanctum', 'set.demo.context', 'demo.readonly'])->group(
     Route::post('workspaces/{workspace}/contacts/bulk-tag',    [ContactController::class, 'bulkTag']);
     Route::post('workspaces/{workspace}/contacts/bulk-status', [ContactController::class, 'bulkStatus']);
     Route::post('workspaces/{workspace}/contacts/bulk-move',   [ContactController::class, 'bulkMove']);
+    Route::get('workspaces/{workspace}/contacts/divide/preview', [ContactDivideController::class, 'preview']);
+    Route::post('workspaces/{workspace}/contacts/divide', [ContactDivideController::class, 'store']);
+    Route::get('workspaces/{workspace}/contacts/divide/{divide}', [ContactDivideController::class, 'show']);
     Route::apiResource('workspaces.contacts', ContactController::class)->parameters([
         'contacts' => 'contact'
     ]);

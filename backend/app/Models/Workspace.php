@@ -58,6 +58,11 @@ class Workspace extends Model
         return $this->hasMany(ContactImport::class);
     }
 
+    public function contactDivides()
+    {
+        return $this->hasMany(ContactDivide::class);
+    }
+
     public function contactTags()
     {
         return $this->hasMany(ContactTag::class);

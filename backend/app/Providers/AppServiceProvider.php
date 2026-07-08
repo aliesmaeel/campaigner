@@ -6,6 +6,7 @@ use App\Models\Campaign;
 use App\Models\Contact;
 use App\Models\ContactDataRequest;
 use App\Models\ContactImport;
+use App\Models\ContactDivide;
 use App\Models\ContactTag;
 use App\Models\EmailTemplate;
 use App\Models\GdprRetentionPolicy;
@@ -51,6 +52,7 @@ class AppServiceProvider extends ServiceProvider
             'contactDataRequest' => ContactDataRequest::class,
             'policy' => GdprRetentionPolicy::class,
             'import' => ContactImport::class,
+            'divide' => ContactDivide::class,
         ];
 
         foreach ($bindings as $parameter => $modelClass) {
