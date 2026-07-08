@@ -24,6 +24,135 @@ const REFRESH_OPTIONS = [
 
 const RATE_METRICS = new Set(['bounce_rate', 'complaint_rate']);
 
+const BOUNCE_SUBTYPE_LABELS = {
+  MailboxFull: 'Mailbox full',
+  General: 'General',
+  NoEmail: 'Address does not exist',
+  Suppressed: 'SES suppression list',
+  Undetermined: 'Undetermined',
+};
+
+function bounceTypeLabel(type) {
+  if (!type) return 'Unknown';
+  return type;
+}
+
+function bounceSubtypeLabel(subType) {
+  if (!subType) return 'Unknown';
+  return BOUNCE_SUBTYPE_LABELS[subType] || subType;
+}
+
+function buildFilterParams({ range, userFilter, workspaceFilter, campaignFilter, customStart, customEnd }) {
+  const params = { range };
+  if (campaignFilter) {
+    params.tenant = `campaign:${campaignFilter}`;
+  } else if (workspaceFilter) {
+    params.tenant = `workspace:${workspaceFilter}`;
+  } else if (userFilter) {
+    params.tenant = `user:${userFilter}`;
+  }
+  if (range === 'custom') {
+    if (!customStart) return null;
+    params.start = new Date(customStart).toISOString();
+    if (customEnd) params.end = new Date(customEnd).toISOString();
+  }
+  return params;
+}
+
+function BounceBreakdownSection({ breakdown }) {
+  if (!breakdown) return null;
+
+  const total = breakdown.total_bounces || 0;
+  const typeCount = (type) => {
+    const row = (breakdown.by_type || []).find(r => (r.bounce_type || null) === type);
+    return row?.count || 0;
+  };
+  const permanent = typeCount('Permanent');
+  const transient = typeCount('Transient');
+  const unknownCount = typeCount(null);
+
+  const summaryCards = [
+    { label: 'Permanent', value: permanent, color: '#dc2626' },
+    { label: 'Transient', value: transient, color: '#d97706' },
+    { label: 'Unknown', value: unknownCount, color: '#6b7280' },
+  ];
+
+  return (
+    <div className="camp-card" style={{ marginBottom: 20 }}>
+      <h3 style={{ margin: '0 0 12px', fontSize: 15, fontWeight: 600 }}>Bounce breakdown</h3>
+      {total === 0 ? (
+        <p style={{ color: 'var(--text-muted)', fontSize: 13, margin: 0 }}>No bounces in this range.</p>
+      ) : (
+        <>
+          <div className="campaign-stats-row" style={{ marginBottom: 16 }}>
+            {summaryCards.map(card => (
+              <div key={card.label} className="campaign-stat-card">
+                <div className="campaign-stat-card__value" style={{ color: card.color }}>{card.value}</div>
+                <div className="campaign-stat-card__label">{card.label}</div>
+              </div>
+            ))}
+          </div>
+
+          <div style={{ overflowX: 'auto', marginBottom: 20 }}>
+            <table className="camp-table" style={{ width: '100%', fontSize: 13 }}>
+              <thead>
+                <tr>
+                  <th style={{ textAlign: 'left' }}>Subtype</th>
+                  <th style={{ textAlign: 'left' }}>Type</th>
+                  <th style={{ textAlign: 'right' }}>Count</th>
+                  <th style={{ textAlign: 'right' }}>% of bounces</th>
+                </tr>
+              </thead>
+              <tbody>
+                {(breakdown.by_subtype || []).map((row) => {
+                  const pct = total > 0 ? ((row.count / total) * 100).toFixed(1) : '0.0';
+                  const key = `${row.bounce_type || 'null'}-${row.bounce_sub_type || 'null'}`;
+                  return (
+                    <tr key={key}>
+                      <td>{bounceSubtypeLabel(row.bounce_sub_type)}</td>
+                      <td>{bounceTypeLabel(row.bounce_type)}</td>
+                      <td style={{ textAlign: 'right' }}>{row.count}</td>
+                      <td style={{ textAlign: 'right' }}>{pct}%</td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+
+          {(breakdown.recent || []).length > 0 && (
+            <div>
+              <h4 style={{ margin: '0 0 8px', fontSize: 13, fontWeight: 600 }}>Recent bounces</h4>
+              <div style={{ overflowX: 'auto' }}>
+                <table className="camp-table" style={{ width: '100%', fontSize: 12 }}>
+                  <thead>
+                    <tr>
+                      <th style={{ textAlign: 'left' }}>Email</th>
+                      <th style={{ textAlign: 'left' }}>Type</th>
+                      <th style={{ textAlign: 'left' }}>Subtype</th>
+                      <th style={{ textAlign: 'left' }}>When</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {breakdown.recent.map((row) => (
+                      <tr key={`${row.email}-${row.created_at}`}>
+                        <td style={{ fontFamily: 'monospace' }}>{row.email}</td>
+                        <td>{bounceTypeLabel(row.bounce_type)}</td>
+                        <td>{bounceSubtypeLabel(row.bounce_sub_type)}</td>
+                        <td>{row.created_at ? new Date(row.created_at).toLocaleString() : '—'}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          )}
+        </>
+      )}
+    </div>
+  );
+}
+
 function formatTs(iso, range) {
   const d = new Date(iso);
   if (range === '1h' || range === '3h' || range === '12h' || range === '1d') {
@@ -92,6 +221,7 @@ export default function AdminDeliverabilityPanel({ users, workspaces, auth }) {
   const [customStart, setCustomStart] = useState('');
   const [customEnd, setCustomEnd] = useState('');
   const [data, setData] = useState(null);
+  const [bounceBreakdown, setBounceBreakdown] = useState(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [lastUpdated, setLastUpdated] = useState(null);
@@ -107,25 +237,26 @@ export default function AdminDeliverabilityPanel({ users, workspaces, auth }) {
     setLoading(true);
     setError('');
     try {
-      const params = { statistic, range };
-      if (campaignFilter) {
-        params.tenant = `campaign:${campaignFilter}`;
-      } else if (workspaceFilter) {
-        params.tenant = `workspace:${workspaceFilter}`;
-      } else if (userFilter) {
-        params.tenant = `user:${userFilter}`;
+      const params = buildFilterParams({
+        range,
+        userFilter,
+        workspaceFilter,
+        campaignFilter,
+        customStart,
+        customEnd,
+      });
+      if (!params) {
+        setError('Select a custom start time.');
+        setLoading(false);
+        return;
       }
-      if (range === 'custom') {
-        if (!customStart) {
-          setError('Select a custom start time.');
-          setLoading(false);
-          return;
-        }
-        params.start = new Date(customStart).toISOString();
-        if (customEnd) params.end = new Date(customEnd).toISOString();
-      }
-      const r = await axios.get(`${API}/admin/deliverability/metrics`, { ...auth(), params });
-      setData(r.data);
+      const metricParams = { ...params, statistic };
+      const [metricsRes, breakdownRes] = await Promise.all([
+        axios.get(`${API}/admin/deliverability/metrics`, { ...auth(), params: metricParams }),
+        axios.get(`${API}/admin/deliverability/bounce-breakdown`, { ...auth(), params }),
+      ]);
+      setData(metricsRes.data);
+      setBounceBreakdown(breakdownRes.data);
       setLastUpdated(new Date());
     } catch (err) {
       setError(err.response?.data?.message || 'Failed to load deliverability metrics');
@@ -305,6 +436,8 @@ export default function AdminDeliverabilityPanel({ users, workspaces, auth }) {
               </div>
             ))}
           </div>
+
+          <BounceBreakdownSection breakdown={bounceBreakdown} />
 
           <div className="camp-card" style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
             {chartMetrics.map(m => (

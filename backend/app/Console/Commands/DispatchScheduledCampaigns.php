@@ -69,8 +69,9 @@ class DispatchScheduledCampaigns extends Command
         }
 
         $campaign->update([
-            'content_html' => EmailHtml::hostImagesInHtml($campaign->content_html, $workspace->id),
-            'scheduled_at' => null,
+            'content_html'       => EmailHtml::hostImagesInHtml($campaign->content_html, $workspace->id),
+            'scheduled_at'       => null,
+            'sending_started_at' => now(),
         ]);
         $campaign->refresh();
 

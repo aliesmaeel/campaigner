@@ -29,6 +29,27 @@ class SesSendPacer
     }
 
     /**
+     * Read the paced SES rate from cache only (no AWS call).
+     * Safe for hot list endpoints while workers are sending.
+     */
+    public static function cachedMaxPerSecond(): float
+    {
+        $fallback = 12.0;
+
+        try {
+            $rate = Cache::get(self::RATE_CACHE_KEY);
+        } catch (\Throwable) {
+            return $fallback;
+        }
+
+        if ($rate === null || (float) $rate <= 0) {
+            return $fallback;
+        }
+
+        return max(0.5, (float) $rate * 0.95);
+    }
+
+    /**
      * Block until one send token is available, then consume it.
      */
     public function wait(): void
@@ -110,6 +131,6 @@ class SesSendPacer
             return $fallback;
         }
 
-        return max(0.5, $rate * 0.9);
+        return max(0.5, $rate * 0.95);
     }
 }

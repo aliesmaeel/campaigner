@@ -28,6 +28,15 @@ const SkeletonRows = () => (
 
 const MAX_IMPORT_ROWS = 75000;
 
+const REACTIVATION_BLOCKED_LABELS = {
+  hard_bounce: 'Hard bounced — cannot be reactivated',
+  complaint: 'Spam complaint — cannot be reactivated',
+  manual: 'Unsubscribed — cannot be reactivated',
+};
+
+const reactivationBlockedLabel = (reason) =>
+  REACTIVATION_BLOCKED_LABELS[reason] || 'Cannot be reactivated';
+
 const Contacts = () => {
   const { workspaceId } = useParams();
   const demoMode = isDemoMode();
@@ -85,6 +94,7 @@ const Contacts = () => {
   const [tagCreateError, setTagCreateError] = useState('');
   const [showBulkStatus, setShowBulkStatus] = useState(false);
   const [bulkStatusValue, setBulkStatusValue] = useState(true);
+  const [bulkStatusNotice, setBulkStatusNotice] = useState(null);
   const [showBulkMove, setShowBulkMove] = useState(false);
   const [allWorkspaces, setAllWorkspaces] = useState([]);
   const [bulkMoveWorkspaceId, setBulkMoveWorkspaceId] = useState('');
@@ -104,8 +114,8 @@ const Contacts = () => {
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
   const [contactToDelete, setContactToDelete] = useState(null);
 
-  const [editingWasUnsubscribed, setEditingWasUnsubscribed] = useState(false);
-  const [showResubscribeWarning, setShowResubscribeWarning] = useState(false);
+  const [editingReactivationBlocked, setEditingReactivationBlocked] = useState(false);
+  const [editingReactivationBlockedReason, setEditingReactivationBlockedReason] = useState(null);
 
   // Stop polling on unmount
   useEffect(() => {
@@ -179,8 +189,8 @@ const Contacts = () => {
     setContactFormMode(null);
     setEditingContactId(null);
     setEditingCustomFields({});
-    setEditingWasUnsubscribed(false);
-    setShowResubscribeWarning(false);
+    setEditingReactivationBlocked(false);
+    setEditingReactivationBlockedReason(null);
     setContactFormError(null);
     setShowCreate(false);
     setNewTagName('');
@@ -211,7 +221,8 @@ const Contacts = () => {
     });
     setEditingCustomFields(custom);
     setEditingContactId(contact.id);
-    setEditingWasUnsubscribed(!!contact.unsubscribed_at);
+    setEditingReactivationBlocked(!!contact.reactivation_blocked);
+    setEditingReactivationBlockedReason(contact.reactivation_blocked_reason || null);
     setContactFormError(null);
     setContactFormMode('edit');
     setShowCreate(true);
@@ -286,12 +297,6 @@ const Contacts = () => {
   const handleUpdate = async (e) => {
     e.preventDefault();
     if (!editingContactId) return;
-    // Reactivating a previously unsubscribed contact re-subscribes them, which
-    // carries sender-reputation risk: confirm before saving.
-    if (editingWasUnsubscribed && formData.is_active) {
-      setShowResubscribeWarning(true);
-      return;
-    }
     await performUpdate();
   };
 
@@ -306,12 +311,10 @@ const Contacts = () => {
         buildContactPayload(formData, editingCustomFields),
         { headers: { Authorization: `Bearer ${token}` } }
       );
-      setShowResubscribeWarning(false);
       closeContactForm();
       setFormData(emptyContactForm());
       loadContacts();
     } catch (err) {
-      setShowResubscribeWarning(false);
       const errors = err.response?.data?.errors;
       const firstField = errors && Object.values(errors)[0]?.[0];
       setContactFormError(firstField || err.response?.data?.message || 'Failed to update contact');
@@ -560,17 +563,30 @@ const Contacts = () => {
   const handleBulkStatus = async (isActive) => {
     const token = localStorage.getItem('token');
     try {
-      await axios.post(
+      const response = await axios.post(
         `${API_BASE}/workspaces/${workspaceId}/contacts/bulk-status`,
         { contact_ids: selectedRows.map(c => c.id), is_active: isActive },
         { headers: { Authorization: `Bearer ${token}` } }
       );
       setShowBulkStatus(false);
+      setBulkStatusNotice(response.data.message || null);
       loadContacts();
       setSelectedRows([]);
       setToggleCleared(t => !t);
-    } catch {}
+    } catch (err) {
+      setBulkStatusNotice(err.response?.data?.message || 'Failed to update contact status.');
+    }
   };
+
+  const openBulkStatusModal = () => {
+    const blockedCount = selectedRows.filter(c => c.reactivation_blocked).length;
+    setBulkStatusValue(blockedCount === selectedRows.length ? false : true);
+    setBulkStatusNotice(null);
+    setShowBulkStatus(true);
+  };
+
+  const selectedBlockedCount = selectedRows.filter(c => c.reactivation_blocked).length;
+  const allSelectedBlocked = selectedRows.length > 0 && selectedBlockedCount === selectedRows.length;
 
   const openBulkMove = async () => {
     const token = localStorage.getItem('token');
@@ -727,17 +743,31 @@ const Contacts = () => {
       name: 'Status',
       selector: row => row.is_active,
       sortable: true,
-      cell: row => (
-        row.unsubscribed_at ? (
-          <span className="badge badge--inactive" title={`Unsubscribed on ${new Date(row.unsubscribed_at).toLocaleString()}`}>
-            Unsubscribed
-          </span>
-        ) : (
-          <span className={`badge ${row.is_active ? 'badge--active' : 'badge--inactive'}`}>
+      cell: row => {
+        const blockedTitle = row.reactivation_blocked
+          ? reactivationBlockedLabel(row.reactivation_blocked_reason)
+          : null;
+
+        if (row.unsubscribed_at) {
+          return (
+            <span
+              className="badge badge--inactive"
+              title={blockedTitle || `Unsubscribed on ${new Date(row.unsubscribed_at).toLocaleString()}`}
+            >
+              Unsubscribed
+            </span>
+          );
+        }
+
+        return (
+          <span
+            className={`badge ${row.is_active ? 'badge--active' : 'badge--inactive'}`}
+            title={!row.is_active && blockedTitle ? blockedTitle : undefined}
+          >
             {row.is_active ? 'Active' : 'Inactive'}
           </span>
-        )
-      ),
+        );
+      },
       width: '130px'
     },
     {
@@ -987,6 +1017,20 @@ const Contacts = () => {
       </div>
 
       {/* Bulk action bar */}
+      {bulkStatusNotice && (
+        <div style={{
+          margin: '0 0 12px',
+          padding: '12px 14px',
+          borderRadius: 8,
+          background: 'var(--accent-soft)',
+          border: '1px solid var(--border)',
+          color: 'var(--text-primary)',
+          fontSize: 13,
+        }}>
+          {bulkStatusNotice}
+        </div>
+      )}
+
       {selectedRows.length > 0 && (
         <div className="bulk-bar">
           <span className="bulk-bar__info">
@@ -1001,7 +1045,7 @@ const Contacts = () => {
             <button className="btn btn--secondary btn--sm" onClick={() => { setBulkTagAction('add'); setBulkTagIds([]); setShowBulkTag(true); }}>
               <FaTag /> Tags
             </button>
-            <button className="btn btn--secondary btn--sm" onClick={() => setShowBulkStatus(true)}>
+            <button className="btn btn--secondary btn--sm" onClick={openBulkStatusModal}>
               Status
             </button>
             <button className="btn btn--secondary btn--sm" onClick={openBulkMove}>
@@ -1138,16 +1182,22 @@ const Contacts = () => {
               {contactFormMode === 'edit' && (
                 <div className="luxury-modal-field">
                   <label className="luxury-modal-label">Status</label>
-                  <label className="luxury-tag-option" style={{ display: 'inline-flex', marginTop: 4 }}>
+                  <label className="luxury-tag-option" style={{ display: 'inline-flex', marginTop: 4, opacity: editingReactivationBlocked ? 0.7 : 1 }}>
                     <input
                       type="checkbox"
                       checked={formData.is_active}
+                      disabled={editingReactivationBlocked}
                       onChange={e => setFormData({ ...formData, is_active: e.target.checked })}
                     />
                     <span className="luxury-tag-label" style={{ backgroundColor: formData.is_active ? '#22c55e' : '#6b7280' }}>
                       {formData.is_active ? 'Active' : 'Inactive'}
                     </span>
                   </label>
+                  {editingReactivationBlocked && (
+                    <p style={{ marginTop: 8, fontSize: 12, color: 'var(--text-muted)', lineHeight: 1.5 }}>
+                      {reactivationBlockedLabel(editingReactivationBlockedReason)}
+                    </p>
+                  )}
                 </div>
               )}
 
@@ -1372,42 +1422,6 @@ const Contacts = () => {
         </div>
       )}
 
-      {showResubscribeWarning && (
-        <div className="luxury-modal-overlay" onClick={() => { if (!savingContact) setShowResubscribeWarning(false); }}>
-          <div className="luxury-modal" onClick={e => e.stopPropagation()}>
-            <div className="luxury-modal-header">
-              <h3 className="luxury-modal-title">Reactivate unsubscribed contact?</h3>
-              <button className="luxury-modal-close" onClick={() => { if (!savingContact) setShowResubscribeWarning(false); }}><FiX /></button>
-            </div>
-            <div className="luxury-modal-body">
-              <p className="luxury-modal-text" style={{ marginBottom: 12 }}>
-                <strong>{formData.email}</strong> previously unsubscribed. Setting them back to Active will
-                re-subscribe them and make them eligible to receive campaigns again.
-              </p>
-              <div style={{
-                background: 'rgba(239, 68, 68, 0.08)',
-                border: '1px solid rgba(239, 68, 68, 0.35)',
-                borderRadius: 8,
-                padding: '12px 14px',
-                color: 'var(--text-primary)',
-                fontSize: 13,
-                lineHeight: 1.5,
-              }}>
-                <strong style={{ color: '#ef4444' }}>Warning:</strong> Emailing contacts who opted out can
-                generate spam complaints and damage your sender reputation and deliverability. Only continue if
-                you have a valid reason to believe this contact consents to receiving email again.
-              </div>
-            </div>
-            <div className="luxury-modal-actions">
-              <button type="button" onClick={() => setShowResubscribeWarning(false)} className="luxury-modal-cancel" disabled={savingContact}>Cancel</button>
-              <button type="button" onClick={performUpdate} className="luxury-modal-submit" disabled={savingContact}>
-                {savingContact ? 'Saving…' : 'Reactivate anyway'}
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-
       {/* ── Bulk Tag Modal ── */}
       {showBulkTag && (
         <div className="luxury-modal-overlay" onClick={closeBulkTagModal}>
@@ -1527,26 +1541,43 @@ const Contacts = () => {
                   {[
                     { value: true,  label: 'Active',   desc: 'Contacts will receive campaign emails' },
                     { value: false, label: 'Inactive', desc: 'Contacts will be excluded from campaigns' },
-                  ].map(opt => (
+                  ].map(opt => {
+                    const disabled = opt.value === true && allSelectedBlocked;
+                    return (
                     <label
                       key={String(opt.value)}
                       className={`modal-radio-option${bulkStatusValue === opt.value ? ' modal-radio-option--active' : ''}`}
-                      onClick={() => setBulkStatusValue(opt.value)}
+                      onClick={() => { if (!disabled) setBulkStatusValue(opt.value); }}
+                      style={{ opacity: disabled ? 0.5 : 1, cursor: disabled ? 'not-allowed' : 'pointer' }}
                     >
-                      <input type="radio" name="bulk-status" readOnly checked={bulkStatusValue === opt.value} />
+                      <input type="radio" name="bulk-status" readOnly checked={bulkStatusValue === opt.value} disabled={disabled} />
                       <div className={`modal-radio-circle${bulkStatusValue === opt.value ? ' modal-radio-circle--active' : ''}`} />
                       <div style={{ flex: 1 }}>
                         <div style={{ fontSize: '0.9rem', color: 'var(--text-primary)', fontWeight: 500 }}>{opt.label}</div>
                         <div style={{ fontSize: '0.78rem', color: 'var(--text-muted)', marginTop: 2 }}>{opt.desc}</div>
                       </div>
                     </label>
-                  ))}
+                    );
+                  })}
                 </div>
+                {bulkStatusValue && selectedBlockedCount > 0 && (
+                  <p style={{ marginTop: 12, fontSize: 12, color: 'var(--text-muted)', lineHeight: 1.5 }}>
+                    {selectedBlockedCount} selected contact{selectedBlockedCount !== 1 ? 's' : ''} cannot be reactivated
+                    (hard bounce, complaint, or unsubscribe) and will be skipped.
+                  </p>
+                )}
               </div>
               <div className="luxury-modal-actions">
                 <button type="button" onClick={() => setShowBulkStatus(false)} className="luxury-modal-cancel">Cancel</button>
-                <button type="button" onClick={() => handleBulkStatus(bulkStatusValue)} className="luxury-modal-submit">
-                  Apply to {selectedRows.length} Contacts
+                <button
+                  type="button"
+                  onClick={() => handleBulkStatus(bulkStatusValue)}
+                  className="luxury-modal-submit"
+                  disabled={bulkStatusValue && allSelectedBlocked}
+                >
+                  {bulkStatusValue && selectedBlockedCount > 0
+                    ? `Activate ${selectedRows.length - selectedBlockedCount} contact${selectedRows.length - selectedBlockedCount !== 1 ? 's' : ''}`
+                    : `Apply to ${selectedRows.length} Contacts`}
                 </button>
               </div>
             </div>

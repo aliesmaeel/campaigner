@@ -27,8 +27,36 @@ class CampaignController extends Controller
     {
         $this->authorizeCampaignList($workspace);
 
+        // Slim rows: omit content_html/content_json so list stays fast during blasts.
         $campaigns = $workspace->campaigns()
             ->when($this->isTestMode, fn($q) => $q->tests(), fn($q) => $q->regular())
+            ->select([
+                'id',
+                'workspace_id',
+                'user_id',
+                'is_test',
+                'name',
+                'subject',
+                'ab_enabled',
+                'subject_b',
+                'ab_split_percent',
+                'from_name',
+                'from_email',
+                'reply_to',
+                'status',
+                'audience_type',
+                'audience_tag_ids',
+                'audience_emails',
+                'scheduled_at',
+                'timezone',
+                'sent_at',
+                'sending_started_at',
+                'total_recipients',
+                'sent_count',
+                'failed_count',
+                'created_at',
+                'updated_at',
+            ])
             ->orderBy('created_at', 'desc')
             ->paginate($request->get('per_page', 25));
 
@@ -272,7 +300,10 @@ class CampaignController extends Controller
         }
 
         $recipients = CampaignAudience::count($campaign);
-        $campaign->update(['scheduled_at' => null]);
+        $campaign->update([
+            'scheduled_at'        => null,
+            'sending_started_at'  => now(),
+        ]);
         SendBlast::dispatch($campaign);
 
         return response()->json([
@@ -297,13 +328,25 @@ class CampaignController extends Controller
         $html    = CampaignMail::renderForContact($campaign, $contact);
 
         return response()->json([
-            'html'           => $html,
-            'subject'        => $campaign->subject,
+            'html'            => $html,
+            'subject'         => $campaign->subject,
             'preview_contact' => [
                 'id'    => $contact->id,
                 'email' => $contact->email,
                 'name'  => CampaignMail::mergeTags($contact)['{{name}}'],
             ],
+        ]);
+    }
+
+    /** Eligible recipient count for the Review step (active/subscribed/suppression-aware). */
+    public function audienceCount(Workspace $workspace, Campaign $campaign): JsonResponse
+    {
+        $this->authorizeCampaignList($workspace);
+        $this->authorizeCampaign($workspace, $campaign);
+
+        return response()->json([
+            'recipients'     => CampaignAudience::count($campaign),
+            'audience_type'  => $campaign->audience_type,
         ]);
     }
 
@@ -432,7 +475,10 @@ class CampaignController extends Controller
         }
 
         $recipients = CampaignAudience::count($copy);
-        $copy->update(['scheduled_at' => null]);
+        $copy->update([
+            'scheduled_at'       => null,
+            'sending_started_at' => now(),
+        ]);
         SendBlast::dispatch($copy);
 
         return response()->json([
@@ -448,9 +494,10 @@ class CampaignController extends Controller
         $copy->name             = $name;
         $copy->is_test          = $campaign->is_test;
         $copy->status           = 'draft';
-        $copy->scheduled_at     = null;
-        $copy->sent_at          = null;
-        $copy->total_recipients = 0;
+        $copy->scheduled_at        = null;
+        $copy->sent_at             = null;
+        $copy->sending_started_at  = null;
+        $copy->total_recipients    = 0;
         $copy->sent_count       = 0;
         $copy->failed_count     = 0;
         $copy->user_id          = auth()->id();

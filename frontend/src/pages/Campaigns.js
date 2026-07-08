@@ -17,6 +17,26 @@ const STATUS_META = {
   cancelled: { label: 'Cancelled', color: '#ef4444' },
 };
 
+const SEND_POLL_MS = 5000;
+const LIST_TIMEOUT_MS = 15000;
+
+/** Wall-clock duration from click Send to blast finished. */
+function formatTookDuration(sendingStartedAt, sentAt) {
+  if (!sendingStartedAt || !sentAt) return null;
+  const start = new Date(sendingStartedAt).getTime();
+  const end = new Date(sentAt).getTime();
+  if (!Number.isFinite(start) || !Number.isFinite(end) || end < start) return null;
+
+  const seconds = Math.round((end - start) / 1000);
+  if (seconds < 60) return `Took ${Math.max(1, seconds)}s`;
+  const mins = Math.round(seconds / 60);
+  if (mins < 60) return `Took ${mins} min`;
+  const hours = Math.floor(mins / 60);
+  const remMins = mins % 60;
+  if (remMins === 0) return `Took ${hours}h`;
+  return `Took ${hours}h ${remMins}m`;
+}
+
 const SkeletonRows = () => (
   <div className="skeleton-table">
     {[...Array(5)].map((_, i) => (
@@ -52,6 +72,8 @@ export default function Campaigns() {
   const [creating, setCreating] = useState(false);
   const [sendingStatus, setSendingStatus] = useState(null);
   const fromEmailManual = useRef(false);
+  const loadInFlightRef = useRef(0);
+  const hasLoadedOnceRef = useRef(false);
 
   const openCreateModal = () => {
     fromEmailManual.current = false;
@@ -86,6 +108,7 @@ export default function Campaigns() {
   };
 
   useEffect(() => {
+    hasLoadedOnceRef.current = false;
     loadCampaigns();
     loadSendingStatus();
   }, [workspaceId]);
@@ -102,18 +125,45 @@ export default function Campaigns() {
   const token = () => localStorage.getItem('token');
   const headers = () => ({ Authorization: `Bearer ${token()}` });
 
-  const loadCampaigns = async () => {
-    setLoading(true);
+  const loadCampaigns = async ({ quiet = false } = {}) => {
+    // Never blank the table while a blast is in progress — only skeleton on first paint.
+    const showSkeleton = !quiet && !hasLoadedOnceRef.current;
+    if (showSkeleton) setLoading(true);
+
+    const requestId = ++loadInFlightRef.current;
     try {
       const res = await axios.get(
         `${API_BASE}/workspaces/${workspaceId}/campaigns?per_page=50`,
-        { headers: headers() }
+        { headers: headers(), timeout: LIST_TIMEOUT_MS }
       );
-      setCampaigns(res.data.data || []);
+      // Drop stale responses if a newer request already finished.
+      if (requestId !== loadInFlightRef.current) return;
+
+      const rows = res.data.data || [];
+      setCampaigns(rows);
       setTotalRows(res.data.total || 0);
-    } catch {}
-    finally { setLoading(false); }
+      hasLoadedOnceRef.current = true;
+    } catch {
+      // Timeout/error: leave existing rows if any; still leave loading state.
+    } finally {
+      if (requestId === loadInFlightRef.current) {
+        setLoading(false);
+      }
+    }
   };
+
+  const hasSendingCampaign = campaigns.some(c => c.status === 'sending');
+
+  useEffect(() => {
+    if (!hasSendingCampaign) return undefined;
+
+    const id = setInterval(() => {
+      loadCampaigns({ quiet: true });
+    }, SEND_POLL_MS);
+
+    return () => clearInterval(id);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [workspaceId, hasSendingCampaign]);
 
   const handleCreate = async (e) => {
     e.preventDefault();
@@ -344,9 +394,17 @@ export default function Campaigns() {
                       {c.audience_type === 'all' ? 'All contacts' : `${(c.audience_tag_ids || []).length} tag(s)`}
                     </td>
                     <td className="camp-cell camp-cell--muted">
-                      {(c.status === 'sent' || c.status === 'sending' || (Number(c.sent_count) || 0) > 0)
-                        ? `${(c.sent_count || 0).toLocaleString()} / ${(c.total_recipients || 0).toLocaleString()}`
-                        : '—'}
+                      {(c.status === 'sent' || c.status === 'sending' || (Number(c.sent_count) || 0) > 0) ? (
+                        <div className="camp-sent">
+                          <div>
+                            {(c.sent_count || 0).toLocaleString()} / {(c.total_recipients || 0).toLocaleString()}
+                          </div>
+                          {c.status === 'sent' && (() => {
+                            const label = formatTookDuration(c.sending_started_at, c.sent_at);
+                            return label ? <div className="camp-sent-eta">{label}</div> : null;
+                          })()}
+                        </div>
+                      ) : '—'}
                     </td>
                     <td className="camp-cell camp-cell--muted">
                       {c.status === 'sent' && c.sent_at

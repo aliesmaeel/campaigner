@@ -98,6 +98,8 @@ export default function CampaignEditor() {
   const [sendType, setSendType]       = useState('now'); // 'now' | 'schedule'
   const [scheduledAt, setScheduledAt] = useState('');
   const [scheduleTz, setScheduleTz]   = useState(guessTimezone());
+  const [audienceCount, setAudienceCount] = useState(null);
+  const [audienceCountLoading, setAudienceCountLoading] = useState(false);
 
   const [sendingStatus, setSendingStatus] = useState(null);
   const fromEmailManual = useRef(false);
@@ -294,6 +296,28 @@ export default function CampaignEditor() {
     } catch (e) { setError(e.response?.data?.message || 'Failed to save design'); }
     finally { setSaving(false); }
   };
+
+  const loadAudienceCount = async () => {
+    setAudienceCountLoading(true);
+    try {
+      const res = await axios.get(
+        `${API_BASE}/workspaces/${workspaceId}/${resource}/${campaignId}/audience-count`,
+        { headers: headers() }
+      );
+      setAudienceCount(typeof res.data.recipients === 'number' ? res.data.recipients : null);
+    } catch {
+      setAudienceCount(null);
+    } finally {
+      setAudienceCountLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    if (step === 3 && campaignId) {
+      loadAudienceCount();
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [step, campaignId, workspaceId, resource]);
 
   const saveAudience = async () => {
     setSaving(true);
@@ -933,7 +957,16 @@ export default function CampaignEditor() {
                     : recipientEmails.length === 1
                       ? recipientEmails[0]
                       : `${recipientEmails.length} addresses`)
-                  : (audienceType === 'all' ? 'All active contacts' : `${audienceTagIds.length} tag(s) selected`)}
+                  : (
+                    <>
+                      {audienceType === 'all' ? 'All active contacts' : `${audienceTagIds.length} tag(s) selected`}
+                      {audienceCountLoading
+                        ? ' · Counting…'
+                        : audienceCount !== null
+                          ? ` · ${audienceCount.toLocaleString()} contact${audienceCount === 1 ? '' : 's'}`
+                          : ''}
+                    </>
+                  )}
               </span>
             </div>
             <div className="camp-review-row">

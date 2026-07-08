@@ -160,7 +160,12 @@ class SesWebhookController extends Controller
             $send = EmailSendResolver::findBySesEvent($sesMessageId, $email);
 
             if ($send) {
-                $send->update(['status' => 'bounced', 'error' => $r['diagnosticCode'] ?? $type]);
+                $send->update([
+                    'status' => 'bounced',
+                    'error' => $r['diagnosticCode'] ?? $type,
+                    'bounce_type' => $type,
+                    'bounce_sub_type' => $subType,
+                ]);
             } elseif ($sesMessageId) {
                 Log::warning('SES bounce: no matching email_send', ['message_id' => $sesMessageId, 'email' => $email]);
             }

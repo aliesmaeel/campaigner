@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\Campaign;
+use App\Services\BounceBreakdownService;
 use App\Services\CloudWatchMetricsService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -10,7 +11,10 @@ use Illuminate\Support\Facades\DB;
 
 class AdminDeliverabilityController extends Controller
 {
-    public function __construct(private CloudWatchMetricsService $metrics) {}
+    public function __construct(
+        private CloudWatchMetricsService $metrics,
+        private BounceBreakdownService $bounceBreakdown,
+    ) {}
 
     public function campaigns(): JsonResponse
     {
@@ -58,6 +62,29 @@ class AdminDeliverabilityController extends Controller
             return response()->json(['message' => $e->getMessage()], 422);
         } catch (\RuntimeException $e) {
             return response()->json(['message' => $e->getMessage()], 503);
+        }
+
+        return response()->json($data);
+    }
+
+    public function bounceBreakdown(Request $request): JsonResponse
+    {
+        $validated = $request->validate([
+            'range'  => 'nullable|in:1h,3h,12h,1d,3d,1w,1month,custom',
+            'start'  => 'nullable|date',
+            'end'    => 'nullable|date',
+            'tenant' => 'nullable|string|max:64',
+        ]);
+
+        try {
+            $data = $this->bounceBreakdown->fetch(
+                $validated['range'] ?? '1d',
+                $validated['start'] ?? null,
+                $validated['end'] ?? null,
+                $validated['tenant'] ?? null,
+            );
+        } catch (\InvalidArgumentException $e) {
+            return response()->json(['message' => $e->getMessage()], 422);
         }
 
         return response()->json($data);

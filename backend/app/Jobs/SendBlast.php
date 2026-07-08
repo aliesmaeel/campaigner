@@ -3,6 +3,7 @@
 namespace App\Jobs;
 
 use App\Contracts\Sendable;
+use App\Models\Campaign;
 use App\Models\EmailSend;
 use App\Support\CampaignAudience;
 use App\Support\WorkspaceSending;
@@ -22,7 +23,8 @@ class SendBlast implements ShouldQueue
 
     public int $tries = 1;
 
-    public const CHUNK_SIZE = 100;
+    /** Smaller chunks so Horizon workers can run blasts in parallel under SES pacing. */
+    public const CHUNK_SIZE = 25;
 
     public function __construct(public Sendable $blast) {}
 
@@ -57,11 +59,17 @@ class SendBlast implements ShouldQueue
         try {
             [$sent, $failed] = static::reconcileCounts($blast);
 
-            $blast->update([
+            $sendingUpdate = [
                 'status'       => 'sending',
                 'sent_count'   => $sent,
                 'failed_count' => $failed,
-            ]);
+            ];
+            // Fallback when click-time stamp was not set (older rows / edge paths).
+            if ($blast instanceof Campaign && $blast->sending_started_at === null) {
+                $sendingUpdate['sending_started_at'] = now();
+            }
+
+            $blast->update($sendingUpdate);
 
             $jobs = CampaignAudience::isEmailAudience($blast)
                 ? $this->emailChunkJobs($blast, $logCtx)
@@ -77,11 +85,9 @@ class SendBlast implements ShouldQueue
             Bus::batch($jobs)
                 ->name("blast:{$type}:{$id}")
                 ->allowFailures()
-                ->finally(function (Batch $batch) use ($type, $id) {
-                    if ($batch->finished()) {
-                        static::finalizeBlast($type, $id, $batch);
-                    }
-                })
+                // Invokable class — avoid inline closures (SerializableClosure can
+                // store an empty function body, leaving campaigns stuck in "sending").
+                ->finally(new FinalizeBlastBatch($type, $id))
                 ->dispatch();
         } catch (Throwable $e) {
             $this->preserveOnError($blast);
@@ -161,7 +167,7 @@ class SendBlast implements ShouldQueue
             if ($sent > 0) {
                 $blast->update([
                     'status'       => 'sent',
-                    'sent_at'      => $blast->sent_at ?? now(),
+                    'sent_at'      => $blast->sent_at ?? static::lastEmailSentAt($blast) ?? now(),
                     'sent_count'   => $sent,
                     'failed_count' => $failed,
                 ]);
@@ -204,7 +210,7 @@ class SendBlast implements ShouldQueue
         if ($sent > 0) {
             $blast->update([
                 'status'       => 'sent',
-                'sent_at'      => $blast->sent_at ?? now(),
+                'sent_at'      => $blast->sent_at ?? static::lastEmailSentAt($blast) ?? now(),
                 'sent_count'   => $sent,
                 'failed_count' => $failed,
             ]);
@@ -219,6 +225,21 @@ class SendBlast implements ShouldQueue
             'failed_count' => $failed,
         ]);
         Log::warning('Blast send skipped: no eligible recipients', $logCtx);
+    }
+
+    /**
+     * Wall-clock end of delivery: when the last recipient was actually sent.
+     */
+    public static function lastEmailSentAt(Sendable $blast): ?\Illuminate\Support\Carbon
+    {
+        $value = EmailSend::query()
+            ->where('sendable_type', $blast->getMorphClass())
+            ->where('sendable_id', $blast->getKey())
+            ->where('status', 'sent')
+            ->whereNotNull('sent_at')
+            ->max('sent_at');
+
+        return $value ? \Illuminate\Support\Carbon::parse($value) : null;
     }
 
     /**

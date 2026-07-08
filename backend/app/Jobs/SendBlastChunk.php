@@ -58,13 +58,15 @@ class SendBlastChunk implements ShouldQueue
                 ->get()
                 ->keyBy('id');
 
+            $attemptedContactIds = $this->attemptedContactIds($blast, $this->contactIds);
+
             foreach ($this->contactIds as $contactId) {
                 $contact = $contacts->get($contactId);
                 if (!$contact || empty($contact->email)) {
                     continue;
                 }
 
-                if ($this->alreadyAttempted($blast, $contact->email, $contactId)) {
+                if (isset($attemptedContactIds[$contactId])) {
                     continue;
                 }
 
@@ -79,13 +81,17 @@ class SendBlastChunk implements ShouldQueue
                 );
             }
         } elseif ($this->emails) {
+            $normalized = [];
             foreach ($this->emails as $email) {
                 $email = strtolower(trim((string) $email));
-                if ($email === '') {
-                    continue;
+                if ($email !== '') {
+                    $normalized[] = $email;
                 }
+            }
+            $attemptedEmails = $this->attemptedEmails($blast, $normalized);
 
-                if ($this->alreadyAttempted($blast, $email, null)) {
+            foreach ($normalized as $email) {
+                if (isset($attemptedEmails[$email])) {
                     continue;
                 }
 
@@ -108,6 +114,7 @@ class SendBlastChunk implements ShouldQueue
         }
 
         $this->refreshBlastCounts($blast);
+        $this->maybeFinalizeWhenComplete($blast);
     }
 
     private function refreshBlastCounts(Sendable $blast): void
@@ -122,20 +129,109 @@ class SendBlastChunk implements ShouldQueue
         ]);
     }
 
-    private function alreadyAttempted(Sendable $blast, string $email, ?int $contactId): bool
+    /**
+     * Safety net when Bus batch finally callbacks fail to run: mark blast sent
+     * once every recipient attempt is terminal and counts cover the audience.
+     */
+    private function maybeFinalizeWhenComplete(Sendable $blast): void
     {
-        $query = EmailSend::query()
-            ->where('sendable_type', $blast->getMorphClass())
-            ->where('sendable_id', $blast->getKey())
-            ->whereIn('status', ['sent', 'queued', 'bounced', 'complained']);
-
-        if ($contactId !== null) {
-            $query->where('contact_id', $contactId);
-        } else {
-            $query->where('email', strtolower(trim($email)));
+        $blast = $blast->fresh() ?? $blast;
+        if ($blast->status !== 'sending') {
+            return;
         }
 
-        return $query->exists();
+        $total = (int) $blast->total_recipients;
+        if ($total <= 0) {
+            return;
+        }
+
+        $sent = (int) $blast->sent_count;
+        $failed = (int) $blast->failed_count;
+        if (($sent + $failed) < $total) {
+            return;
+        }
+
+        $queued = EmailSend::query()
+            ->where('sendable_type', $blast->getMorphClass())
+            ->where('sendable_id', $blast->getKey())
+            ->where('status', 'queued')
+            ->exists();
+
+        if ($queued) {
+            return;
+        }
+
+        if ($sent <= 0) {
+            return;
+        }
+
+        $blast->update([
+            'status'       => 'sent',
+            'sent_at'      => $blast->sent_at ?? SendBlast::lastEmailSentAt($blast) ?? now(),
+            'sent_count'   => $sent,
+            'failed_count' => $failed,
+        ]);
+
+        Log::info('Blast finalized from chunk safety net', [
+            'type' => $blast->getMorphClass(),
+            'id'   => $blast->getKey(),
+            'sent' => $sent,
+            'failed' => $failed,
+        ]);
+    }
+
+    /**
+     * @param  list<int>  $contactIds
+     * @return array<int, true>
+     */
+    private function attemptedContactIds(Sendable $blast, array $contactIds): array
+    {
+        if ($contactIds === []) {
+            return [];
+        }
+
+        $ids = EmailSend::query()
+            ->where('sendable_type', $blast->getMorphClass())
+            ->where('sendable_id', $blast->getKey())
+            ->whereIn('status', ['sent', 'queued', 'bounced', 'complained'])
+            ->whereIn('contact_id', $contactIds)
+            ->pluck('contact_id')
+            ->all();
+
+        $map = [];
+        foreach ($ids as $id) {
+            if ($id !== null) {
+                $map[(int) $id] = true;
+            }
+        }
+
+        return $map;
+    }
+
+    /**
+     * @param  list<string>  $emails
+     * @return array<string, true>
+     */
+    private function attemptedEmails(Sendable $blast, array $emails): array
+    {
+        if ($emails === []) {
+            return [];
+        }
+
+        $found = EmailSend::query()
+            ->where('sendable_type', $blast->getMorphClass())
+            ->where('sendable_id', $blast->getKey())
+            ->whereIn('status', ['sent', 'queued', 'bounced', 'complained'])
+            ->whereIn('email', $emails)
+            ->pluck('email')
+            ->all();
+
+        $map = [];
+        foreach ($found as $email) {
+            $map[strtolower(trim((string) $email))] = true;
+        }
+
+        return $map;
     }
 
     private function deliver(

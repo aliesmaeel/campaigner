@@ -131,6 +131,7 @@ Route::middleware(['auth:sanctum', 'set.demo.context', 'demo.readonly'])->group(
 
         Route::get('/deliverability/campaigns', [AdminDeliverabilityController::class, 'campaigns']);
         Route::get('/deliverability/metrics', [AdminDeliverabilityController::class, 'index']);
+        Route::get('/deliverability/bounce-breakdown', [AdminDeliverabilityController::class, 'bounceBreakdown']);
 
         // SES daily (rolling 24h) sending usage
         Route::get('/email-usage', [\App\Http\Controllers\AdminEmailUsageController::class, 'index']);
@@ -231,6 +232,7 @@ Route::middleware(['auth:sanctum', 'set.demo.context', 'demo.readonly'])->group(
     Route::put('workspaces/{workspace}/campaigns/{campaign}', [CampaignController::class, 'update']);
     Route::delete('workspaces/{workspace}/campaigns/bulk-delete', [CampaignController::class, 'bulkDestroy']);
     Route::delete('workspaces/{workspace}/campaigns/{campaign}', [CampaignController::class, 'destroy']);
+    Route::get('workspaces/{workspace}/campaigns/{campaign}/audience-count', [CampaignController::class, 'audienceCount']);
     Route::get('workspaces/{workspace}/campaigns/{campaign}/preview-html', [CampaignController::class, 'previewHtml'])
         ->middleware('workspace.permission:campaigns.send');
     Route::post('workspaces/{workspace}/campaigns/{campaign}/send', [CampaignController::class, 'send'])
@@ -254,6 +256,7 @@ Route::middleware(['auth:sanctum', 'set.demo.context', 'demo.readonly'])->group(
         ->middleware('workspace.permission:test_emails.delete');
     Route::delete('workspaces/{workspace}/test-emails/{campaign}', [TestEmailController::class, 'destroy'])
         ->middleware('workspace.permission:test_emails.delete');
+    Route::get('workspaces/{workspace}/test-emails/{campaign}/audience-count', [TestEmailController::class, 'audienceCount']);
     Route::get('workspaces/{workspace}/test-emails/{campaign}/preview-html', [TestEmailController::class, 'previewHtml'])
         ->middleware('workspace.permission:test_emails.send');
     Route::post('workspaces/{workspace}/test-emails/{campaign}/send', [TestEmailController::class, 'send'])

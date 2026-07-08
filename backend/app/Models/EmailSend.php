@@ -15,7 +15,7 @@ class EmailSend extends Model
 
     protected $fillable = [
         'sendable_type', 'sendable_id', 'workspace_id', 'contact_id', 'email', 'ab_variant',
-        'status', 'ses_message_id', 'error', 'sent_at',
+        'status', 'ses_message_id', 'error', 'bounce_type', 'bounce_sub_type', 'sent_at',
     ];
 
     protected $casts = [

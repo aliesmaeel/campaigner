@@ -5,7 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\Contact;
 use App\Models\EmailSuppression;
 use App\Models\Workspace;
-use App\Services\GdprService;
+use App\Support\ContactReactivationGuard;
 use App\Support\PlanLimits;
 use Illuminate\Http\Request;
 use Illuminate\Http\JsonResponse;
@@ -62,6 +62,8 @@ class ContactController extends Controller
 
         $contacts = $query->orderBy('created_at', 'desc')
                           ->paginate($request->get('per_page', 25));
+
+        ContactReactivationGuard::attachReactivationMetaToCollection($contacts->getCollection());
 
         return response()->json($contacts);
     }
@@ -126,7 +128,10 @@ class ContactController extends Controller
             $contact->tags()->attach($request->tag_ids);
         }
 
-        return response()->json($contact->load('tags'), 201);
+        $contact->load('tags');
+        ContactReactivationGuard::attachReactivationMeta($contact);
+
+        return response()->json($contact, 201);
     }
 
     /**
@@ -140,13 +145,16 @@ class ContactController extends Controller
             return response()->json(['message' => 'Contact not found'], 404);
         }
 
-        return response()->json($contact->load('tags'));
+        $contact->load('tags');
+        ContactReactivationGuard::attachReactivationMeta($contact);
+
+        return response()->json($contact);
     }
 
     /**
      * Update the specified contact.
      */
-    public function update(Request $request, Workspace $workspace, Contact $contact, GdprService $gdprService): JsonResponse
+    public function update(Request $request, Workspace $workspace, Contact $contact): JsonResponse
     {
         $this->authorizeWorkspace($workspace, 'contacts.write');
 
@@ -178,12 +186,15 @@ class ContactController extends Controller
             ], 422);
         }
 
-        // Detect reactivation of a previously unsubscribed contact so we can
-        // fully resubscribe them (see below) rather than leaving them
-        // suppressed and ineligible for campaigns.
-        $reactivatingUnsubscribed = $contact->unsubscribed_at !== null
-            && $request->has('is_active')
-            && $request->boolean('is_active') === true;
+        if ($request->has('is_active')
+            && $request->boolean('is_active') === true
+            && ! $contact->is_active
+            && ContactReactivationGuard::isBlocked($contact)
+        ) {
+            return response()->json([
+                'message' => ContactReactivationGuard::userMessage(ContactReactivationGuard::reason($contact)),
+            ], 422);
+        }
 
         $contact->update($request->only([
             'email', 'first_name', 'last_name', 'phone', 'date_of_birth',
@@ -194,27 +205,10 @@ class ContactController extends Controller
             $contact->tags()->sync($request->tag_ids ?? []);
         }
 
-        if ($reactivatingUnsubscribed) {
-            $contact->update([
-                'subscribed_at'   => now(),
-                'unsubscribed_at' => null,
-            ]);
+        $contact->load('tags');
+        ContactReactivationGuard::attachReactivationMeta($contact);
 
-            EmailSuppression::where('email', EmailSuppression::normalizeEmail($contact->email))->delete();
-
-            $gdprService->recordConsent($contact, true, 'manual');
-
-            $gdprService->auditLog(
-                $workspace->id,
-                $contact->id,
-                'contact_resubscribed',
-                ['email' => $contact->email],
-                triggeredBy: auth()->user()?->email ?? 'admin',
-                ipAddress: $request->ip(),
-            );
-        }
-
-        return response()->json($contact->load('tags'));
+        return response()->json($contact);
     }
 
     /**
@@ -310,11 +304,52 @@ class ContactController extends Controller
             return response()->json(['message' => 'Validation failed', 'errors' => $validator->errors()], 422);
         }
 
-        $updated = $workspace->contacts()
-            ->whereIn('id', $request->contact_ids)
-            ->update(['is_active' => $request->is_active]);
+        if (! $request->boolean('is_active')) {
+            $updated = $workspace->contacts()
+                ->whereIn('id', $request->contact_ids)
+                ->update(['is_active' => false]);
 
-        return response()->json(['message' => "Updated status for {$updated} contacts"]);
+            return response()->json([
+                'message' => "Updated status for {$updated} contacts",
+                'updated' => $updated,
+                'skipped' => 0,
+                'skipped_contacts' => [],
+            ]);
+        }
+
+        $contacts = $workspace->contacts()->whereIn('id', $request->contact_ids)->get();
+        $suppressionMap = ContactReactivationGuard::suppressionMapForContacts($contacts);
+        $skippedContacts = [];
+        $updated = 0;
+
+        foreach ($contacts as $contact) {
+            $email = EmailSuppression::normalizeEmail($contact->email);
+            if (isset($suppressionMap[$email])) {
+                $skippedContacts[] = [
+                    'id'     => $contact->id,
+                    'email'  => $contact->email,
+                    'reason' => $suppressionMap[$email],
+                ];
+                continue;
+            }
+
+            if (! $contact->is_active) {
+                $contact->update(['is_active' => true]);
+                $updated++;
+            }
+        }
+
+        $skipped = count($skippedContacts);
+        $message = $skipped > 0
+            ? "Updated status for {$updated} contacts ({$skipped} skipped — suppressed)"
+            : "Updated status for {$updated} contacts";
+
+        return response()->json([
+            'message' => $message,
+            'updated' => $updated,
+            'skipped' => $skipped,
+            'skipped_contacts' => $skippedContacts,
+        ]);
     }
 
     /**
@@ -369,9 +404,11 @@ class ContactController extends Controller
 
         EmailSuppression::suppress($contact->email, 'manual', 'admin_unsubscribe');
 
+        ContactReactivationGuard::attachReactivationMeta($contact);
+
         return response()->json([
             'message' => 'Contact unsubscribed successfully',
-            'contact' => $contact
+            'contact' => $contact,
         ]);
     }
 }
