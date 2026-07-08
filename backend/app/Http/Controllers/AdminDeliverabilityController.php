@@ -76,6 +76,9 @@ class AdminDeliverabilityController extends Controller
             'start'  => 'nullable|date',
             'end'    => 'nullable|date',
             'tenant' => 'nullable|string|max:64',
+            'bounce_type' => 'nullable|string|max:64',
+            'bounce_sub_type' => 'nullable|string|max:64',
+            'suppressed' => 'nullable|in:all,yes,no',
         ]);
 
         try {
@@ -84,6 +87,9 @@ class AdminDeliverabilityController extends Controller
                 $validated['start'] ?? null,
                 $validated['end'] ?? null,
                 $validated['tenant'] ?? null,
+                $validated['bounce_type'] ?? null,
+                $validated['bounce_sub_type'] ?? null,
+                $validated['suppressed'] ?? 'all',
             );
         } catch (\InvalidArgumentException $e) {
             return response()->json(['message' => $e->getMessage()], 422);

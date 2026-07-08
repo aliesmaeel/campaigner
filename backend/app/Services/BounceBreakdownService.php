@@ -11,11 +11,18 @@ use Illuminate\Support\Facades\DB;
 
 class BounceBreakdownService
 {
+    private const RECENT_DEFAULT_LIMIT = 25;
+    private const RECENT_FILTERED_LIMIT = 100;
+    public const UNKNOWN_FILTER = '__unknown__';
+
     public function fetch(
         string $range,
         ?string $start = null,
         ?string $end = null,
         ?string $tenant = null,
+        ?string $bounceType = null,
+        ?string $bounceSubType = null,
+        string $suppressed = 'all',
     ): array {
         [$startAt, $endAt] = $this->resolveWindow($range, $start, $end);
 
@@ -69,10 +76,25 @@ class BounceBreakdownService
             ->values()
             ->all();
 
-        $recentRows = (clone $base)
+        $hasRecentFilters = $bounceType !== null
+            || $bounceSubType !== null
+            || ($suppressed !== 'all' && $suppressed !== '');
+
+        $recentLimit = $hasRecentFilters ? self::RECENT_FILTERED_LIMIT : self::RECENT_DEFAULT_LIMIT;
+
+        $recentQuery = $this->applyRecentFilters(
+            clone $base,
+            $bounceType,
+            $bounceSubType,
+            $suppressed,
+        );
+
+        $recentTotal = (clone $recentQuery)->count();
+
+        $recentRows = (clone $recentQuery)
             ->select(['email', 'bounce_type', 'bounce_sub_type', 'error', 'created_at'])
             ->orderByDesc('created_at')
-            ->limit(25)
+            ->limit($recentLimit)
             ->get();
 
         $suppressedEmails = EmailSuppression::query()
@@ -108,7 +130,48 @@ class BounceBreakdownService
             'by_type' => $byType,
             'by_subtype' => $bySubtype,
             'recent' => $recent,
+            'recent_total' => $recentTotal,
+            'recent_limit' => $recentLimit,
         ];
+    }
+
+    private function applyRecentFilters(
+        Builder $query,
+        ?string $bounceType,
+        ?string $bounceSubType,
+        string $suppressed,
+    ): Builder {
+        if ($bounceType !== null) {
+            if ($bounceType === self::UNKNOWN_FILTER) {
+                $query->whereNull('email_sends.bounce_type');
+            } else {
+                $query->where('email_sends.bounce_type', $bounceType);
+            }
+        }
+
+        if ($bounceSubType !== null) {
+            if ($bounceSubType === self::UNKNOWN_FILTER) {
+                $query->whereNull('email_sends.bounce_sub_type');
+            } else {
+                $query->where('email_sends.bounce_sub_type', $bounceSubType);
+            }
+        }
+
+        if ($suppressed === 'yes') {
+            $query->whereExists(function ($sub) {
+                $sub->select(DB::raw(1))
+                    ->from('email_suppressions')
+                    ->whereRaw('email_suppressions.email = LOWER(TRIM(email_sends.email))');
+            });
+        } elseif ($suppressed === 'no') {
+            $query->whereNotExists(function ($sub) {
+                $sub->select(DB::raw(1))
+                    ->from('email_suppressions')
+                    ->whereRaw('email_suppressions.email = LOWER(TRIM(email_sends.email))');
+            });
+        }
+
+        return $query;
     }
 
     private function bouncedQuery(
