@@ -13,6 +13,62 @@ const STATUS_LABELS = {
   temporaryfailure: { text: 'Temporary failure', color: '#f59e0b' },
 };
 
+const CHECK_STATUS_STYLES = {
+  verified: { label: 'OK', color: '#22c55e' },
+  missing: { label: 'Missing', color: '#ef4444' },
+  mismatch: { label: 'Mismatch', color: '#ef4444' },
+  partial: { label: 'Partial', color: '#f59e0b' },
+  unknown: { label: '—', color: '#94a3b8' },
+};
+
+function checkSummaryColor(status) {
+  if (status === 'verified') return '#22c55e';
+  if (status === 'partial') return '#f59e0b';
+  if (status === 'unknown') return '#94a3b8';
+  return '#ef4444';
+}
+
+function DnsCheckBadge({ label, color, title }) {
+  return (
+    <span
+      title={title}
+      style={{
+        fontSize: 12,
+        fontWeight: 600,
+        padding: '2px 8px',
+        borderRadius: 999,
+        background: `${color}22`,
+        color,
+        whiteSpace: 'nowrap',
+      }}
+    >
+      {label}
+    </span>
+  );
+}
+
+function DnsChecksSummary({ checks }) {
+  if (!checks || Object.keys(checks).length === 0) return null;
+
+  const items = [
+    { key: 'domain', text: `Domain: ${checks.domain_ownership?.label || '—'}`, status: checks.domain_ownership?.status },
+    { key: 'dkim', text: `DKIM: ${checks.dkim?.label || '—'}`, status: checks.dkim?.status },
+    { key: 'spf', text: `SPF: ${checks.spf?.label || '—'}`, status: checks.spf?.status },
+    { key: 'dmarc', text: `DMARC: ${checks.dmarc?.label || '—'}`, status: checks.dmarc?.status },
+  ];
+
+  return (
+    <p style={{ marginTop: 12, fontSize: 13, lineHeight: 1.8, color: 'var(--text-muted)' }}>
+      {items.map((item, i) => (
+        <React.Fragment key={item.key}>
+          {i > 0 && <span style={{ margin: '0 6px', color: 'var(--text-muted)' }}>·</span>}
+          <span style={{ color: checkSummaryColor(item.status), fontWeight: 500 }}>{item.text}</span>
+        </React.Fragment>
+      ))}
+    </p>
+  );
+}
+
 export default function EmailSetup() {
   const demoMode = isDemoMode();
   const demoWorkspace = getDemoWorkspace();
@@ -154,6 +210,10 @@ export default function EmailSetup() {
                   Sending domain: <strong style={{ color: 'var(--text-primary)' }}>{status.domain}</strong>
                 </p>
               )}
+              <DnsChecksSummary checks={status?.dns_checks} />
+              <p style={{ marginTop: 8, fontSize: 12, color: 'var(--text-muted)' }}>
+                Check verification status queries Amazon SES and live DNS for each record.
+              </p>
               <button
                 type="button"
                 className="btn btn--secondary btn--sm"
@@ -199,7 +259,7 @@ export default function EmailSetup() {
                 <h3 className="camp-card__title">2. DNS records</h3>
                 <p style={{ fontSize: 13, color: 'var(--text-muted)', marginBottom: 16 }}>
                   Add each row at your DNS host. Propagation can take up to 48 hours; then use Check verification above.
-                  Click a <strong>Name / Host</strong> or <strong>Value</strong> cell to copy it.
+                  Click a <strong>Name / Host</strong> or <strong>Value</strong> cell to copy it. Status reflects live DNS lookups.
                 </p>
                 <div className="table-wrap">
                   <table className="camp-table">
@@ -208,11 +268,14 @@ export default function EmailSetup() {
                         <th>Type</th>
                         <th>Name / Host</th>
                         <th>Value</th>
+                        <th>Status</th>
                         <th>Notes</th>
                       </tr>
                     </thead>
                     <tbody>
-                      {status.dns_records.map((row, i) => (
+                      {status.dns_records.map((row, i) => {
+                        const checkStyle = CHECK_STATUS_STYLES[row.check_status] || CHECK_STATUS_STYLES.unknown;
+                        return (
                         <tr key={i} className="camp-row">
                           <td className="camp-cell"><code>{row.type}</code></td>
                           <td
@@ -239,9 +302,17 @@ export default function EmailSetup() {
                             {row.value}
                             {copiedKey === `${i}-value` && <span className="dns-copied-balloon">Copied</span>}
                           </td>
+                          <td className="camp-cell">
+                            <DnsCheckBadge
+                              label={checkStyle.label}
+                              color={checkStyle.color}
+                              title={row.check_message || undefined}
+                            />
+                          </td>
                           <td className="camp-cell camp-cell--muted" style={{ fontSize: 12 }}>{row.purpose}</td>
                         </tr>
-                      ))}
+                        );
+                      })}
                     </tbody>
                   </table>
                 </div>

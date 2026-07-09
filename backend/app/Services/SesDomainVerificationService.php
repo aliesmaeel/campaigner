@@ -10,7 +10,10 @@ use Illuminate\Support\Facades\Log;
 
 class SesDomainVerificationService
 {
-    public function __construct(private SesTenantConfigurationService $tenantConfig) {}
+    public function __construct(
+        private SesTenantConfigurationService $tenantConfig,
+        private SendingDomainDnsChecker $dnsChecker,
+    ) {}
 
     public function client(): SesClient
     {
@@ -37,7 +40,7 @@ class SesDomainVerificationService
     /**
      * Start or refresh domain verification in SES (one domain per account).
      *
-     * @return array{domain: string, verified: bool, verification_status: string, dns_records: array<int, array<string, string>>}
+     * @return array{domain: string, verified: bool, verification_status: string, dns_records: array<int, array<string, string>>, dns_checks: array<string, mixed>}
      */
     public function startVerification(User $user, string $domain): array
     {
@@ -75,7 +78,7 @@ class SesDomainVerificationService
     /**
      * Poll SES and update user.ses_verified.
      *
-     * @return array{domain: string|null, verified: bool, verification_status: string, dns_records: array<int, array<string, string>>, ses_sender_email: ?string, ses_sender_name: ?string}
+     * @return array{domain: string|null, verified: bool, verification_status: string, dns_records: array<int, array<string, string>>, dns_checks: array<string, mixed>, ses_sender_email: ?string, ses_sender_name: ?string}
      */
     public function statusForUser(User $user): array
     {
@@ -87,6 +90,7 @@ class SesDomainVerificationService
                 'verified'            => false,
                 'verification_status' => 'not_started',
                 'dns_records'         => [],
+                'dns_checks'          => [],
                 'ses_sender_email'    => $user->ses_sender_email,
                 'ses_sender_name'     => $user->ses_sender_name,
             ];
@@ -126,11 +130,15 @@ class SesDomainVerificationService
             $this->provisionConfigurationSet($user->fresh());
         }
 
+        $dnsRecords = $this->buildDnsRecords($domain, $dkimTokens);
+        $dnsResult = $this->dnsChecker->check($domain, $dnsRecords);
+
         return [
             'domain'              => $domain,
             'verified'            => $verified,
             'verification_status' => strtolower($status),
-            'dns_records'         => $this->buildDnsRecords($domain, $dkimTokens),
+            'dns_records'         => $dnsResult['dns_records'],
+            'dns_checks'          => $dnsResult['dns_checks'],
             'ses_sender_email'    => $user->ses_sender_email,
             'ses_sender_name'     => $user->ses_sender_name,
         ];

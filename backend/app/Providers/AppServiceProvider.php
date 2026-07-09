@@ -28,6 +28,7 @@ class AppServiceProvider extends ServiceProvider
     public function register(): void
     {
         $this->app->singleton(\App\Support\DemoContext::class);
+        $this->app->singleton(\App\Contracts\DnsResolver::class, \App\Services\PhpDnsResolver::class);
     }
 
     public function boot(): void
