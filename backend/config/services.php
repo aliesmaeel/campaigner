@@ -76,4 +76,9 @@ return [
         'cache_seconds' => (int) env('MXTOOLBOX_CACHE_SECONDS', 300),
     ],
 
+    'dns_check' => [
+        // public = Cloudflare DNS-over-HTTPS (consistent across environments); system = host resolver
+        'resolver' => env('DNS_CHECK_RESOLVER', 'public'),
+    ],
+
 ];

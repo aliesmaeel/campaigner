@@ -180,7 +180,10 @@ class SendingDomainDnsChecker
 
         foreach ($txts as $txt) {
             if (str_contains(strtolower($txt), 'v=spf1')) {
-                return ['check_status' => 'mismatch', 'check_message' => 'Wrong value'];
+                return [
+                    'check_status' => 'mismatch',
+                    'check_message' => 'Found SPF but missing include:amazonses.com: ' . $txt,
+                ];
             }
         }
 
@@ -237,7 +240,9 @@ class SendingDomainDnsChecker
         $values = [];
 
         foreach ($records as $record) {
-            if (isset($record['txt'])) {
+            if (!empty($record['entries']) && is_array($record['entries'])) {
+                $values[] = $this->normalizeTxt(implode('', $record['entries']));
+            } elseif (isset($record['txt'])) {
                 $values[] = $this->normalizeTxt((string) $record['txt']);
             }
         }

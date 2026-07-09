@@ -156,6 +156,25 @@ class SendingDomainDnsCheckerTest extends TestCase
 
         $this->assertSame('mismatch', $result['dns_checks']['spf']['status']);
         $this->assertSame('Mismatch', $result['dns_checks']['spf']['label']);
+        $this->assertStringContainsString('include:amazonses.com', $result['dns_records'][0]['check_message']);
+    }
+
+    public function test_spf_verified_when_txt_entries_are_split(): void
+    {
+        $this->resolver->setTxtEntries('example.com', ['v=spf1 include:', 'amazonses.com ~all']);
+
+        $records = [
+            [
+                'type' => 'TXT',
+                'name' => 'example.com',
+                'value' => 'v=spf1 include:amazonses.com ~all',
+                'purpose' => 'SPF (recommended)',
+            ],
+        ];
+
+        $result = $this->checker->checkUncached('example.com', $records);
+
+        $this->assertSame('verified', $result['dns_checks']['spf']['status']);
     }
 
     public function test_dmarc_passes_when_record_present(): void
@@ -227,6 +246,9 @@ class FakeDnsResolver implements DnsResolver
     /** @var array<string, list<string>> */
     private array $txt = [];
 
+    /** @var array<string, list<string>> */
+    private array $txtEntries = [];
+
     /** @var array<string, string> */
     private array $cname = [];
 
@@ -236,6 +258,16 @@ class FakeDnsResolver implements DnsResolver
     public function setTxt(string $host, array $values): void
     {
         $this->txt[strtolower(rtrim($host, '.'))] = $values;
+    }
+
+    /**
+     * @param  list<string>  $entries
+     */
+    public function setTxtEntries(string $host, array $entries): void
+    {
+        $host = strtolower(rtrim($host, '.'));
+        $this->txt[$host] = [implode('', $entries)];
+        $this->txtEntries[$host] = $entries;
     }
 
     public function setCname(string $host, string $target): void
@@ -248,9 +280,21 @@ class FakeDnsResolver implements DnsResolver
         $host = strtolower(rtrim($host, '.'));
 
         if ($type === DNS_TXT) {
-            $values = $this->txt[$host] ?? [];
+            $hostKey = $host;
+            $entries = $this->txtEntries[$hostKey] ?? null;
 
-            return array_map(fn (string $txt) => ['txt' => $txt], $values);
+            if ($entries !== null) {
+                return [
+                    [
+                        'txt' => implode('', $entries),
+                        'entries' => $entries,
+                    ],
+                ];
+            }
+
+            $values = $this->txt[$hostKey] ?? [];
+
+            return array_map(fn (string $txt) => ['txt' => $txt, 'entries' => [$txt]], $values);
         }
 
         if ($type === DNS_CNAME) {

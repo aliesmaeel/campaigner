@@ -28,7 +28,16 @@ class AppServiceProvider extends ServiceProvider
     public function register(): void
     {
         $this->app->singleton(\App\Support\DemoContext::class);
-        $this->app->singleton(\App\Contracts\DnsResolver::class, \App\Services\PhpDnsResolver::class);
+        $this->app->singleton(\App\Services\PhpDnsResolver::class);
+        $this->app->singleton(\App\Contracts\DnsResolver::class, function ($app) {
+            if (config('services.dns_check.resolver') === 'system') {
+                return $app->make(\App\Services\PhpDnsResolver::class);
+            }
+
+            return new \App\Services\PublicDnsResolver(
+                $app->make(\App\Services\PhpDnsResolver::class),
+            );
+        });
     }
 
     public function boot(): void
