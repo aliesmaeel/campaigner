@@ -17,13 +17,20 @@ const CHECK_STATUS_STYLES = {
   verified: { label: 'OK', color: '#22c55e' },
   missing: { label: 'Missing', color: '#ef4444' },
   mismatch: { label: 'Mismatch', color: '#ef4444' },
+  problem: { label: 'Problem', color: '#ef4444' },
   partial: { label: 'Partial', color: '#f59e0b' },
   unknown: { label: '—', color: '#94a3b8' },
 };
 
+const MX_ISSUE_STYLES = {
+  ok: { label: 'OK', color: '#22c55e' },
+  warning: { label: 'Warning', color: '#f59e0b' },
+  problem: { label: 'Problem', color: '#ef4444' },
+};
+
 function checkSummaryColor(status) {
-  if (status === 'verified') return '#22c55e';
-  if (status === 'partial') return '#f59e0b';
+  if (status === 'verified' || status === 'ok') return '#22c55e';
+  if (status === 'partial' || status === 'warning') return '#f59e0b';
   if (status === 'unknown') return '#94a3b8';
   return '#ef4444';
 }
@@ -67,6 +74,97 @@ function DnsChecksSummary({ checks }) {
       ))}
     </p>
   );
+}
+
+function MxToolboxIssueRow({ issue }) {
+  const style = MX_ISSUE_STYLES[issue.level] || MX_ISSUE_STYLES.warning;
+
+  return (
+    <div style={{ display: 'flex', gap: 10, alignItems: 'flex-start', marginBottom: 10 }}>
+      <DnsCheckBadge label={style.label} color={style.color} title={issue.info || issue.name} />
+      <div style={{ fontSize: 13, lineHeight: 1.5 }}>
+        <div style={{ fontWeight: 600, color: 'var(--text-primary)' }}>{issue.name}</div>
+        {issue.info && (
+          <div style={{ color: 'var(--text-muted)', marginTop: 2 }}>{issue.info}</div>
+        )}
+        {issue.url && (
+          <a href={issue.url} target="_blank" rel="noopener noreferrer" style={{ fontSize: 12, color: '#2563eb' }}>
+            More info
+          </a>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function MxToolboxValidation({ mxtoolbox }) {
+  if (!mxtoolbox?.enabled) return null;
+
+  if (!mxtoolbox.available) {
+    return (
+      <div className="camp-card" style={{ marginBottom: 20, borderLeft: '4px solid #f59e0b' }}>
+        <h3 className="camp-card__title">MXToolbox validation</h3>
+        <p style={{ margin: 0, fontSize: 13, color: 'var(--text-muted)' }}>
+          MXToolbox is configured but unavailable right now. Local DNS checks are still shown above.
+        </p>
+      </div>
+    );
+  }
+
+  const sections = [
+    { key: 'dmarc', title: 'DMARC', data: mxtoolbox.dmarc },
+    { key: 'spf', title: 'SPF', data: mxtoolbox.spf },
+  ];
+
+  return (
+    <div className="camp-card" style={{ marginBottom: 20 }}>
+      <h3 className="camp-card__title">MXToolbox validation</h3>
+      <p style={{ fontSize: 13, color: 'var(--text-muted)', marginBottom: 16 }}>
+        SuperTool results for deliverability issues such as duplicate DMARC records.
+      </p>
+
+      {sections.map((section) => (
+        <div key={section.key} style={{ marginBottom: 16 }}>
+          <h4 style={{ margin: '0 0 8px', fontSize: 14 }}>{section.title}</h4>
+          {(section.data?.issues || []).length === 0 ? (
+            <p style={{ margin: 0, fontSize: 13, color: 'var(--text-muted)' }}>No issues returned.</p>
+          ) : (
+            section.data.issues.map((issue, i) => (
+              <MxToolboxIssueRow key={`${section.key}-${i}`} issue={issue} />
+            ))
+          )}
+        </div>
+      ))}
+
+      {(mxtoolbox.dkim || []).length > 0 && (
+        <div>
+          <h4 style={{ margin: '0 0 8px', fontSize: 14 }}>DKIM</h4>
+          {mxtoolbox.dkim.map((entry) => (
+            <div key={entry.selector} style={{ marginBottom: 12 }}>
+              <div style={{ fontSize: 12, fontWeight: 600, color: 'var(--text-muted)', marginBottom: 6 }}>
+                Selector: {entry.selector}
+              </div>
+              {(entry.issues || []).length === 0 ? (
+                <p style={{ margin: 0, fontSize: 13, color: 'var(--text-muted)' }}>No issues returned.</p>
+              ) : (
+                entry.issues.map((issue, i) => (
+                  <MxToolboxIssueRow key={`${entry.selector}-${i}`} issue={issue} />
+                ))
+              )}
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function rowStatusTooltip(row) {
+  const parts = [];
+  if (row.check_message) parts.push(row.check_message);
+  const mxIssue = (row.mxtoolbox_issues || []).find((issue) => issue.level === 'problem') || row.mxtoolbox_issues?.[0];
+  if (mxIssue?.info) parts.push(mxIssue.info);
+  return parts.length > 0 ? parts.join(' — ') : undefined;
 }
 
 export default function EmailSetup() {
@@ -212,7 +310,7 @@ export default function EmailSetup() {
               )}
               <DnsChecksSummary checks={status?.dns_checks} />
               <p style={{ marginTop: 8, fontSize: 12, color: 'var(--text-muted)' }}>
-                Check verification status queries Amazon SES and live DNS for each record.
+                Check verification status queries Amazon SES, live DNS, and MXToolbox SuperTool validation.
               </p>
               <button
                 type="button"
@@ -306,7 +404,7 @@ export default function EmailSetup() {
                             <DnsCheckBadge
                               label={checkStyle.label}
                               color={checkStyle.color}
-                              title={row.check_message || undefined}
+                              title={rowStatusTooltip(row)}
                             />
                           </td>
                           <td className="camp-cell camp-cell--muted" style={{ fontSize: 12 }}>{row.purpose}</td>
@@ -318,6 +416,8 @@ export default function EmailSetup() {
                 </div>
               </div>
             )}
+
+            <MxToolboxValidation mxtoolbox={status?.mxtoolbox} />
 
             {status?.verified && (
               <div className="camp-card" style={{ marginBottom: 20 }}>

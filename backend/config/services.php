@@ -70,4 +70,10 @@ return [
         'asset_url' => env('ASSET_URL', env('APP_URL', 'http://localhost')),
     ],
 
+    'mxtoolbox' => [
+        'api_key' => env('MXTOOLBOX_API_KEY'),
+        'base_url' => env('MXTOOLBOX_BASE_URL', 'https://api.mxtoolbox.com/api/v1'),
+        'cache_seconds' => (int) env('MXTOOLBOX_CACHE_SECONDS', 300),
+    ],
+
 ];

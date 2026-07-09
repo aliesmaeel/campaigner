@@ -13,6 +13,7 @@ class SesDomainVerificationService
     public function __construct(
         private SesTenantConfigurationService $tenantConfig,
         private SendingDomainDnsChecker $dnsChecker,
+        private SendingDomainMxToolboxEnricher $mxEnricher,
     ) {}
 
     public function client(): SesClient
@@ -132,13 +133,15 @@ class SesDomainVerificationService
 
         $dnsRecords = $this->buildDnsRecords($domain, $dkimTokens);
         $dnsResult = $this->dnsChecker->check($domain, $dnsRecords);
+        $enriched = $this->mxEnricher->enrich($domain, $dkimTokens, $dnsResult);
 
         return [
             'domain'              => $domain,
             'verified'            => $verified,
             'verification_status' => strtolower($status),
-            'dns_records'         => $dnsResult['dns_records'],
-            'dns_checks'          => $dnsResult['dns_checks'],
+            'dns_records'         => $enriched['dns_records'],
+            'dns_checks'          => $enriched['dns_checks'],
+            'mxtoolbox'           => $enriched['mxtoolbox'],
             'ses_sender_email'    => $user->ses_sender_email,
             'ses_sender_name'     => $user->ses_sender_name,
         ];

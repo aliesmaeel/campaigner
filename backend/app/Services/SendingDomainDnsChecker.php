@@ -63,7 +63,7 @@ class SendingDomainDnsChecker
                 'domain_ownership' => $this->summaryEntry($domainOwnershipStatus),
                 'dkim' => $this->dkimSummary($dkimVerified, $dkimTotal),
                 'spf' => $this->summaryEntry($spfStatus['check_status']),
-                'dmarc' => $this->summaryEntry($dmarcStatus['check_status']),
+                'dmarc' => $this->dmarcSummaryEntry($dmarcStatus['check_status']),
             ],
         ];
     }
@@ -210,10 +210,19 @@ class SendingDomainDnsChecker
             return ['check_status' => 'missing', 'check_message' => 'Not found in DNS'];
         }
 
+        $dmarcRecords = [];
         foreach ($txts as $txt) {
             if (str_starts_with(strtoupper($txt), 'V=DMARC1')) {
-                return ['check_status' => 'verified', 'check_message' => 'Found'];
+                $dmarcRecords[] = $txt;
             }
+        }
+
+        if (count($dmarcRecords) > 1) {
+            return ['check_status' => 'problem', 'check_message' => 'Multiple DMARC records'];
+        }
+
+        if ($dmarcRecords !== []) {
+            return ['check_status' => 'verified', 'check_message' => 'Found'];
         }
 
         return ['check_status' => 'mismatch', 'check_message' => 'Wrong value'];
@@ -256,10 +265,20 @@ class SendingDomainDnsChecker
     {
         return match ($checkStatus) {
             'verified' => ['status' => 'verified', 'label' => 'OK'],
+            'problem' => ['status' => 'problem', 'label' => 'Problem'],
             'mismatch' => ['status' => 'mismatch', 'label' => 'Mismatch'],
             'unknown' => ['status' => 'unknown', 'label' => 'Unknown'],
             default => ['status' => 'missing', 'label' => 'Missing'],
         };
+    }
+
+    private function dmarcSummaryEntry(string $checkStatus): array
+    {
+        if ($checkStatus === 'problem') {
+            return ['status' => 'problem', 'label' => 'Multiple records'];
+        }
+
+        return $this->summaryEntry($checkStatus);
     }
 
     /**

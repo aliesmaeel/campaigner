@@ -145,6 +145,63 @@ class DemoUsage
                     'check_message' => 'Found',
                 ],
             ],
+            'mxtoolbox' => [
+                'enabled' => true,
+                'checked_at' => '2026-07-09T12:00:00+00:00',
+                'available' => true,
+                'dmarc' => [
+                    'status' => 'ok',
+                    'issues' => [
+                        [
+                            'level' => 'ok',
+                            'name' => 'DMARC Record Published',
+                            'info' => 'DMARC Record found',
+                            'url' => '',
+                        ],
+                        [
+                            'level' => 'warning',
+                            'name' => 'DMARC Policy Not Enabled',
+                            'info' => 'DMARC Quarantine/Reject policy not enabled',
+                            'url' => '',
+                        ],
+                    ],
+                ],
+                'spf' => [
+                    'status' => 'ok',
+                    'issues' => [
+                        [
+                            'level' => 'ok',
+                            'name' => 'SPF Record Published',
+                            'info' => 'SPF Record found',
+                            'url' => '',
+                        ],
+                    ],
+                ],
+                'dkim' => [
+                    [
+                        'selector' => 'token1',
+                        'status' => 'ok',
+                        'issues' => [
+                            [
+                                'level' => 'ok',
+                                'name' => 'DKIM Record Published',
+                                'info' => 'DKIM Record found',
+                                'url' => '',
+                            ],
+                        ],
+                    ],
+                    [
+                        'selector' => 'token2',
+                        'status' => 'ok',
+                        'issues' => [],
+                    ],
+                    [
+                        'selector' => 'token3',
+                        'status' => 'ok',
+                        'issues' => [],
+                    ],
+                ],
+            ],
         ];
     }
 }

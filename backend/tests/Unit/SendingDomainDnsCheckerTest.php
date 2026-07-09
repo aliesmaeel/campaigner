@@ -196,6 +196,30 @@ class SendingDomainDnsCheckerTest extends TestCase
         $this->assertSame('missing', $result['dns_checks']['dmarc']['status']);
         $this->assertSame('Missing', $result['dns_checks']['dmarc']['label']);
     }
+
+    public function test_dmarc_problem_when_multiple_records(): void
+    {
+        $this->resolver->setTxt('_dmarc.example.com', [
+            'v=DMARC1; p=none; rua=mailto:dmarc@example.com',
+            'v=DMARC1; p=quarantine; rua=mailto:reports@example.com',
+        ]);
+
+        $records = [
+            [
+                'type' => 'TXT',
+                'name' => '_dmarc.example.com',
+                'value' => 'v=DMARC1; p=none; rua=mailto:dmarc-reports@example.com',
+                'purpose' => 'DMARC (recommended)',
+            ],
+        ];
+
+        $result = $this->checker->checkUncached('example.com', $records);
+
+        $this->assertSame('problem', $result['dns_records'][0]['check_status']);
+        $this->assertSame('Multiple DMARC records', $result['dns_records'][0]['check_message']);
+        $this->assertSame('problem', $result['dns_checks']['dmarc']['status']);
+        $this->assertSame('Multiple records', $result['dns_checks']['dmarc']['label']);
+    }
 }
 
 class FakeDnsResolver implements DnsResolver
