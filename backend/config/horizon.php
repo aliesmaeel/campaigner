@@ -132,7 +132,7 @@ return [
     */
 
     'silenced' => [
-        // App\Jobs\ExampleJob::class,
+        App\Jobs\ProcessSesWebhook::class,
     ],
 
     'silenced_tags' => [
