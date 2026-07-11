@@ -217,6 +217,10 @@ const headerCss = `
   .public-header__logo {
     font-size: 20px;
   }
+  .public-header__logo img {
+    background: transparent;
+    object-fit: contain;
+  }
   .public-header__desktop {
     display: none;
     align-items: center;

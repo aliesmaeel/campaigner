@@ -6,7 +6,7 @@ export default function BrandLogo({ size = 28, className = '', showName = false,
   return (
     <>
       <img
-        src="/logo-icon.png"
+        src="/logo-icon.png?v=2"
         alt=""
         width={size}
         height={size}
