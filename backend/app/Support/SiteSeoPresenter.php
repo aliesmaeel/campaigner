@@ -56,4 +56,76 @@ class SiteSeoPresenter
             )->all(),
         ];
     }
+
+    /**
+     * Resolve SEO for a path using the same priority chain as frontend SeoContext.
+     */
+    public static function resolveForPath(string $path): array
+    {
+        $path = SiteSeoPage::normalizePath($path);
+        $fallback = SiteSeoFallbacks::forPath($path);
+        $global = SiteSeoGlobal::current();
+        $page = SiteSeoPage::query()->where('path', $path)->first();
+
+        $description = self::pickString(
+            $page?->description,
+            $global->default_description,
+            $fallback['description'] ?? null,
+            SiteSeoFallbacks::DEFAULT_SEO_DESCRIPTION
+        );
+        $keywords = self::pickString(
+            $page?->keywords,
+            $global->default_keywords,
+            $fallback['keywords'] ?? null,
+            SiteSeoFallbacks::DEFAULT_SEO_KEYWORDS
+        );
+        $image = self::pickString(
+            self::ogImageUrl($page?->og_image_path),
+            self::ogImageUrl($global->default_og_image_path),
+            self::defaultOgImageUrl()
+        );
+        $title = self::pickString($page?->title, $fallback['title'] ?? null);
+        $noindex = $page?->noindex ?? $fallback['noindex'] ?? false;
+        $robots = $noindex ? 'noindex, nofollow' : ($global->default_robots ?: 'index, follow');
+
+        $siteUrl = rtrim((string) config('services.frontend.url', config('app.url')), '/');
+        $canonicalUrl = $path === '/' ? $siteUrl . '/' : $siteUrl . $path;
+        $pageTitle = self::formatPageTitle($title);
+
+        return [
+            'path' => $path,
+            'title' => $title,
+            'page_title' => $pageTitle,
+            'description' => $description,
+            'keywords' => $keywords,
+            'image' => $image,
+            'robots' => $robots,
+            'noindex' => $noindex,
+            'canonical_url' => $canonicalUrl,
+            'og_type' => 'website',
+            'site_name' => SiteSeoFallbacks::SITE_NAME,
+        ];
+    }
+
+    private static function pickString(?string ...$values): ?string
+    {
+        foreach ($values as $value) {
+            if (is_string($value) && trim($value) !== '') {
+                return $value;
+            }
+        }
+
+        return null;
+    }
+
+    private static function formatPageTitle(?string $title): string
+    {
+        $siteName = SiteSeoFallbacks::SITE_NAME;
+
+        if ($title) {
+            return str_contains($title, $siteName) ? $title : "{$title} | {$siteName}";
+        }
+
+        return "{$siteName} — Email marketing platform for growing teams";
+    }
 }

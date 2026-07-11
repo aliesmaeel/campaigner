@@ -54,6 +54,7 @@ return [
 
     'frontend' => [
         'url' => env('FRONTEND_URL', 'http://localhost:3000'),
+        'build_path' => env('FRONTEND_BUILD_PATH', '../frontend/build'),
     ],
 
     'demo' => [

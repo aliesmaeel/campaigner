@@ -34,6 +34,9 @@ mkdir -p "$ROOT/frontend/releases"
 RELEASE_DIR="$ROOT/frontend/releases/$(date -u +%Y%m%d%H%M%S)"
 BUILD_PATH="$RELEASE_DIR" npm run build
 
+cd "$ROOT/backend"
+FRONTEND_BUILD_PATH="$RELEASE_DIR" php artisan seo:render-html
+
 DEPLOY_INFO="$RELEASE_DIR/deploy-version.txt"
 {
   echo "deployed_at=$(date -u +%Y-%m-%dT%H:%M:%SZ)"

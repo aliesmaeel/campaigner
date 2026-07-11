@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\SiteSeoGlobal;
 use App\Models\SiteSeoPage;
+use App\Support\SiteSeoHtmlRenderer;
 use App\Support\SiteSeoPresenter;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -43,6 +44,7 @@ class AdminSiteSeoController extends Controller
 
         $global = SiteSeoGlobal::current();
         $global->update($data);
+        SiteSeoHtmlRenderer::tryRenderAll();
 
         return response()->json([
             'global' => [
@@ -71,6 +73,7 @@ class AdminSiteSeoController extends Controller
             'noindex' => $data['noindex'] ?? false,
         ]);
         $page->save();
+        SiteSeoHtmlRenderer::tryRenderAll();
 
         return response()->json([
             'page' => [
@@ -95,6 +98,7 @@ class AdminSiteSeoController extends Controller
             $global = SiteSeoGlobal::current();
             $this->deleteStoredImage($global->default_og_image_path);
             $global->update(['default_og_image_path' => $storedPath]);
+            SiteSeoHtmlRenderer::tryRenderAll();
 
             return response()->json([
                 'og_image_url' => SiteSeoPresenter::ogImageUrl($storedPath),
@@ -106,6 +110,7 @@ class AdminSiteSeoController extends Controller
         $page = SiteSeoPage::query()->firstOrCreate(['path' => $path]);
         $this->deleteStoredImage($page->og_image_path);
         $page->update(['og_image_path' => $storedPath]);
+        SiteSeoHtmlRenderer::tryRenderAll();
 
         return response()->json([
             'path' => $page->path,
@@ -125,6 +130,7 @@ class AdminSiteSeoController extends Controller
             $global = SiteSeoGlobal::current();
             $this->deleteStoredImage($global->default_og_image_path);
             $global->update(['default_og_image_path' => null]);
+            SiteSeoHtmlRenderer::tryRenderAll();
 
             return response()->json(['success' => true]);
         }
@@ -133,6 +139,7 @@ class AdminSiteSeoController extends Controller
         $page = SiteSeoPage::query()->where('path', $path)->firstOrFail();
         $this->deleteStoredImage($page->og_image_path);
         $page->update(['og_image_path' => null]);
+        SiteSeoHtmlRenderer::tryRenderAll();
 
         return response()->json(['success' => true]);
     }

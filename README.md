@@ -145,6 +145,8 @@ Then set `REACT_APP_API_URL=https://api.your-domain.com/api` at build time and `
 - [ ] Storage/logs writable by web user: `chown -R www-data:www-data storage bootstrap/cache`
 - [ ] Queue worker running under supervisor (see above)
 - [ ] Frontend `REACT_APP_API_URL` set, then `npm run build` → serve `frontend/build/` via nginx/Apache
+- [ ] After frontend build, run `php artisan seo:render-html` (included in `scripts/deploy.sh`) so admin SEO appears in raw HTML
+- [ ] Nginx SPA fallback serves per-path shells: `try_files $uri $uri/ $uri/index.html /index.html;`
 - [ ] HTTPS terminated at the load balancer / nginx — Sanctum requires same-site cookies over HTTPS in prod
 - [ ] SES sandbox lifted + sender domain verified (otherwise sends silently fail to non-verified recipients)
 - [ ] Rotate AWS keys if any were committed; prefer IAM instance role
@@ -152,6 +154,22 @@ Then set `REACT_APP_API_URL=https://api.your-domain.com/api` at build time and `
 - [ ] Backups: dump MySQL nightly, retain at least 7 days
 - [ ] Log rotation on `storage/logs/laravel.log`
 - [ ] Disable user signup if this is a closed-beta — currently `POST /api/auth/signup` is public
+
+### Nginx (frontend static + per-path SEO shells)
+
+Document root: `frontend/build/` (see `scripts/deploy.sh`). Admin SEO is baked into `index.html` files by `php artisan seo:render-html` after each build and whenever SEO is saved in admin.
+
+```nginx
+root /var/www/campaigner/frontend/build;
+
+location / {
+  try_files $uri $uri/ $uri/index.html /index.html;
+}
+```
+
+`$uri/index.html` serves path-specific shells (e.g. `build/about/index.html` for `/about`) so View Page Source and crawlers see the correct meta tags before React loads.
+
+Optional env: `FRONTEND_BUILD_PATH` in `backend/.env` if the build directory is not `../frontend/build` relative to Laravel.
 
 ---
 

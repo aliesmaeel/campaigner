@@ -337,7 +337,8 @@ export default function AdminSeoPanel() {
       <div className="data-surface" style={{ padding: 20 }}>
         <h3 style={{ margin: '0 0 16px', fontSize: 18 }}>Global defaults</h3>
         <p style={{ margin: '0 0 16px', fontSize: 14, color: 'var(--text-muted)' }}>
-          Used when a page does not set its own value. Public pages still fall back to built-in copy if a field is empty.
+          Used when a page does not set its own value. Per-page SEO overrides these defaults — edit the Homepage row below to change keywords on <code>/</code>.
+          Saving updates the static HTML served to crawlers and View Page Source (when a production build exists).
         </p>
 
         <label className="luxury-modal-label">Default description</label>
