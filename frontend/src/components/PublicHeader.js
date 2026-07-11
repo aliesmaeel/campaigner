@@ -65,7 +65,7 @@ export default function PublicHeader({ minimal = false }) {
 
       <div className="public-header__bar" style={S.bar}>
         <Link to="/" className="public-header__logo" style={S.logo} onClick={closeMenu}>
-          <BrandLogo size={28} />
+          <BrandLogo size={46} />
           {SITE_NAME}
         </Link>
 

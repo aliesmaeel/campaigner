@@ -54,11 +54,7 @@ const Signup = () => {
 
   return (
     <>
-      <SeoHead
-        title="Start free trial"
-        path="/signup"
-        description="Create your SwiftCampaign account and start a free 14-day trial. No credit card required — visual editor, AWS SES delivery, and analytics included."
-      />
+      <SeoHead path="/signup" />
       <AuthPageLayout>
       <div className="luxury-card">
         <div className="luxury-header">

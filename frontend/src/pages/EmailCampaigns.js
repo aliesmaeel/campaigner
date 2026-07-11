@@ -2,9 +2,6 @@ import React from 'react';
 import { Link } from 'react-router-dom';
 import {
   SITE_NAME,
-  EMAIL_CAMPAIGNS_SEO_TITLE,
-  EMAIL_CAMPAIGNS_SEO_DESCRIPTION,
-  EMAIL_CAMPAIGNS_SEO_KEYWORDS,
   emailCampaignsJsonLd,
 } from '../constants/site';
 import PublicHeader from '../components/PublicHeader';
@@ -57,13 +54,7 @@ export default function EmailCampaigns() {
 
   return (
     <div className={`public-shell${isDark ? ' theme-dark' : ''}`} style={S.page}>
-      <SeoHead
-        title={EMAIL_CAMPAIGNS_SEO_TITLE}
-        path="/email-campaigns"
-        description={EMAIL_CAMPAIGNS_SEO_DESCRIPTION}
-        keywords={EMAIL_CAMPAIGNS_SEO_KEYWORDS}
-        jsonLd={emailCampaignsJsonLd()}
-      />
+      <SeoHead path="/email-campaigns" jsonLd={emailCampaignsJsonLd()} />
       <PublicHeader />
 
       <div style={S.container}>

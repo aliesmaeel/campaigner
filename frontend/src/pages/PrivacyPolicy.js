@@ -11,11 +11,7 @@ export default function PrivacyPolicy() {
 
   return (
     <div className={`public-shell${isDark ? ' theme-dark' : ''}`} style={S.page}>
-      <SeoHead
-        title="Privacy Policy"
-        path="/privacy-policy"
-        description={`Privacy policy for ${SITE_NAME}: how we collect, use, and protect personal data when you use our email marketing platform.`}
-      />
+      <SeoHead path="/privacy-policy" />
       <PublicHeader />
 
       <div style={S.container}>

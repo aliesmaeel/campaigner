@@ -15,11 +15,7 @@ export default function About() {
 
   return (
     <div className={`public-shell${isDark ? ' theme-dark' : ''}`} style={S.page}>
-      <SeoHead
-        title="About"
-        path="/about"
-        description={`Learn about ${SITE_NAME}: a UK-based email marketing platform for small businesses, with Amazon SES delivery, unsubscribe handling, and team workspaces.`}
-      />
+      <SeoHead path="/about" />
       <PublicHeader />
 
       <div style={S.container}>

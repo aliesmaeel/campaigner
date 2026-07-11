@@ -6,6 +6,7 @@ import {
   DEFAULT_OG_IMAGE,
   getSeoKeywords,
 } from '../constants/site';
+import { useSeoForPath } from '../context/SeoContext';
 
 const SEO_MARKER = 'data-seo-managed';
 
@@ -53,17 +54,26 @@ function setJsonLd(id, data) {
 /**
  * Updates document title and meta tags for the current route.
  * Static tags in public/index.html cover first paint; this keeps them in sync after client navigation.
+ * Admin-managed values from /api/site/seo are merged with optional prop overrides.
  */
 export default function SeoHead({
-  title,
-  description = DEFAULT_SEO_DESCRIPTION,
   path = '/',
-  keywords = getSeoKeywords(path),
-  image = DEFAULT_OG_IMAGE,
+  title: titleOverride,
+  description: descriptionOverride,
+  keywords: keywordsOverride,
+  image: imageOverride,
   type = 'website',
-  noindex = false,
+  noindex: noindexOverride,
   jsonLd = null,
 }) {
+  const seo = useSeoForPath(path);
+
+  const title = titleOverride ?? seo.title;
+  const description = descriptionOverride ?? seo.description ?? DEFAULT_SEO_DESCRIPTION;
+  const keywords = keywordsOverride ?? seo.keywords ?? getSeoKeywords(path);
+  const image = imageOverride ?? seo.image ?? DEFAULT_OG_IMAGE;
+  const noindex = noindexOverride ?? seo.noindex ?? false;
+
   useEffect(() => {
     const pageTitle = title
       ? (title.includes(SITE_NAME) ? title : `${title} | ${SITE_NAME}`)

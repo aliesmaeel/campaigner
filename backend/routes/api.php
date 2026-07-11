@@ -19,6 +19,8 @@ use App\Http\Controllers\ContactTagController;
 use App\Http\Controllers\FormSubmissionController;
 use App\Http\Controllers\SiteContactMessageController;
 use App\Http\Controllers\AdminSiteContactMessageController;
+use App\Http\Controllers\SiteSeoController;
+use App\Http\Controllers\AdminSiteSeoController;
 use App\Http\Controllers\GdprController;
 use App\Http\Controllers\AdminFormIntegrationController;
 use App\Http\Controllers\WorkspaceGdprController;
@@ -54,6 +56,9 @@ Route::post('/webhooks/ses', [\App\Http\Controllers\SesWebhookController::class,
 
 // Public plans listing
 Route::get('/plans', [\App\Http\Controllers\PlanController::class, 'publicIndex']);
+
+// Public site SEO settings
+Route::get('/site/seo', [SiteSeoController::class, 'show']);
 
 // Public unsubscribe link from campaign emails (signed URL, no auth)
 Route::get('/unsubscribe/{contact}/{campaign}', [PublicUnsubscribeController::class, 'show'])
@@ -174,6 +179,13 @@ Route::middleware(['auth:sanctum', 'set.demo.context', 'demo.readonly'])->group(
         Route::delete('/contact-messages/{siteContactMessage}', [AdminSiteContactMessageController::class, 'destroy']);
 
         Route::match(['get', 'post'], '/proposal/preview', [\App\Http\Controllers\AdminProposalController::class, 'preview']);
+
+        // Site SEO management
+        Route::get('/seo', [AdminSiteSeoController::class, 'index']);
+        Route::put('/seo/global', [AdminSiteSeoController::class, 'updateGlobal']);
+        Route::put('/seo/pages', [AdminSiteSeoController::class, 'upsertPage']);
+        Route::post('/seo/og-image', [AdminSiteSeoController::class, 'uploadOgImage']);
+        Route::delete('/seo/og-image', [AdminSiteSeoController::class, 'deleteOgImage']);
     });
 
     // Subscription / checkout (user-scoped — one subscription per account)

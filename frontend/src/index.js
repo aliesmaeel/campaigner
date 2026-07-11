@@ -6,6 +6,7 @@ import App from './App';
 import reportWebVitals from './reportWebVitals';
 import { hasAnalyticsConsent } from './components/CookieConsent';
 import { getAuthToken } from './utils/authToken';
+import { SeoProvider } from './context/SeoContext';
 
 axios.interceptors.request.use((config) => {
   const token = getAuthToken();
@@ -36,7 +37,11 @@ window.addEventListener('error', (event) => {
 
 const root = ReactDOM.createRoot(document.getElementById('root'));
 // StrictMode disabled: Easy Email / Arco use findDOMNode (deprecated in React 18+).
-root.render(<App />);
+root.render(
+  <SeoProvider>
+    <App />
+  </SeoProvider>
+);
 
 if (hasAnalyticsConsent()) {
   reportWebVitals();

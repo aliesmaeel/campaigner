@@ -47,6 +47,68 @@ export function getSeoKeywords(path = '/') {
   return SEO_KEYWORDS_BY_PATH[normalized] ?? DEFAULT_SEO_KEYWORDS;
 }
 
+/** Hardcoded SEO fallbacks when the API is unavailable or a field is unset. */
+export const SEO_FALLBACKS_BY_PATH = {
+  '/': {
+    title: HOMEPAGE_SEO_TITLE,
+    description: 'Create and send email campaigns your audience actually opens. Drag-and-drop editor, AWS SES delivery, contact management, and engagement analytics — with a free trial.',
+    keywords: 'swiftcampaign, swift campaign, email campaign, email campaigns, email marketing platform, newsletter software, AWS SES',
+    noindex: false,
+  },
+  '/email-campaigns': {
+    title: EMAIL_CAMPAIGNS_SEO_TITLE,
+    description: EMAIL_CAMPAIGNS_SEO_DESCRIPTION,
+    keywords: EMAIL_CAMPAIGNS_SEO_KEYWORDS,
+    noindex: false,
+  },
+  '/demo': {
+    title: 'Live demo',
+    description: 'Explore a live SwiftCampaign demo — create email campaigns, use the drag-and-drop editor, manage contacts, and view engagement analytics. No signup required.',
+    keywords: SEO_KEYWORDS_BY_PATH['/demo'],
+    noindex: false,
+  },
+  '/about': {
+    title: 'About',
+    description: `Learn about ${SITE_NAME}: a UK-based email marketing platform for small businesses, with Amazon SES delivery, unsubscribe handling, and team workspaces.`,
+    keywords: SEO_KEYWORDS_BY_PATH['/about'],
+    noindex: false,
+  },
+  '/signup': {
+    title: 'Start free trial',
+    description: 'Create your SwiftCampaign account and start a free 14-day trial. No credit card required — visual editor, AWS SES delivery, and analytics included.',
+    keywords: SEO_KEYWORDS_BY_PATH['/signup'],
+    noindex: false,
+  },
+  '/privacy-policy': {
+    title: 'Privacy Policy',
+    description: `Privacy policy for ${SITE_NAME}: how we collect, use, and protect personal data when you use our email marketing platform.`,
+    keywords: SEO_KEYWORDS_BY_PATH['/privacy-policy'],
+    noindex: false,
+  },
+  '/refund-policy': {
+    title: 'Refund Policy',
+    description: 'SwiftCampaign refund policy: full refund within 24 hours of your first paid subscription, plus how we handle billing errors.',
+    keywords: SEO_KEYWORDS_BY_PATH['/refund-policy'],
+    noindex: false,
+  },
+  '/login': {
+    title: 'Sign in',
+    description: 'Sign in to your SwiftCampaign workspace.',
+    keywords: SEO_KEYWORDS_BY_PATH['/login'],
+    noindex: true,
+  },
+};
+
+export function getSeoFallback(path = '/') {
+  const normalized = path.startsWith('/') ? path : `/${path}`;
+  return SEO_FALLBACKS_BY_PATH[normalized] ?? {
+    title: null,
+    description: DEFAULT_SEO_DESCRIPTION,
+    keywords: DEFAULT_SEO_KEYWORDS,
+    noindex: false,
+  };
+}
+
 /** Schema.org JSON-LD for the marketing homepage. */
 export function homepageJsonLd() {
   return {

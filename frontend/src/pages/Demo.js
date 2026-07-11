@@ -43,11 +43,7 @@ export default function Demo() {
 
   return (
     <div className={`public-shell${isDark ? ' theme-dark' : ''}`} style={styles.page}>
-      <SeoHead
-        title="Live demo"
-        path="/demo"
-        description="Explore a live SwiftCampaign demo — create email campaigns, use the drag-and-drop editor, manage contacts, and view engagement analytics. No signup required."
-      />
+      <SeoHead path="/demo" />
 
       <PublicHeader />
 

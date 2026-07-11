@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom';
 import { useParams, useNavigate } from 'react-router-dom';
 import { API_BASE as API } from '../config';
 import axios from 'axios';
-import { FaBuilding, FaUserShield, FaArrowLeft, FaPen, FaKey, FaCreditCard, FaTrash, FaSync, FaTasks, FaExternalLinkAlt, FaRedo, FaChartBar, FaFlask, FaEnvelopeOpenText, FaUndo, FaEllipsisV, FaFileInvoiceDollar, FaAws, FaExchangeAlt, FaFileAlt, FaEnvelope } from 'react-icons/fa';
+import { FaBuilding, FaUserShield, FaArrowLeft, FaPen, FaKey, FaCreditCard, FaTrash, FaSync, FaTasks, FaExternalLinkAlt, FaRedo, FaChartBar, FaFlask, FaEnvelopeOpenText, FaUndo, FaEllipsisV, FaFileInvoiceDollar, FaAws, FaExchangeAlt, FaFileAlt, FaEnvelope, FaSearch } from 'react-icons/fa';
 import Layout from '../components/Layout';
 import AdminDeliverabilityPanel from '../components/AdminDeliverabilityPanel';
 import AdminSimulatorContactsPanel from '../components/AdminSimulatorContactsPanel';
@@ -11,11 +11,13 @@ import AdminContactTransferPanel from '../components/AdminContactTransferPanel';
 import AdminContactMessagesPanel from '../components/AdminContactMessagesPanel';
 import AdminUserInvoicesModal from '../components/AdminUserInvoicesModal';
 import AdminProposalPanel from '../components/AdminProposalPanel';
+import AdminSeoPanel from '../components/AdminSeoPanel';
 
 const SECTION_TABS = {
   operations: ['workspaces', 'admins', 'contact-transfer', 'queue', 'deliverability', 'email-usage', 'resubscribes', 'simulator'],
   contacts: ['contact', 'proposal'],
   billing: ['plans', 'subscriptions', 'aws-costs'],
+  marketing: ['seo'],
 };
 
 const TAB_META = {
@@ -29,6 +31,7 @@ const TAB_META = {
   resubscribes: { label: 'Resubscribes', icon: FaUndo },
   simulator: { label: 'Simulator', icon: FaFlask },
   proposal: { label: 'Proposal', icon: FaFileAlt },
+  seo: { label: 'SEO', icon: FaSearch },
   plans: { label: 'Plans', icon: FaCreditCard },
   subscriptions: { label: 'Subscriptions', icon: FaFileInvoiceDollar },
   'aws-costs': { label: 'AWS costs', icon: FaAws },
@@ -41,7 +44,9 @@ const AdminPanel = () => {
     ? 'billing'
     : sectionParam === 'contacts'
       ? 'contacts'
-      : 'operations';
+      : sectionParam === 'marketing'
+        ? 'marketing'
+        : 'operations';
   const [tab, setTab] = useState(() => (
     tabParam && SECTION_TABS[section]?.includes(tabParam)
       ? tabParam
@@ -249,12 +254,18 @@ const AdminPanel = () => {
     if (sectionParam === 'contacts' && !tabParam) {
       navigate('/admin/contacts/contact', { replace: true });
     }
+    if (sectionParam === 'marketing' && !tabParam) {
+      navigate('/admin/marketing/seo', { replace: true });
+    }
   }, [sectionParam, tabParam, navigate]);
 
   const selectTab = (key) => {
     setTab(key);
     if (section === 'contacts') {
       navigate(`/admin/contacts/${key}`);
+    }
+    if (section === 'marketing') {
+      navigate(`/admin/marketing/${key}`);
     }
   };
 
@@ -1182,6 +1193,10 @@ const AdminPanel = () => {
 
       {tab === 'proposal' && (
         <AdminProposalPanel />
+      )}
+
+      {tab === 'seo' && (
+        <AdminSeoPanel />
       )}
 
       {tab === 'subscriptions' && (

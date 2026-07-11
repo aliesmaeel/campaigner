@@ -11,11 +11,7 @@ export default function RefundPolicy() {
 
   return (
     <div className={`public-shell${isDark ? ' theme-dark' : ''}`} style={S.page}>
-      <SeoHead
-        title="Refund Policy"
-        path="/refund-policy"
-        description="SwiftCampaign refund policy: full refund within 24 hours of your first paid subscription, plus how we handle billing errors."
-      />
+      <SeoHead path="/refund-policy" />
 
       <PublicHeader />
 

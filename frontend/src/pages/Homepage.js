@@ -7,7 +7,6 @@ import {
   SITE_URL,
   WHO_WE_ARE,
   HOMEPAGE_ABOUT_TEASER,
-  HOMEPAGE_SEO_TITLE,
   homepageJsonLd,
 } from '../constants/site';
 import PublicHeader from '../components/PublicHeader';
@@ -53,13 +52,7 @@ const Homepage = () => {
 
   return (
     <div className={`public-shell${isDark ? ' theme-dark' : ''}`} style={styles.page}>
-      <SeoHead
-        title={HOMEPAGE_SEO_TITLE}
-        path="/"
-        keywords="swiftcampaign, swift campaign, email campaign, email campaigns, email marketing platform, newsletter software, AWS SES"
-        description="Create and send email campaigns your audience actually opens. Drag-and-drop editor, AWS SES delivery, contact management, and engagement analytics — with a free trial."
-        jsonLd={homepageJsonLd()}
-      />
+      <SeoHead path="/" jsonLd={homepageJsonLd()} />
       <style>{globalCss}</style>
 
       <PublicHeader />

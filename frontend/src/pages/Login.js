@@ -64,7 +64,7 @@ const Login = () => {
 
   return (
     <>
-      <SeoHead title="Sign in" path="/login" description="Sign in to your SwiftCampaign workspace." noindex />
+      <SeoHead path="/login" />
       <AuthPageLayout>
       <div className="luxury-card">
         <div className="luxury-header">
