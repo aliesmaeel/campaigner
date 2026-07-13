@@ -89,14 +89,38 @@ class CampaignEngagementService
             }
         }
 
-        return [
+        $type = $campaign->ab_type === 'send_time' ? 'send_time' : 'subject';
+
+        $payload = [
             'enabled' => true,
+            'type' => $type,
             'split_percent' => (int) ($campaign->ab_split_percent ?? 50),
-            'subject_a' => $campaign->subject,
-            'subject_b' => $campaign->subject_b,
             'variants' => $variants,
             'winner' => $bestVariant,
         ];
+
+        if ($type === 'send_time') {
+            $payload['send_at_a'] = $this->variantFirstSentAt($campaign, 'a');
+            $payload['send_at_b'] = $this->variantFirstSentAt($campaign, 'b')
+                ?? $campaign->scheduled_at_b?->toIso8601String();
+        } else {
+            $payload['subject_a'] = $campaign->subject;
+            $payload['subject_b'] = $campaign->subject_b;
+        }
+
+        return $payload;
+    }
+
+    private function variantFirstSentAt(Campaign $campaign, string $variant): ?string
+    {
+        $value = EmailSend::where('sendable_type', $campaign->getMorphClass())
+            ->where('sendable_id', $campaign->getKey())
+            ->where('ab_variant', $variant)
+            ->where('status', 'sent')
+            ->whereNotNull('sent_at')
+            ->min('sent_at');
+
+        return $value ? \Illuminate\Support\Carbon::parse($value)->toIso8601String() : null;
     }
 
     private function variantSummary(Campaign $campaign, string $variant): array

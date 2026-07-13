@@ -145,6 +145,7 @@ const Homepage = () => {
             { t: 'AWS SES delivery', d: 'Industry-grade deliverability with per-workspace sender identities and domain verification.', i: '✉️' },
             { t: 'Open & click tracking', d: 'Automatically record who opens your emails and which links they click — powered by SES engagement events.', i: '👁️' },
             { t: 'Campaign reports', d: 'Dedicated reports page with delivery funnels, per-link click rates, and audience breakdown charts.', i: '📊' },
+            { t: 'A/B testing', d: 'Split-test subject lines or send times, then compare open rates by variant in the campaign report.', i: '⚗️', isNew: true },
             { t: 'Smart segments', d: 'Tag contacts and target the right audience for every campaign.', i: '🎯' },
             { t: 'Export engagement data', d: 'Download CSV lists of contacts who opened, clicked, unsubscribed, or reported spam.', i: '📥' },
             { t: 'Website form integration', d: 'Connect any website form with one embed snippet. Submissions flow straight into your contacts with smart field mapping, rate limiting, and GDPR consent tracking.', i: '🔗', isNew: true },
@@ -177,6 +178,7 @@ const Homepage = () => {
                 { t: 'Opens & clicks tracked automatically', d: 'SES records when recipients open your email or click any link — no extra pixels to paste in.' },
                 { t: 'Per-link performance', d: 'See click rates for every URL in your template, so you know which buttons and offers work.' },
                 { t: 'Delivery funnel at a glance', d: 'Delivered → opened → clicked, with percentages and charts on a dedicated Reports page.' },
+                { t: 'Subject and send-time A/B tests', d: 'Split your audience across two subjects or send times, then see which variant leads on open rate.' },
                 { t: 'Export who engaged', d: 'Download CSV files of contacts who opened, clicked, unsubscribed, or marked your email as spam.' },
               ].map((item) => (
                 <li key={item.t} style={styles.trackingListItem}>

@@ -18,10 +18,10 @@ class Campaign extends Model implements Sendable
     public const MAX_TEST_RECIPIENTS = 10;
 
     protected $fillable = [
-        'workspace_id', 'user_id', 'is_test', 'name', 'subject', 'ab_enabled', 'subject_b', 'ab_split_percent',
+        'workspace_id', 'user_id', 'is_test', 'name', 'subject', 'ab_enabled', 'ab_type', 'subject_b', 'ab_split_percent',
         'from_name', 'from_email',
         'reply_to', 'content_html', 'content_json', 'status', 'audience_type',
-        'audience_tag_ids', 'audience_emails', 'scheduled_at', 'timezone', 'sent_at',
+        'audience_tag_ids', 'audience_emails', 'scheduled_at', 'scheduled_at_b', 'timezone', 'sent_at',
         'sending_started_at', 'total_recipients', 'sent_count', 'failed_count',
     ];
 
@@ -33,9 +33,43 @@ class Campaign extends Model implements Sendable
         'audience_tag_ids'    => 'array',
         'audience_emails'     => 'array',
         'scheduled_at'        => 'datetime',
+        'scheduled_at_b'      => 'datetime',
         'sent_at'             => 'datetime',
         'sending_started_at'  => 'datetime',
     ];
+
+    public function isSubjectAb(): bool
+    {
+        return $this->ab_enabled && $this->ab_type === 'subject' && !empty($this->subject_b);
+    }
+
+    public function isSendTimeAb(): bool
+    {
+        return $this->ab_enabled && $this->ab_type === 'send_time';
+    }
+
+    /** Deterministic A/B bucket for an email address (null when A/B is off). */
+    public function abVariantForEmail(string $email): ?string
+    {
+        if (!$this->ab_enabled) {
+            return null;
+        }
+
+        if ($this->ab_type === 'send_time') {
+            // ok
+        } elseif ($this->ab_type === 'subject' || ($this->ab_type === null && !empty($this->subject_b))) {
+            if (empty($this->subject_b)) {
+                return null;
+            }
+        } else {
+            return null;
+        }
+
+        $pct = max(10, min(90, (int) ($this->ab_split_percent ?? 50)));
+        $bucket = crc32(strtolower(trim($email))) % 100;
+
+        return $bucket < $pct ? 'a' : 'b';
+    }
 
     public function scopeRegular($query)
     {

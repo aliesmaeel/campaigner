@@ -301,13 +301,10 @@ class SendBlastChunk implements ShouldQueue
 
     private function assignAbVariant(Sendable $blast, string $email): ?string
     {
-        if (!$blast instanceof Campaign || !$blast->ab_enabled || empty($blast->subject_b)) {
+        if (!$blast instanceof Campaign) {
             return null;
         }
 
-        $pct = max(10, min(90, (int) ($blast->ab_split_percent ?? 50)));
-        $bucket = crc32(strtolower(trim($email))) % 100;
-
-        return $bucket < $pct ? 'a' : 'b';
+        return $blast->abVariantForEmail($email);
     }
 }

@@ -4,6 +4,7 @@ namespace App\Console\Commands;
 
 use App\Jobs\SendBlast;
 use App\Models\Campaign;
+use App\Models\EmailSend;
 use App\Support\CampaignSendGuard;
 use App\Support\EmailHtml;
 use Illuminate\Console\Command;
@@ -49,7 +50,7 @@ class DispatchScheduledCampaigns extends Command
         $workspace = $campaign->workspace?->loadMissing('owner');
 
         if (! $workspace || empty($campaign->content_html)) {
-            $campaign->update(['status' => 'draft', 'scheduled_at' => null]);
+            $campaign->update(['status' => 'draft', 'scheduled_at' => null, 'scheduled_at_b' => null]);
             Log::warning('Scheduled campaign reverted to draft: not sendable', [
                 'campaign' => $campaign->id,
             ]);
@@ -57,9 +58,15 @@ class DispatchScheduledCampaigns extends Command
             return false;
         }
 
+        $onlyVariant = $this->sendTimeWave($campaign);
+
         $reason = CampaignSendGuard::blockReason($workspace, $campaign);
+        // Wave A already reserved the full audience against the monthly cap.
+        if ($reason === 'monthly_limit' && $onlyVariant === 'b') {
+            $reason = null;
+        }
         if ($reason !== null) {
-            $campaign->update(['status' => 'draft', 'scheduled_at' => null]);
+            $campaign->update(['status' => 'draft', 'scheduled_at' => null, 'scheduled_at_b' => null]);
             Log::warning('Scheduled campaign reverted to draft', [
                 'campaign' => $campaign->id,
                 'reason'   => $reason,
@@ -71,12 +78,28 @@ class DispatchScheduledCampaigns extends Command
         $campaign->update([
             'content_html'       => EmailHtml::hostImagesInHtml($campaign->content_html, $workspace->id),
             'scheduled_at'       => null,
-            'sending_started_at' => now(),
+            'sending_started_at' => $campaign->sending_started_at ?? now(),
         ]);
         $campaign->refresh();
 
-        SendBlast::dispatch($campaign);
+        SendBlast::dispatch($campaign, $onlyVariant);
 
         return true;
+    }
+
+    /** @return 'a'|'b'|null */
+    private function sendTimeWave(Campaign $campaign): ?string
+    {
+        if (!$campaign->isSendTimeAb()) {
+            return null;
+        }
+
+        $hasVariantA = EmailSend::query()
+            ->where('sendable_type', $campaign->getMorphClass())
+            ->where('sendable_id', $campaign->getKey())
+            ->where('ab_variant', 'a')
+            ->exists();
+
+        return $hasVariantA ? 'b' : 'a';
     }
 }

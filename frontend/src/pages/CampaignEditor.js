@@ -60,7 +60,7 @@ export default function CampaignEditor() {
 
   // Step 0 — details (mirror campaign fields for editing)
   const [details, setDetails] = useState({ name: '', subject: '', from_name: '', from_email: '', reply_to: '' });
-  const [abEnabled, setAbEnabled] = useState(false);
+  const [abType, setAbType] = useState(''); // '' | 'subject' | 'send_time'
   const [subjectB, setSubjectB] = useState('');
   const [abSplitPercent, setAbSplitPercent] = useState(50);
 
@@ -97,6 +97,7 @@ export default function CampaignEditor() {
   // Step 3 — schedule (campaigns only)
   const [sendType, setSendType]       = useState('now'); // 'now' | 'schedule'
   const [scheduledAt, setScheduledAt] = useState('');
+  const [scheduledAtB, setScheduledAtB] = useState('');
   const [scheduleTz, setScheduleTz]   = useState(guessTimezone());
   const [audienceCount, setAudienceCount] = useState(null);
   const [audienceCountLoading, setAudienceCountLoading] = useState(false);
@@ -183,9 +184,11 @@ export default function CampaignEditor() {
       fromEmailManual.current = Boolean(c.from_email);
       setDetails({ name: c.name, subject: c.subject, from_name: c.from_name, from_email: c.from_email, reply_to: c.reply_to || '' });
       if (!isTest) {
-        setAbEnabled(Boolean(c.ab_enabled));
+        const type = c.ab_enabled ? (c.ab_type || 'subject') : '';
+        setAbType(type);
         setSubjectB(c.subject_b || '');
         setAbSplitPercent(c.ab_split_percent ?? 50);
+        if (type === 'send_time') setSendType('schedule');
       }
       setSavedHtml(c.content_html || '');
       setSavedJson(c.content_json ? JSON.stringify(c.content_json) : '');
@@ -264,9 +267,10 @@ export default function CampaignEditor() {
     try {
       const payload = { ...details };
       if (!isTest) {
-        payload.ab_enabled = abEnabled;
-        payload.subject_b = abEnabled ? subjectB : null;
-        payload.ab_split_percent = abEnabled ? abSplitPercent : 50;
+        payload.ab_enabled = Boolean(abType);
+        payload.ab_type = abType || null;
+        payload.subject_b = abType === 'subject' ? subjectB : null;
+        payload.ab_split_percent = abType ? abSplitPercent : 50;
       }
       await axios.put(
         `${API_BASE}/workspaces/${workspaceId}/${resource}/${campaignId}`,
@@ -381,10 +385,15 @@ export default function CampaignEditor() {
     setSending(true);
     setError(null);
     try {
-      if (!isTest && sendType === 'schedule' && scheduledAt) {
+      const effectiveSendType = abType === 'send_time' ? 'schedule' : sendType;
+      if (!isTest && effectiveSendType === 'schedule' && scheduledAt) {
+        const schedulePayload = { scheduled_at: scheduledAt, timezone: scheduleTz };
+        if (abType === 'send_time') {
+          schedulePayload.scheduled_at_b = scheduledAtB;
+        }
         await axios.post(
           `${API_BASE}/workspaces/${workspaceId}/${resource}/${campaignId}/schedule`,
-          { scheduled_at: scheduledAt, timezone: scheduleTz },
+          schedulePayload,
           { headers: headers() }
         );
         navigate(listPath);
@@ -555,41 +564,52 @@ export default function CampaignEditor() {
           {!isTest && !isSent && (
             <>
               <div className="luxury-modal-field" style={{ marginTop: 8 }}>
-                <label style={{ display: 'flex', alignItems: 'center', gap: 8, cursor: 'pointer', fontSize: 14 }}>
-                  <input
-                    type="checkbox"
-                    checked={abEnabled}
-                    onChange={e => setAbEnabled(e.target.checked)}
-                  />
-                  A/B test subject lines
-                </label>
+                <label className="luxury-modal-label">A/B testing</label>
+                <select
+                  className="luxury-modal-input"
+                  value={abType}
+                  onChange={e => {
+                    const next = e.target.value;
+                    setAbType(next);
+                    if (next === 'send_time') setSendType('schedule');
+                    if (next !== 'subject') setSubjectB('');
+                  }}
+                >
+                  <option value="">Off</option>
+                  <option value="subject">Subject lines</option>
+                  <option value="send_time">Send times</option>
+                </select>
               </div>
-              {abEnabled && (
-                <>
-                  <div className="luxury-modal-field">
-                    <label className="luxury-modal-label">Subject B *</label>
-                    <input
-                      className="luxury-modal-input"
-                      value={subjectB}
-                      onChange={e => setSubjectB(e.target.value)}
-                      placeholder="Alternative subject line"
-                    />
-                  </div>
-                  <div className="luxury-modal-field">
-                    <label className="luxury-modal-label">Split for Subject A: {abSplitPercent}%</label>
-                    <input
-                      type="range"
-                      min={10}
-                      max={90}
-                      value={abSplitPercent}
-                      onChange={e => setAbSplitPercent(Number(e.target.value))}
-                      style={{ width: '100%' }}
-                    />
-                    <p style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 6 }}>
-                      {abSplitPercent}% get Subject A, {100 - abSplitPercent}% get Subject B.
-                    </p>
-                  </div>
-                </>
+              {abType === 'subject' && (
+                <div className="luxury-modal-field">
+                  <label className="luxury-modal-label">Subject B *</label>
+                  <input
+                    className="luxury-modal-input"
+                    value={subjectB}
+                    onChange={e => setSubjectB(e.target.value)}
+                    placeholder="Alternative subject line"
+                  />
+                </div>
+              )}
+              {abType && (
+                <div className="luxury-modal-field">
+                  <label className="luxury-modal-label">
+                    Split for Variant A: {abSplitPercent}%
+                  </label>
+                  <input
+                    type="range"
+                    min={10}
+                    max={90}
+                    value={abSplitPercent}
+                    onChange={e => setAbSplitPercent(Number(e.target.value))}
+                    style={{ width: '100%' }}
+                  />
+                  <p style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 6 }}>
+                    {abType === 'subject'
+                      ? `${abSplitPercent}% get Subject A, ${100 - abSplitPercent}% get Subject B.`
+                      : `${abSplitPercent}% send at Time A, ${100 - abSplitPercent}% send at Time B.`}
+                  </p>
+                </div>
               )}
             </>
           )}
@@ -627,7 +647,7 @@ export default function CampaignEditor() {
                 View Report →
               </button>
             ) : (
-              <button className="btn btn--primary" onClick={saveDetails} disabled={saving || !details.name || !details.subject || !details.from_name || !details.from_email || (abEnabled && !subjectB)}>
+              <button className="btn btn--primary" onClick={saveDetails} disabled={saving || !details.name || !details.subject || !details.from_name || !details.from_email || (abType === 'subject' && !subjectB)}>
                 {saving ? 'Saving…' : 'Next: Design →'}
               </button>
             )}
@@ -941,9 +961,17 @@ export default function CampaignEditor() {
             <div className="camp-review-row">
               <span className="camp-review-label">Subject</span>
               <span className="camp-review-value">
-                {abEnabled ? `A: ${details.subject} · B: ${subjectB}` : details.subject}
+                {abType === 'subject' ? `A: ${details.subject} · B: ${subjectB}` : details.subject}
               </span>
             </div>
+            {abType === 'send_time' && (
+              <div className="camp-review-row">
+                <span className="camp-review-label">A/B send times</span>
+                <span className="camp-review-value">
+                  {abSplitPercent}% at Time A · {100 - abSplitPercent}% at Time B
+                </span>
+              </div>
+            )}
             <div className="camp-review-row">
               <span className="camp-review-label">From</span>
               <span className="camp-review-value">{details.from_name} &lt;{details.from_email}&gt;</span>
@@ -980,37 +1008,45 @@ export default function CampaignEditor() {
           {!isSent && !isTest && (
           <div style={{ marginTop: 24 }}>
             <label className="luxury-modal-label">When to send</label>
-            <div style={{ display: 'flex', gap: 10, marginTop: 8, marginBottom: 16 }}>
-              {['now', 'schedule'].map(t => {
-                const active = sendType === t;
-                return (
-                  <button
-                    key={t}
-                    type="button"
-                    aria-pressed={active}
-                    style={{
-                      flex: 1,
-                      padding: '12px 16px',
-                      borderRadius: 10,
-                      cursor: 'pointer',
-                      fontWeight: active ? 700 : 500,
-                      border: active ? '2px solid #6366f1' : '1px solid var(--border, #d1d5db)',
-                      background: active ? 'rgba(99,102,241,0.12)' : 'transparent',
-                      color: active ? '#4338ca' : 'var(--text-muted, #6b7280)',
-                      boxShadow: active ? '0 2px 8px rgba(99,102,241,0.18)' : 'none',
-                      transition: 'all 0.15s ease',
-                    }}
-                    onClick={() => setSendType(t)}
-                  >
-                    {active ? '✓ ' : ''}{t === 'now' ? 'Send Now' : 'Schedule'}
-                  </button>
-                );
-              })}
-            </div>
-            {sendType === 'schedule' && (
+            {abType === 'send_time' ? (
+              <p style={{ fontSize: 13, color: 'var(--text-muted)', margin: '8px 0 16px' }}>
+                Send-time A/B requires two scheduled times. Variant A sends at Time A; Variant B at Time B.
+              </p>
+            ) : (
+              <div style={{ display: 'flex', gap: 10, marginTop: 8, marginBottom: 16 }}>
+                {['now', 'schedule'].map(t => {
+                  const active = sendType === t;
+                  return (
+                    <button
+                      key={t}
+                      type="button"
+                      aria-pressed={active}
+                      style={{
+                        flex: 1,
+                        padding: '12px 16px',
+                        borderRadius: 10,
+                        cursor: 'pointer',
+                        fontWeight: active ? 700 : 500,
+                        border: active ? '2px solid #6366f1' : '1px solid var(--border, #d1d5db)',
+                        background: active ? 'rgba(99,102,241,0.12)' : 'transparent',
+                        color: active ? '#4338ca' : 'var(--text-muted, #6b7280)',
+                        boxShadow: active ? '0 2px 8px rgba(99,102,241,0.18)' : 'none',
+                        transition: 'all 0.15s ease',
+                      }}
+                      onClick={() => setSendType(t)}
+                    >
+                      {active ? '✓ ' : ''}{t === 'now' ? 'Send Now' : 'Schedule'}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+            {(abType === 'send_time' || sendType === 'schedule') && (
               <>
                 <div className="luxury-modal-field">
-                  <label className="luxury-modal-label">Schedule Date &amp; Time</label>
+                  <label className="luxury-modal-label">
+                    {abType === 'send_time' ? 'Time A *' : 'Schedule Date & Time'}
+                  </label>
                   <input
                     type="datetime-local"
                     className="luxury-modal-input"
@@ -1022,6 +1058,21 @@ export default function CampaignEditor() {
                     onChange={e => setScheduledAt(e.target.value)}
                   />
                 </div>
+                {abType === 'send_time' && (
+                  <div className="luxury-modal-field">
+                    <label className="luxury-modal-label">Time B *</label>
+                    <input
+                      type="datetime-local"
+                      className="luxury-modal-input"
+                      value={scheduledAtB}
+                      min={scheduledAt || (() => {
+                        const d = new Date(Date.now() + 60000 - new Date().getTimezoneOffset() * 60000);
+                        return d.toISOString().slice(0, 16);
+                      })()}
+                      onChange={e => setScheduledAtB(e.target.value)}
+                    />
+                  </div>
+                )}
                 <div className="luxury-modal-field">
                   <label className="luxury-modal-label">Timezone</label>
                   <select
@@ -1058,7 +1109,8 @@ export default function CampaignEditor() {
                 disabled={
                   sending ||
                   !savedHtml ||
-                  (!isTest && sendType === 'schedule' && !scheduledAt) ||
+                  (!isTest && (abType === 'send_time' || sendType === 'schedule') && !scheduledAt) ||
+                  (!isTest && abType === 'send_time' && !scheduledAtB) ||
                   !sendingStatus?.verified
                 }
                 title={!sendingStatus?.verified ? 'Verify your sending domain in Email setup first' : undefined}
@@ -1067,9 +1119,9 @@ export default function CampaignEditor() {
                   ? 'Sending…'
                   : isTest
                     ? '🚀 Send test email'
-                    : sendType === 'now'
-                      ? '🚀 Send Campaign'
-                      : '📅 Schedule Campaign'}
+                    : (abType === 'send_time' || sendType === 'schedule')
+                      ? '📅 Schedule Campaign'
+                      : '🚀 Send Campaign'}
               </button>
               )}
               {isSent && (

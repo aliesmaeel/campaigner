@@ -38,6 +38,7 @@ class CampaignController extends Controller
                 'name',
                 'subject',
                 'ab_enabled',
+                'ab_type',
                 'subject_b',
                 'ab_split_percent',
                 'from_name',
@@ -48,6 +49,7 @@ class CampaignController extends Controller
                 'audience_tag_ids',
                 'audience_emails',
                 'scheduled_at',
+                'scheduled_at_b',
                 'timezone',
                 'sent_at',
                 'sending_started_at',
@@ -132,7 +134,8 @@ class CampaignController extends Controller
             $rules['audience_emails.*'] = 'email|max:255';
         } else {
             $rules['ab_enabled']        = 'sometimes|boolean';
-            $rules['subject_b']         = 'nullable|string|max:255|required_if:ab_enabled,true';
+            $rules['ab_type']           = 'nullable|in:subject,send_time|required_if:ab_enabled,true';
+            $rules['subject_b']         = 'nullable|string|max:255|required_if:ab_type,subject';
             $rules['ab_split_percent']  = 'nullable|integer|min:10|max:90';
             $rules['audience_type']      = 'sometimes|in:all,tags';
             $rules['audience_tag_ids']   = 'nullable|array';
@@ -163,8 +166,20 @@ class CampaignController extends Controller
             'scheduled_at',
         ]);
 
-        if (!$this->isTestMode) {
-            $data = array_merge($data, $request->only(['ab_enabled', 'subject_b', 'ab_split_percent']));
+        if (!$this->isTestMode && $request->has('ab_enabled')) {
+            $abEnabled = (bool) $request->boolean('ab_enabled');
+            $abType = $abEnabled ? $request->input('ab_type') : null;
+            $data['ab_enabled'] = $abEnabled;
+            $data['ab_type'] = $abType;
+            $data['ab_split_percent'] = $abEnabled
+                ? (int) ($request->input('ab_split_percent') ?? $campaign->ab_split_percent ?? 50)
+                : 50;
+            $data['subject_b'] = ($abEnabled && $abType === 'subject')
+                ? $request->input('subject_b')
+                : null;
+            if (!$abEnabled || $abType !== 'send_time') {
+                $data['scheduled_at_b'] = null;
+            }
         }
 
         if ($this->isTestMode) {
@@ -299,9 +314,16 @@ class CampaignController extends Controller
             $campaign->refresh();
         }
 
+        if ($campaign->isSendTimeAb()) {
+            return response()->json([
+                'message' => 'Send-time A/B campaigns must be scheduled with two send times.',
+            ], 422);
+        }
+
         $recipients = CampaignAudience::count($campaign);
         $campaign->update([
             'scheduled_at'        => null,
+            'scheduled_at_b'      => null,
             'sending_started_at'  => now(),
         ]);
         SendBlast::dispatch($campaign);
@@ -359,10 +381,15 @@ class CampaignController extends Controller
             return response()->json(['message' => 'Test emails cannot be scheduled'], 422);
         }
 
-        $validator = Validator::make($request->all(), [
+        $rules = [
             'scheduled_at' => 'required|date',
             'timezone'     => 'required|timezone',
-        ]);
+        ];
+        if ($campaign->isSendTimeAb()) {
+            $rules['scheduled_at_b'] = 'required|date';
+        }
+
+        $validator = Validator::make($request->all(), $rules);
 
         if ($validator->fails()) {
             return response()->json(['message' => 'Validation failed', 'errors' => $validator->errors()], 422);
@@ -381,10 +408,22 @@ class CampaignController extends Controller
             ], 422);
         }
 
+        $whenB = null;
+        if ($campaign->isSendTimeAb()) {
+            $whenB = Carbon::parse($request->scheduled_at_b, $request->timezone)->utc();
+            if (! $whenB->greaterThan($when)) {
+                return response()->json([
+                    'message' => 'Validation failed',
+                    'errors'  => ['scheduled_at_b' => ['Time B must be after Time A.']],
+                ], 422);
+            }
+        }
+
         $campaign->update([
-            'status'       => 'scheduled',
-            'scheduled_at' => $when,
-            'timezone'     => $request->timezone,
+            'status'         => 'scheduled',
+            'scheduled_at'   => $when,
+            'scheduled_at_b' => $whenB,
+            'timezone'       => $request->timezone,
         ]);
 
         return response()->json(['message' => 'Campaign scheduled successfully', 'campaign' => $campaign->fresh()]);
@@ -446,6 +485,12 @@ class CampaignController extends Controller
             return response()->json(['message' => 'Test emails cannot be relaunched'], 422);
         }
 
+        if ($campaign->isSendTimeAb()) {
+            return response()->json([
+                'message' => 'Send-time A/B campaigns cannot be relaunched immediately. Duplicate the campaign and schedule two send times.',
+            ], 422);
+        }
+
         if ($campaign->status !== 'sent') {
             return response()->json(['message' => 'Only sent campaigns can be relaunched'], 422);
         }
@@ -495,6 +540,7 @@ class CampaignController extends Controller
         $copy->is_test          = $campaign->is_test;
         $copy->status           = 'draft';
         $copy->scheduled_at        = null;
+        $copy->scheduled_at_b      = null;
         $copy->sent_at             = null;
         $copy->sending_started_at  = null;
         $copy->total_recipients    = 0;

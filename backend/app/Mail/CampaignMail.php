@@ -55,7 +55,10 @@ class CampaignMail extends Mailable
     public static function personalizedSubject(Sendable $blast, Contact $contact, ?string $abVariant = null): string
     {
         $subject = $blast->subject ?? '';
-        if ($abVariant === 'b' && !empty($blast->ab_enabled) && !empty($blast->subject_b)) {
+        if ($abVariant === 'b'
+            && $blast instanceof \App\Models\Campaign
+            && $blast->isSubjectAb()
+        ) {
             $subject = $blast->subject_b;
         }
 

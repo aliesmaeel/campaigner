@@ -4,6 +4,7 @@ namespace App\Jobs;
 
 use App\Contracts\Sendable;
 use App\Models\Campaign;
+use App\Models\Contact;
 use App\Models\EmailSend;
 use App\Support\CampaignAudience;
 use App\Support\WorkspaceSending;
@@ -26,14 +27,24 @@ class SendBlast implements ShouldQueue
     /** Smaller chunks so Horizon workers can run blasts in parallel under SES pacing. */
     public const CHUNK_SIZE = 25;
 
-    public function __construct(public Sendable $blast) {}
+    /**
+     * @param  'a'|'b'|null  $onlyVariant  Restrict send-time A/B to one wave; null = all recipients.
+     */
+    public function __construct(
+        public Sendable $blast,
+        public ?string $onlyVariant = null,
+    ) {}
 
     public function handle(): void
     {
         $blast = $this->blast;
         $workspace = $blast->workspace?->loadMissing('owner');
 
-        $logCtx = ['type' => $blast->getMorphClass(), 'id' => $blast->getKey()];
+        $logCtx = [
+            'type'         => $blast->getMorphClass(),
+            'id'           => $blast->getKey(),
+            'only_variant' => $this->onlyVariant,
+        ];
 
         if (!$workspace || !WorkspaceSending::canSendCampaigns($workspace)) {
             Log::warning('Blast send aborted: sending domain not verified', $logCtx);
@@ -83,11 +94,11 @@ class SendBlast implements ShouldQueue
             $id = $blast->getKey();
 
             Bus::batch($jobs)
-                ->name("blast:{$type}:{$id}")
+                ->name("blast:{$type}:{$id}" . ($this->onlyVariant ? ":{$this->onlyVariant}" : ''))
                 ->allowFailures()
                 // Invokable class — avoid inline closures (SerializableClosure can
                 // store an empty function body, leaving campaigns stuck in "sending").
-                ->finally(new FinalizeBlastBatch($type, $id))
+                ->finally(new FinalizeBlastBatch($type, $id, $this->onlyVariant))
                 ->dispatch();
         } catch (Throwable $e) {
             $this->preserveOnError($blast);
@@ -106,9 +117,10 @@ class SendBlast implements ShouldQueue
         $blast->update(['total_recipients' => $totalAudience]);
 
         $contactIds = $pendingQuery->orderBy('id')->pluck('id')->all();
+        $contactIds = $this->filterContactIdsByVariant($blast, $contactIds);
 
         if ($contactIds === []) {
-            static::finalizeFromCounts($blast, $logCtx);
+            static::finalizeFromCounts($blast, $logCtx, $this->onlyVariant);
 
             return [];
         }
@@ -130,9 +142,10 @@ class SendBlast implements ShouldQueue
         $blast->update(['total_recipients' => count($allEmails)]);
 
         $emails = CampaignAudience::emailsPending($blast);
+        $emails = $this->filterEmailsByVariant($blast, $emails);
 
         if ($emails === []) {
-            static::finalizeFromCounts($blast, $logCtx);
+            static::finalizeFromCounts($blast, $logCtx, $this->onlyVariant);
 
             return [];
         }
@@ -145,7 +158,48 @@ class SendBlast implements ShouldQueue
         );
     }
 
-    public static function finalizeBlast(string $type, int|string $id, Batch $batch): void
+    /**
+     * @param  list<int>  $contactIds
+     * @return list<int>
+     */
+    private function filterContactIdsByVariant(Sendable $blast, array $contactIds): array
+    {
+        if ($this->onlyVariant === null || $contactIds === [] || !($blast instanceof Campaign)) {
+            return $contactIds;
+        }
+
+        $emailsById = Contact::query()
+            ->whereIn('id', $contactIds)
+            ->pluck('email', 'id');
+
+        $filtered = [];
+        foreach ($contactIds as $id) {
+            $email = $emailsById[$id] ?? null;
+            if ($email && $blast->abVariantForEmail((string) $email) === $this->onlyVariant) {
+                $filtered[] = $id;
+            }
+        }
+
+        return $filtered;
+    }
+
+    /**
+     * @param  list<string>  $emails
+     * @return list<string>
+     */
+    private function filterEmailsByVariant(Sendable $blast, array $emails): array
+    {
+        if ($this->onlyVariant === null || $emails === [] || !($blast instanceof Campaign)) {
+            return $emails;
+        }
+
+        return array_values(array_filter(
+            $emails,
+            fn (string $email) => $blast->abVariantForEmail($email) === $this->onlyVariant,
+        ));
+    }
+
+    public static function finalizeBlast(string $type, int|string $id, Batch $batch, ?string $onlyVariant = null): void
     {
         $lock = Cache::lock("blast-finalize:{$type}:{$id}", 30);
         if (!$lock->get()) {
@@ -165,6 +219,25 @@ class SendBlast implements ShouldQueue
             [$sent, $failed] = static::reconcileCounts($blast);
 
             if ($sent > 0) {
+                if (static::shouldRescheduleSendTimeWaveB($blast, $onlyVariant)) {
+                    /** @var Campaign $blast */
+                    $blast->update([
+                        'status'       => 'scheduled',
+                        'scheduled_at' => $blast->scheduled_at_b,
+                        'sent_count'   => $sent,
+                        'failed_count' => $failed,
+                    ]);
+
+                    Log::info('Send-time A/B wave A complete; scheduled wave B', [
+                        'type'           => $type,
+                        'id'             => $id,
+                        'scheduled_at_b' => $blast->scheduled_at_b?->toIso8601String(),
+                        'sent'           => $sent,
+                    ]);
+
+                    return;
+                }
+
                 $blast->update([
                     'status'       => 'sent',
                     'sent_at'      => $blast->sent_at ?? static::lastEmailSentAt($blast) ?? now(),
@@ -203,11 +276,46 @@ class SendBlast implements ShouldQueue
         }
     }
 
-    private static function finalizeFromCounts(Sendable $blast, array $logCtx): void
+    private static function shouldRescheduleSendTimeWaveB(Sendable $blast, ?string $onlyVariant): bool
+    {
+        if (!($blast instanceof Campaign) || !$blast->isSendTimeAb()) {
+            return false;
+        }
+
+        if ($onlyVariant !== 'a') {
+            return false;
+        }
+
+        if ($blast->scheduled_at_b === null) {
+            return false;
+        }
+
+        $hasVariantB = EmailSend::query()
+            ->where('sendable_type', $blast->getMorphClass())
+            ->where('sendable_id', $blast->getKey())
+            ->where('ab_variant', 'b')
+            ->exists();
+
+        return !$hasVariantB;
+    }
+
+    private static function finalizeFromCounts(Sendable $blast, array $logCtx, ?string $onlyVariant = null): void
     {
         [$sent, $failed] = static::reconcileCounts($blast);
 
         if ($sent > 0) {
+            if (static::shouldRescheduleSendTimeWaveB($blast, $onlyVariant)) {
+                /** @var Campaign $blast */
+                $blast->update([
+                    'status'       => 'scheduled',
+                    'scheduled_at' => $blast->scheduled_at_b,
+                    'sent_count'   => $sent,
+                    'failed_count' => $failed,
+                ]);
+
+                return;
+            }
+
             $blast->update([
                 'status'       => 'sent',
                 'sent_at'      => $blast->sent_at ?? static::lastEmailSentAt($blast) ?? now(),
