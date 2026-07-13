@@ -149,6 +149,7 @@ const Homepage = () => {
             { t: 'Smart segments', d: 'Tag contacts and target the right audience for every campaign.', i: '🎯' },
             { t: 'Export engagement data', d: 'Download CSV lists of contacts who opened, clicked, unsubscribed, or reported spam.', i: '📥' },
             { t: 'Website form integration', d: 'Connect any website form with one embed snippet. Submissions flow straight into your contacts with smart field mapping, rate limiting, and GDPR consent tracking.', i: '🔗', isNew: true },
+            { t: 'Zapier & webhooks', d: 'Push contacts from Shopify, WooCommerce, and other apps via Zapier Webhooks — create or update by email with tags and automation.', i: '⚡', isNew: true },
             { t: 'Automated email cycles', d: 'Trigger a welcome email and a full drip sequence the moment someone submits your form — with tags, custom delays, and your own templates.', i: '🔄', isNew: true },
             { t: 'Scheduled newsletters', d: 'Set up recurring newsletters that send themselves every week or month — pick the day, time, and timezone once, then let them run on autopilot.', i: '🗞️', isNew: true },
           ].map(f => (

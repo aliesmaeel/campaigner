@@ -17,6 +17,7 @@ use App\Http\Controllers\ContactDivideController;
 use App\Http\Controllers\ContactImportController;
 use App\Http\Controllers\ContactTagController;
 use App\Http\Controllers\FormSubmissionController;
+use App\Http\Controllers\ApiContactController;
 use App\Http\Controllers\SiteContactMessageController;
 use App\Http\Controllers\AdminSiteContactMessageController;
 use App\Http\Controllers\SiteSeoController;
@@ -78,6 +79,10 @@ Route::get('/unsubscribe/test/{campaign}', [PublicUnsubscribeController::class, 
 
 // Public form submission (API key auth inside controller)
 Route::post('/form-submissions', [FormSubmissionController::class, 'store'])
+    ->middleware('rate.limit.forms');
+
+// Public Zapier / webhook contact upsert (API key auth inside controller)
+Route::post('/contacts', [ApiContactController::class, 'store'])
     ->middleware('rate.limit.forms');
 
 // Public website contact form (footer)
@@ -329,6 +334,7 @@ Route::middleware(['auth:sanctum', 'set.demo.context', 'demo.readonly'])->group(
     Route::post('workspaces/{workspace}/field-mapping/suggest', [WorkspaceApiKeyController::class, 'suggestMapping'])
         ->middleware('workspace.permission:integrations.read');
     Route::get('workspaces/{workspace}/form-submissions/recent', [WorkspaceApiKeyController::class, 'recentSubmissions']);
+    Route::get('workspaces/{workspace}/integrations/public-endpoint', [WorkspaceApiKeyController::class, 'publicEndpoint']);
 
     Route::prefix('workspaces/{workspace}/rate-limiting')->group(function () {
         Route::get('/stats', [WorkspaceRateLimitController::class, 'stats']);

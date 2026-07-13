@@ -65,8 +65,10 @@ return [
     ],
 
     'campaigner' => [
+        // Public API origin (ngrok in local). Used for Zapier webhooks & related public routes.
+        'public_api_url' => env('PUBLIC_API_URL', env('UNSUBSCRIBE_URL', env('APP_URL', 'http://localhost'))),
         // Public base URL for signed unsubscribe links (/api/unsubscribe/… on this host)
-        'unsubscribe_url' => env('UNSUBSCRIBE_URL', env('APP_URL', 'http://localhost')),
+        'unsubscribe_url' => env('UNSUBSCRIBE_URL', env('PUBLIC_API_URL', env('APP_URL', 'http://localhost'))),
         // Public base URL for hosted email images (must be reachable by inbox clients)
         'asset_url' => env('ASSET_URL', env('APP_URL', 'http://localhost')),
     ],

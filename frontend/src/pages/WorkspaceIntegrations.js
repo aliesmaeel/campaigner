@@ -4,9 +4,10 @@ import { useParams } from 'react-router-dom';
 import axios from 'axios';
 import Layout from '../components/Layout';
 import { isDemoMode } from '../utils/authToken';
-import { FaKey, FaCode, FaShieldAlt, FaChartBar, FaCopy, FaTrash, FaPlus, FaEnvelope } from 'react-icons/fa';
+import { FaKey, FaCode, FaShieldAlt, FaChartBar, FaCopy, FaTrash, FaPlus, FaEnvelope, FaPlug } from 'react-icons/fa';
 
 const TABS = [
+  { id: 'zapier', label: 'Zapier', icon: FaPlug },
   { id: 'keys', label: 'API Keys', icon: FaKey },
   { id: 'mapping', label: 'Field mapping', icon: FaCode },
   { id: 'automation', label: 'Automation', icon: FaEnvelope },
@@ -106,7 +107,7 @@ function lifecycleStepsFromKey(key) {
 export default function WorkspaceIntegrations() {
   const { workspaceId } = useParams();
   const demoMode = isDemoMode();
-  const [tab, setTab] = useState('keys');
+  const [tab, setTab] = useState('zapier');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
 
@@ -132,6 +133,7 @@ export default function WorkspaceIntegrations() {
   const [savingAutomation, setSavingAutomation] = useState(false);
   const [automationSaved, setAutomationSaved] = useState(false);
   const [planEmails, setPlanEmails] = useState(null);
+  const [publicContactsUrl, setPublicContactsUrl] = useState(`${API}/contacts`);
 
   const [rateStats, setRateStats] = useState(null);
   const [blocks, setBlocks] = useState([]);
@@ -152,6 +154,17 @@ export default function WorkspaceIntegrations() {
   const loadKeys = async () => {
     const r = await axios.get(`${API}/workspaces/${workspaceId}/api-keys`, auth());
     setApiKeys(r.data);
+  };
+
+  const loadZapier = async () => {
+    const [keysRes, endpointRes] = await Promise.all([
+      axios.get(`${API}/workspaces/${workspaceId}/api-keys`, auth()),
+      axios.get(`${API}/workspaces/${workspaceId}/integrations/public-endpoint`, auth()),
+    ]);
+    setApiKeys(keysRes.data);
+    if (endpointRes.data?.contacts_url) {
+      setPublicContactsUrl(endpointRes.data.contacts_url);
+    }
   };
 
   const loadAutomationResources = async () => {
@@ -192,6 +205,7 @@ export default function WorkspaceIntegrations() {
     setLoading(true);
     setError('');
     const loaders = {
+      zapier: loadZapier,
       keys: loadKeys,
       mapping: loadKeys,
       automation: loadAutomationResources,
@@ -200,7 +214,7 @@ export default function WorkspaceIntegrations() {
       embed: loadKeys,
     };
     (loaders[tab] || loadKeys)()
-      .catch((e) => setError(e.response?.data?.message || 'Failed to load'))
+      .catch((e) => setError(e.response?.data?.message || e.response?.data?.error || 'Failed to load'))
       .finally(() => setLoading(false));
   }, [workspaceId, tab, auth]);
 
@@ -463,9 +477,9 @@ window.CampaignerConfig = {
   return (
     <Layout title="Integrations">
       <div className="camp-card-full" style={{ marginBottom: 16 }}>
-        <h1 style={{ margin: '0 0 8px', fontSize: 22 }}>Form integrations</h1>
+        <h1 style={{ margin: '0 0 8px', fontSize: 22 }}>Integrations</h1>
         <p style={{ margin: 0, color: 'var(--text-muted)', fontSize: 14 }}>
-          API keys, field mapping, rate limits, GDPR tools, and embed code for external forms.
+          Connect Zapier, website forms, and automation with workspace API keys.
         </p>
       </div>
 
@@ -484,6 +498,194 @@ window.CampaignerConfig = {
 
       {error && <div className="camp-alert camp-alert--error" style={{ marginBottom: 12 }}>{error}</div>}
       {loading && <p style={{ color: 'var(--text-muted)' }}>Loading…</p>}
+
+      {!loading && tab === 'zapier' && (
+        <div className="camp-card-full">
+          <h2 style={{ fontSize: 16, marginTop: 0 }}>Zapier &amp; webhooks</h2>
+          <p style={{ color: 'var(--text-muted)', fontSize: 14, lineHeight: 1.6 }}>
+            Use <strong>Webhooks by Zapier</strong> (or Make / n8n) to create or update contacts from Shopify,
+            WooCommerce, Typeform, and other apps. POST JSON to the endpoint below with a workspace API key.
+          </p>
+
+          <div
+            style={{
+              background: 'rgba(245, 158, 11, 0.08)',
+              border: '1px solid rgba(245, 158, 11, 0.35)',
+              borderRadius: 8,
+              padding: 12,
+              marginBottom: 20,
+              fontSize: 13,
+              color: 'var(--text-muted)',
+              lineHeight: 1.55,
+            }}
+          >
+            <strong style={{ color: 'var(--text)' }}>Common pitfalls</strong>
+            <ul style={{ margin: '8px 0 0', paddingLeft: 18 }}>
+              <li>Do <strong>not</strong> map the entire Shopify customer object — only the fields in the table below.</li>
+              <li>You <strong>can</strong> map Shopify <strong>Tags</strong> → key <code>tags</code> (string or list is accepted). Map it as its own row only.</li>
+              <li>Success must return JSON with <code>success: true</code> and <code>contact_id</code>. An HTML “Let’s get started” page means the request failed (usually missing <code>Accept: application/json</code> or bad field keys).</li>
+              <li>Tags set on the API key under <strong>Automation</strong> still apply in addition to Shopify tags.</li>
+            </ul>
+          </div>
+
+          <h3 style={{ fontSize: 14, marginBottom: 8 }}>1. Create an API key</h3>
+          <p style={{ color: 'var(--text-muted)', fontSize: 13, marginTop: 0 }}>
+            Open the <button type="button" className="btn btn--ghost btn--sm" onClick={() => setTab('keys')} style={{ padding: '0 4px', verticalAlign: 'baseline' }}>API Keys</button> tab,
+            generate a key, and copy the full <code>pk_live_…</code> value once (the table only shows a prefix). Optionally set submission tags and automation on that key.
+          </p>
+
+          <h3 style={{ fontSize: 14, marginBottom: 8 }}>2. Endpoint</h3>
+          <div style={{ background: 'var(--bg-surface)', border: '1px solid var(--border)', borderRadius: 8, padding: 12, marginBottom: 16 }}>
+            <code style={{ display: 'block', wordBreak: 'break-all', marginBottom: 8 }}>{publicContactsUrl}</code>
+            <button type="button" className="btn btn--secondary btn--sm" onClick={() => copyText(publicContactsUrl)}>
+              <FaCopy /> Copy URL
+            </button>
+          </div>
+          {publicContactsUrl.includes('localhost') && (
+            <p style={{ fontSize: 13, color: 'var(--danger, #dc2626)', marginTop: 0 }}>
+              This looks like a local URL — Zapier cannot reach localhost. Run <code>./start-project</code> so ngrok sets <code>PUBLIC_API_URL</code>, then refresh this page.
+            </p>
+          )}
+
+          <h3 style={{ fontSize: 14, marginBottom: 8 }}>3. Headers (required)</h3>
+          <p style={{ color: 'var(--text-muted)', fontSize: 13, marginTop: 0 }}>
+            In Zapier, add two header rows. The header <strong>name</strong> for auth must be <code>Authorization</code>
+            (not <code>Bearer</code>). The value is <code>Bearer</code> + space + your full API key.
+          </p>
+          <div style={{ background: 'var(--bg-surface)', border: '1px solid var(--border)', borderRadius: 8, padding: 12, marginBottom: 8 }}>
+            <table className="camp-table" style={{ width: '100%', margin: 0 }}>
+              <thead>
+                <tr>
+                  <th style={{ width: '40%' }}>Header name</th>
+                  <th>Header value</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td><code>Authorization</code></td>
+                  <td><code>Bearer pk_live_YOUR_FULL_KEY</code></td>
+                </tr>
+                <tr>
+                  <td><code>Accept</code></td>
+                  <td><code>application/json</code></td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+          <button
+            type="button"
+            className="btn btn--secondary btn--sm"
+            style={{ marginBottom: 16 }}
+            onClick={() => copyText('Authorization: Bearer pk_live_YOUR_FULL_KEY\nAccept: application/json')}
+          >
+            <FaCopy /> Copy headers checklist
+          </button>
+          <p style={{ color: 'var(--text-muted)', fontSize: 12, marginTop: 0 }}>
+            You can also put <code>api_key</code> in the JSON body instead of the Authorization header.
+          </p>
+
+          <h3 style={{ fontSize: 14, marginBottom: 8 }}>4. Shopify → Data field mapping</h3>
+          <p style={{ color: 'var(--text-muted)', fontSize: 13, marginTop: 0 }}>
+            Payload Type: <strong>json</strong>. Add <strong>only</strong> these rows (left key typed exactly; right = Shopify pill or literal):
+          </p>
+          <div style={{ overflowX: 'auto', marginBottom: 16 }}>
+            <table className="camp-table" style={{ width: '100%', minWidth: 480 }}>
+              <thead>
+                <tr>
+                  <th style={{ width: '28%' }}>Key (type exactly)</th>
+                  <th>Value</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td><code>email</code></td>
+                  <td>Shopify <strong>Email</strong> (required)</td>
+                </tr>
+                <tr>
+                  <td><code>first_name</code></td>
+                  <td>Shopify <strong>First Name</strong></td>
+                </tr>
+                <tr>
+                  <td><code>last_name</code></td>
+                  <td>Shopify <strong>Last Name</strong></td>
+                </tr>
+                <tr>
+                  <td><code>subscribe</code></td>
+                  <td>Type literal <code>true</code></td>
+                </tr>
+                <tr>
+                  <td><code>gdpr_consent</code></td>
+                  <td>Type literal <code>true</code> (required if this workspace enforces GDPR)</td>
+                </tr>
+                <tr>
+                  <td><code>source</code></td>
+                  <td>Type literal <code>shopify</code></td>
+                </tr>
+                <tr>
+                  <td><code>tags</code></td>
+                  <td>Shopify <strong>Tags</strong> (optional — string like <code>vip, newsletter</code> or Shopify’s list is fine)</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+
+          <h3 style={{ fontSize: 14, marginBottom: 8 }}>5. Sample JSON payload</h3>
+          <pre style={{
+            background: 'var(--bg-surface)',
+            border: '1px solid var(--border)',
+            borderRadius: 8,
+            padding: 12,
+            fontSize: 12,
+            overflowX: 'auto',
+            marginBottom: 8,
+          }}
+          >
+{`{
+  "email": "customer@example.com",
+  "first_name": "Ada",
+  "last_name": "Lovelace",
+  "phone": "+1 555 0100",
+  "company": "Analytical Engines",
+  "subscribe": true,
+  "gdpr_consent": true,
+  "source": "shopify",
+  "tags": "vip, newsletter"
+}`}
+          </pre>
+          <button
+            type="button"
+            className="btn btn--secondary btn--sm"
+            style={{ marginBottom: 16 }}
+            onClick={() => copyText(`{
+  "email": "customer@example.com",
+  "first_name": "Ada",
+  "last_name": "Lovelace",
+  "phone": "+1 555 0100",
+  "company": "Analytical Engines",
+  "subscribe": true,
+  "gdpr_consent": true,
+  "source": "shopify",
+  "tags": "vip, newsletter"
+}`)}
+          >
+            <FaCopy /> Copy sample
+          </button>
+
+          <h3 style={{ fontSize: 14, marginBottom: 8 }}>6. Zapier steps</h3>
+          <ol style={{ color: 'var(--text-muted)', fontSize: 13, lineHeight: 1.7, paddingLeft: 20, marginTop: 0 }}>
+            <li>Trigger: Shopify <strong>New Customer</strong> (or another app event).</li>
+            <li>Action: <strong>Webhooks by Zapier → POST</strong>.</li>
+            <li>URL: copy the endpoint above. Payload Type: <strong>json</strong>.</li>
+            <li>Add both headers from step 3.</li>
+            <li>Map only the Data keys from step 4 — one key/value row each.</li>
+            <li>Test step: Data out must be JSON with <code>{`"success": true`}</code> and a <code>contact_id</code> (HTTP 200 or 201).</li>
+            <li>Publish the Zap, create a real Shopify customer, then check <strong>Contacts</strong>.</li>
+          </ol>
+          <p style={{ color: 'var(--text-muted)', fontSize: 13, marginBottom: 0 }}>
+            Contacts are upserted by email. API-key submission tags and drip automation still apply when configured on the key.
+          </p>
+        </div>
+      )}
 
       {!loading && tab === 'keys' && (
         <div className="camp-card-full">

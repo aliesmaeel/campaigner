@@ -146,12 +146,45 @@ class ContactNormalizationService
                 continue;
             }
 
+            if ($field === 'tags') {
+                if (is_array($value)) {
+                    $parsedTags = array_values(array_filter(array_map(
+                        static fn ($t) => is_scalar($t) ? trim((string) $t) : '',
+                        $value,
+                    )));
+                } else {
+                    $tagString = trim((string) $value);
+                    // Shopify / Python-ish list: "['here']" or "['a', 'b']"
+                    if (preg_match('/^\[(.*)\]$/s', $tagString, $m)) {
+                        $tagString = $m[1];
+                    }
+                    $parsedTags = $this->parseTags($tagString);
+                }
+
+                if ($parsedTags !== []) {
+                    $data['_tags'] = array_values(array_unique(array_merge(
+                        $data['_tags'] ?? [],
+                        $parsedTags,
+                    )));
+                }
+                continue;
+            }
+
             if (in_array($field, ['email', 'first_name', 'last_name', 'phone', 'date_of_birth', 'notes'], true)) {
-                $this->assignStandardField($data, $field, (string) $value);
+                $scalar = $this->stringifyScalar($value);
+                if ($scalar !== null) {
+                    $this->assignStandardField($data, $field, $scalar);
+                }
             } elseif ($field === 'full_name') {
-                $this->assignStandardField($data, 'full_name', (string) $value);
+                $scalar = $this->stringifyScalar($value);
+                if ($scalar !== null) {
+                    $this->assignStandardField($data, 'full_name', $scalar);
+                }
             } else {
-                $extraCustom[$field] = $value;
+                $scalar = $this->stringifyScalar($value);
+                if ($scalar !== null) {
+                    $extraCustom[$field] = $scalar;
+                }
             }
         }
 
@@ -195,7 +228,9 @@ class ContactNormalizationService
             }
 
             foreach ($sampleSubmission as $key => $origValue) {
-                if ((string) $origValue === (string) $value) {
+                $origScalar = $this->stringifyScalar($origValue);
+                $valueScalar = is_array($value) ? null : $this->stringifyScalar($value);
+                if ($origScalar !== null && $valueScalar !== null && $origScalar === $valueScalar) {
                     $suggestions[$field][] = (string) $key;
                 }
             }
@@ -258,6 +293,14 @@ class ContactNormalizationService
         $mapped = [];
 
         foreach (self::KNOWN_FIELDS as $field => $aliases) {
+            if ($field === 'tags') {
+                $rawTags = $this->findRawValueByKeys($data, $aliases);
+                if ($rawTags !== null && $rawTags !== '') {
+                    $mapped[$field] = $rawTags;
+                }
+                continue;
+            }
+
             $value = $this->findValueByKeys($data, $aliases);
             if ($value !== null) {
                 $mapped[$field] = $value;
@@ -284,7 +327,10 @@ class ContactNormalizationService
             }
 
             if (! $isKnown && ! in_array($key, $usedKeys, true)) {
-                $mapped[(string) $key] = (string) $value;
+                $scalar = $this->stringifyScalar($value);
+                if ($scalar !== null) {
+                    $mapped[(string) $key] = $scalar;
+                }
             }
         }
 
@@ -302,6 +348,15 @@ class ContactNormalizationService
 
         foreach ($mapping as $standardField => $fieldOptions) {
             $options = is_array($fieldOptions) ? $fieldOptions : [$fieldOptions];
+
+            if ($standardField === 'tags') {
+                $rawTags = $this->findRawValueByKeys($data, $options);
+                if ($rawTags !== null && $rawTags !== '') {
+                    $mapped[$standardField] = $rawTags;
+                }
+                continue;
+            }
+
             $value = $this->findValueByKeys($data, $options);
 
             if ($value !== null) {
@@ -324,7 +379,10 @@ class ContactNormalizationService
             }
 
             if (! $alreadyMapped && ! isset($mapped[$key])) {
-                $mapped[(string) $key] = (string) $value;
+                $scalar = $this->stringifyScalar($value);
+                if ($scalar !== null) {
+                    $mapped[(string) $key] = $scalar;
+                }
             }
         }
 
@@ -337,9 +395,20 @@ class ContactNormalizationService
      */
     private function findValueByKeys(array $data, array $keys): ?string
     {
+        $raw = $this->findRawValueByKeys($data, $keys);
+
+        return $this->stringifyScalar($raw);
+    }
+
+    /**
+     * @param  array<string, mixed>  $data
+     * @param  list<string>  $keys
+     */
+    private function findRawValueByKeys(array $data, array $keys): mixed
+    {
         foreach ($keys as $key) {
-            if (isset($data[$key]) && $data[$key] !== '') {
-                return (string) $data[$key];
+            if (array_key_exists($key, $data) && $data[$key] !== null && $data[$key] !== '') {
+                return $data[$key];
             }
 
             foreach ($data as $dataKey => $dataValue) {
@@ -348,18 +417,34 @@ class ContactNormalizationService
                 }
 
                 if (strtolower((string) $dataKey) === strtolower($key)) {
-                    return (string) $dataValue;
+                    return $dataValue;
                 }
 
                 $keyVariant = str_replace('_', ' ', $key);
                 $dataKeyVariant = str_replace('_', ' ', (string) $dataKey);
 
                 if (strtolower($dataKeyVariant) === strtolower($keyVariant)) {
-                    return (string) $dataValue;
+                    return $dataValue;
                 }
             }
         }
 
         return null;
+    }
+
+    /** @return string|null null for arrays/objects (avoid "Array to string conversion") */
+    private function stringifyScalar(mixed $value): ?string
+    {
+        if ($value === null || $value === '') {
+            return null;
+        }
+        if (is_bool($value)) {
+            return $value ? '1' : '0';
+        }
+        if (is_array($value) || is_object($value)) {
+            return null;
+        }
+
+        return (string) $value;
     }
 }

@@ -126,6 +126,24 @@ class WorkspaceApiKeyController extends Controller
         return response()->json($submissions);
     }
 
+    /** Public API base + Zapier contacts webhook URL (uses PUBLIC_API_URL / UNSUBSCRIBE_URL / APP_URL). */
+    public function publicEndpoint(Workspace $workspace): JsonResponse
+    {
+        $this->authorizeWorkspace($workspace, 'integrations.read');
+
+        $base = rtrim((string) (
+            config('services.campaigner.public_api_url')
+            ?: config('services.campaigner.unsubscribe_url')
+            ?: config('app.url')
+        ), '/');
+
+        return response()->json([
+            'public_api_base' => $base,
+            'contacts_url' => $base.'/api/contacts',
+            'form_submissions_url' => $base.'/api/form-submissions',
+        ]);
+    }
+
     public function suggestMapping(Request $request, Workspace $workspace): JsonResponse
     {
         $this->authorizeWorkspace($workspace, 'integrations.read');
