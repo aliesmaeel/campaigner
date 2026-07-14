@@ -16,6 +16,7 @@ use Illuminate\Http\Request;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Validator;
+use Illuminate\Validation\Rule;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class CampaignController extends Controller
@@ -30,6 +31,7 @@ class CampaignController extends Controller
         // Slim rows: omit content_html/content_json so list stays fast during blasts.
         $campaigns = $workspace->campaigns()
             ->when($this->isTestMode, fn($q) => $q->tests(), fn($q) => $q->regular())
+            ->with('audienceSegment:id,name')
             ->select([
                 'id',
                 'workspace_id',
@@ -47,6 +49,7 @@ class CampaignController extends Controller
                 'status',
                 'audience_type',
                 'audience_tag_ids',
+                'audience_segment_id',
                 'audience_emails',
                 'scheduled_at',
                 'scheduled_at_b',
@@ -137,9 +140,14 @@ class CampaignController extends Controller
             $rules['ab_type']           = 'nullable|in:subject,send_time|required_if:ab_enabled,true';
             $rules['subject_b']         = 'nullable|string|max:255|required_if:ab_type,subject';
             $rules['ab_split_percent']  = 'nullable|integer|min:10|max:90';
-            $rules['audience_type']      = 'sometimes|in:all,tags';
-            $rules['audience_tag_ids']   = 'nullable|array';
-            $rules['audience_tag_ids.*'] = 'exists:contact_tags,id';
+            $rules['audience_type']         = 'sometimes|in:all,tags,segment';
+            $rules['audience_tag_ids']      = 'nullable|array';
+            $rules['audience_tag_ids.*']    = 'exists:contact_tags,id';
+            $rules['audience_segment_id']   = [
+                'nullable',
+                'integer',
+                Rule::exists('segments', 'id')->where('workspace_id', $workspace->id),
+            ];
         }
 
         $validator = Validator::make($request->all(), $rules);
@@ -198,6 +206,7 @@ class CampaignController extends Controller
                 $data['audience_type']   = 'emails';
                 $data['audience_emails'] = $emails;
                 $data['audience_tag_ids'] = null;
+                $data['audience_segment_id'] = null;
             }
         } else {
             if ($request->has('audience_type')) {
@@ -205,6 +214,24 @@ class CampaignController extends Controller
             }
             if ($request->has('audience_tag_ids')) {
                 $data['audience_tag_ids'] = $request->audience_tag_ids;
+            }
+            if ($request->has('audience_segment_id') || $request->has('audience_type')) {
+                $audienceType = $data['audience_type'] ?? $campaign->audience_type;
+                if ($audienceType === 'segment') {
+                    $data['audience_segment_id'] = $request->input('audience_segment_id', $campaign->audience_segment_id);
+                    $data['audience_tag_ids'] = [];
+                    if (empty($data['audience_segment_id'])) {
+                        return response()->json([
+                            'message' => 'Validation failed',
+                            'errors' => ['audience_segment_id' => ['Select a segment.']],
+                        ], 422);
+                    }
+                } elseif ($audienceType === 'tags') {
+                    $data['audience_segment_id'] = null;
+                } else {
+                    $data['audience_segment_id'] = null;
+                    $data['audience_tag_ids'] = [];
+                }
             }
         }
 

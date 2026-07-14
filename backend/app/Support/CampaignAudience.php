@@ -5,6 +5,7 @@ namespace App\Support;
 use App\Contracts\Sendable;
 use App\Models\Campaign;
 use App\Models\Contact;
+use App\Models\Segment;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
 
@@ -25,6 +26,15 @@ class CampaignAudience
             $query->whereHas('tags', fn($q) => $q->whereIn('contact_tags.id', $blast->audience_tag_ids));
         }
 
+        if ($blast->audience_type === 'segment') {
+            $segment = static::resolveSegment($blast);
+            if ($segment === null || empty($segment->rules['conditions'] ?? null)) {
+                $query->whereRaw('1 = 0');
+            } else {
+                SegmentRuleEvaluator::apply($query, $segment->rules, (int) $blast->workspace_id);
+            }
+        }
+
         $query->whereNotExists(function ($sub) {
             $sub->select(DB::raw(1))
                 ->from('email_suppressions')
@@ -32,6 +42,19 @@ class CampaignAudience
         });
 
         return $query;
+    }
+
+    public static function resolveSegment(Sendable $blast): ?Segment
+    {
+        $segmentId = $blast->audience_segment_id ?? null;
+        if (!$segmentId) {
+            return null;
+        }
+
+        return Segment::query()
+            ->where('id', $segmentId)
+            ->where('workspace_id', $blast->workspace_id)
+            ->first();
     }
 
     /**
@@ -168,6 +191,16 @@ class CampaignAudience
         if ($blast->audience_type === 'tags' && !empty($blast->audience_tag_ids)) {
             return 'No subscribed, active contacts match the selected tags. '
                 . 'Add contacts to those tags or change the audience before sending.';
+        }
+
+        if ($blast->audience_type === 'segment') {
+            if (static::resolveSegment($blast) === null) {
+                return 'The selected segment is missing or was deleted. '
+                    . 'Choose another audience before sending.';
+            }
+
+            return 'No subscribed, active contacts match this segment\'s rules. '
+                . 'Adjust the segment or change the audience before sending.';
         }
 
         return 'No subscribed, active contacts in this workspace. Add contacts before sending.';

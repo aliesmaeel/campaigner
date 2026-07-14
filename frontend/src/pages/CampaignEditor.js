@@ -57,6 +57,7 @@ export default function CampaignEditor() {
   const [sending, setSending]   = useState(false);
   const [error, setError]       = useState(null);
   const [tags, setTags]         = useState([]);
+  const [segments, setSegments] = useState([]);
 
   // Step 0 — details (mirror campaign fields for editing)
   const [details, setDetails] = useState({ name: '', subject: '', from_name: '', from_email: '', reply_to: '' });
@@ -92,6 +93,7 @@ export default function CampaignEditor() {
   // Step 2 — audience (campaigns) or recipients (test emails)
   const [audienceType, setAudienceType] = useState('all');
   const [audienceTagIds, setAudienceTagIds] = useState([]);
+  const [audienceSegmentId, setAudienceSegmentId] = useState(null);
   const [audienceEmailsText, setAudienceEmailsText] = useState('');
 
   // Step 3 — schedule (campaigns only)
@@ -126,6 +128,7 @@ export default function CampaignEditor() {
   useEffect(() => {
     loadCampaign();
     loadTags();
+    loadSegments();
     loadSavedTemplates();
     loadSendingStatus();
   }, [campaignId]);
@@ -194,6 +197,7 @@ export default function CampaignEditor() {
       setSavedJson(c.content_json ? JSON.stringify(c.content_json) : '');
       setAudienceType(c.audience_type || (isTest ? 'emails' : 'all'));
       setAudienceTagIds(c.audience_tag_ids || []);
+      setAudienceSegmentId(c.audience_segment_id || null);
       setAudienceEmailsText((c.audience_emails || []).join('\n'));
       if (c.content_html) setSelectedTemplate('custom');
     } catch { setError(isTest ? 'Failed to load test email' : 'Failed to load campaign'); }
@@ -208,6 +212,17 @@ export default function CampaignEditor() {
         { headers: headers() }
       );
       setTags(res.data);
+    } catch {}
+  };
+
+  const loadSegments = async () => {
+    if (isTest) return;
+    try {
+      const res = await axios.get(
+        `${API_BASE}/workspaces/${workspaceId}/segments`,
+        { headers: headers() }
+      );
+      setSegments(Array.isArray(res.data) ? res.data : []);
     } catch {}
   };
 
@@ -343,7 +358,11 @@ export default function CampaignEditor() {
       } else {
         await axios.put(
           `${API_BASE}/workspaces/${workspaceId}/${resource}/${campaignId}`,
-          { audience_type: audienceType, audience_tag_ids: audienceType === 'tags' ? audienceTagIds : [] },
+          {
+            audience_type: audienceType,
+            audience_tag_ids: audienceType === 'tags' ? audienceTagIds : [],
+            audience_segment_id: audienceType === 'segment' ? audienceSegmentId : null,
+          },
           { headers: headers() }
         );
       }
@@ -903,6 +922,13 @@ export default function CampaignEditor() {
                     <div className="camp-radio__desc">Send only to contacts with specific tags</div>
                   </div>
                 </label>
+                <label className="camp-radio">
+                  <input type="radio" checked={audienceType === 'segment'} onChange={() => setAudienceType('segment')} disabled={isSent} />
+                  <div className="camp-radio__body">
+                    <div className="camp-radio__title">By Segment</div>
+                    <div className="camp-radio__desc">Send to contacts matching a behavioral segment</div>
+                  </div>
+                </label>
               </div>
 
               {audienceType === 'tags' && (
@@ -927,6 +953,29 @@ export default function CampaignEditor() {
                   )}
                 </div>
               )}
+
+              {audienceType === 'segment' && (
+                <div className="luxury-modal-field">
+                  <label className="luxury-modal-label">Select Segment</label>
+                  {segments.length === 0 ? (
+                    <p style={{ fontSize: 13, color: 'var(--text-muted)' }}>
+                      No segments yet. Create one under Segments in the sidebar.
+                    </p>
+                  ) : (
+                    <select
+                      className="luxury-modal-input"
+                      value={audienceSegmentId || ''}
+                      onChange={e => setAudienceSegmentId(e.target.value ? Number(e.target.value) : null)}
+                      disabled={isSent}
+                    >
+                      <option value="">Choose a segment…</option>
+                      {segments.map(seg => (
+                        <option key={seg.id} value={seg.id}>{seg.name}</option>
+                      ))}
+                    </select>
+                  )}
+                </div>
+              )}
             </>
           )}
 
@@ -938,7 +987,10 @@ export default function CampaignEditor() {
                 onClick={saveAudience}
                 disabled={
                   saving
-                  || (isTest ? recipientEmails.length === 0 : (audienceType === 'tags' && audienceTagIds.length === 0))
+                  || (isTest
+                    ? recipientEmails.length === 0
+                    : (audienceType === 'tags' && audienceTagIds.length === 0)
+                      || (audienceType === 'segment' && !audienceSegmentId))
                 }
               >
                 {saving ? 'Saving…' : 'Next: Review →'}
@@ -987,7 +1039,11 @@ export default function CampaignEditor() {
                       : `${recipientEmails.length} addresses`)
                   : (
                     <>
-                      {audienceType === 'all' ? 'All active contacts' : `${audienceTagIds.length} tag(s) selected`}
+                      {audienceType === 'all'
+                        ? 'All active contacts'
+                        : audienceType === 'segment'
+                          ? `Segment: ${segments.find(s => s.id === audienceSegmentId)?.name || 'Selected'}`
+                          : `${audienceTagIds.length} tag(s) selected`}
                       {audienceCountLoading
                         ? ' · Counting…'
                         : audienceCount !== null

@@ -16,7 +16,7 @@ class Newsletter extends Model
 
     protected $fillable = [
         'workspace_id', 'user_id', 'name', 'subject', 'from_name', 'from_email',
-        'reply_to', 'content_html', 'content_json', 'audience_type', 'audience_tag_ids',
+        'reply_to', 'content_html', 'content_json', 'audience_type', 'audience_tag_ids', 'audience_segment_id',
         'frequency', 'day_of_week', 'day_of_month', 'send_time', 'timezone',
         'status', 'last_run_at', 'next_run_at', 'runs_count',
     ];
@@ -44,6 +44,11 @@ class Newsletter extends Model
     public function runs(): HasMany
     {
         return $this->hasMany(NewsletterRun::class);
+    }
+
+    public function audienceSegment(): BelongsTo
+    {
+        return $this->belongsTo(Segment::class, 'audience_segment_id');
     }
 
     /**

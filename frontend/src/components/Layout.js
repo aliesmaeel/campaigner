@@ -6,7 +6,7 @@ import { SITE_NAME } from '../constants/site';
 import BrandLogo from './BrandLogo';
 import OnboardingHost, { resolveTourForHelp } from './OnboardingHost';
 import { OnboardingHelpButton } from './OnboardingTour';
-import { FaAddressBook, FaBuilding, FaBars, FaChevronRight, FaChevronDown, FaSun, FaMoon, FaEnvelope, FaPaperPlane, FaRegNewspaper, FaSignOutAlt, FaUserCircle, FaUserShield, FaUsers, FaCreditCard, FaWallet, FaChartBar, FaChartLine, FaFileInvoiceDollar, FaShieldAlt, FaPaintBrush, FaAt, FaHome, FaPlug, FaCog, FaServer, FaTag, FaVial, FaFileAlt, FaSearch } from 'react-icons/fa';
+import { FaAddressBook, FaBuilding, FaBars, FaChevronRight, FaChevronDown, FaSun, FaMoon, FaEnvelope, FaPaperPlane, FaRegNewspaper, FaSignOutAlt, FaUserCircle, FaUserShield, FaUsers, FaCreditCard, FaWallet, FaChartBar, FaChartLine, FaFileInvoiceDollar, FaShieldAlt, FaPaintBrush, FaAt, FaHome, FaPlug, FaCog, FaServer, FaTag, FaFilter, FaVial, FaFileAlt, FaSearch } from 'react-icons/fa';
 import { useTheme } from '../hooks/useTheme';
 import { useWorkspacePermissions } from '../hooks/useWorkspacePermissions';
 import { getAuthToken, isDemoMode, exitDemoSession, getDemoWorkspace, getDemoSentCampaignId } from '../utils/authToken';
@@ -155,6 +155,7 @@ const Layout = ({ children, title }) => {
     ...(wsId ? [
       { icon: FaAddressBook, label: 'Contacts', path: `/workspaces/${wsId}/contacts`, tourKey: NAV_TOUR.Contacts },
       { icon: FaTag, label: 'Tags', path: `/workspaces/${wsId}/tags` },
+      { icon: FaFilter, label: 'Segments', path: `/workspaces/${wsId}/segments` },
       {
         icon: FaPaperPlane,
         label: 'Send',
@@ -179,6 +180,9 @@ const Layout = ({ children, title }) => {
       ] : []),
       ...(demoMode || can('tags.read') ? [
         { icon: FaTag, label: 'Tags', path: `/workspaces/${wsId}/tags` },
+      ] : []),
+      ...(demoMode || can('segments.read') ? [
+        { icon: FaFilter, label: 'Segments', path: `/workspaces/${wsId}/segments` },
       ] : []),
       ...(sendChildren.length > 0 ? [{
         icon: FaPaperPlane,

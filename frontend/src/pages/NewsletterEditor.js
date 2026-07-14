@@ -45,6 +45,7 @@ export default function NewsletterEditor() {
   const [showSendNow, setShowSendNow] = useState(false);
   const [sendNowMsg, setSendNowMsg] = useState(null);
   const [tags, setTags] = useState([]);
+  const [segments, setSegments] = useState([]);
 
   const [details, setDetails] = useState({ name: '', subject: '', from_name: '', from_email: '', reply_to: '' });
 
@@ -71,6 +72,7 @@ export default function NewsletterEditor() {
 
   const [audienceType, setAudienceType] = useState('all');
   const [audienceTagIds, setAudienceTagIds] = useState([]);
+  const [audienceSegmentId, setAudienceSegmentId] = useState(null);
 
   const [recurrence, setRecurrence] = useState({
     frequency: 'weekly', day_of_week: 1, day_of_month: 1, send_time: '09:00', timezone: guessTimezone(),
@@ -86,6 +88,7 @@ export default function NewsletterEditor() {
   useEffect(() => {
     loadNewsletter();
     loadTags();
+    loadSegments();
     loadSavedTemplates();
     loadSendingStatus();
   }, [newsletterId]);
@@ -121,6 +124,7 @@ export default function NewsletterEditor() {
       setSavedJson(n.content_json ? JSON.stringify(n.content_json) : '');
       setAudienceType(n.audience_type || 'all');
       setAudienceTagIds(n.audience_tag_ids || []);
+      setAudienceSegmentId(n.audience_segment_id || null);
       setStatus(n.status || 'active');
       setRecurrence({
         frequency: n.frequency || 'weekly',
@@ -138,6 +142,13 @@ export default function NewsletterEditor() {
     try {
       const res = await axios.get(`${API_BASE}/workspaces/${workspaceId}/tags`, { headers: headers() });
       setTags(res.data);
+    } catch {}
+  };
+
+  const loadSegments = async () => {
+    try {
+      const res = await axios.get(`${API_BASE}/workspaces/${workspaceId}/segments`, { headers: headers() });
+      setSegments(Array.isArray(res.data) ? res.data : []);
     } catch {}
   };
 
@@ -209,7 +220,7 @@ export default function NewsletterEditor() {
     try {
       await axios.put(
         `${API_BASE}/workspaces/${workspaceId}/newsletters/${newsletterId}`,
-        { audience_type: audienceType, audience_tag_ids: audienceType === 'tags' ? audienceTagIds : [] },
+        { audience_type: audienceType, audience_tag_ids: audienceType === 'tags' ? audienceTagIds : [], audience_segment_id: audienceType === 'segment' ? audienceSegmentId : null },
         { headers: headers() }
       );
       setStep(3);
@@ -662,6 +673,13 @@ export default function NewsletterEditor() {
                 <div className="camp-radio__desc">Send only to contacts with specific tags</div>
               </div>
             </label>
+            <label className="camp-radio">
+              <input type="radio" checked={audienceType === 'segment'} onChange={() => setAudienceType('segment')} />
+              <div className="camp-radio__body">
+                <div className="camp-radio__title">By Segment</div>
+                <div className="camp-radio__desc">Send to contacts matching a behavioral segment</div>
+              </div>
+            </label>
           </div>
 
           {audienceType === 'tags' && (
@@ -686,9 +704,39 @@ export default function NewsletterEditor() {
             </div>
           )}
 
+          {audienceType === 'segment' && (
+            <div className="luxury-modal-field">
+              <label className="luxury-modal-label">Select Segment</label>
+              {segments.length === 0 ? (
+                <p style={{ fontSize: 13, color: 'var(--text-muted)' }}>
+                  No segments yet. Create one under Segments in the sidebar.
+                </p>
+              ) : (
+                <select
+                  className="luxury-modal-input"
+                  value={audienceSegmentId || ''}
+                  onChange={e => setAudienceSegmentId(e.target.value ? Number(e.target.value) : null)}
+                >
+                  <option value="">Choose a segment…</option>
+                  {segments.map(seg => (
+                    <option key={seg.id} value={seg.id}>{seg.name}</option>
+                  ))}
+                </select>
+              )}
+            </div>
+          )}
+
           <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: 16 }}>
             <button className="btn btn--secondary" onClick={() => setStep(1)}>← Back</button>
-            <button className="btn btn--primary" onClick={saveAudience} disabled={saving || (audienceType === 'tags' && audienceTagIds.length === 0)}>
+            <button
+              className="btn btn--primary"
+              onClick={saveAudience}
+              disabled={
+                saving
+                || (audienceType === 'tags' && audienceTagIds.length === 0)
+                || (audienceType === 'segment' && !audienceSegmentId)
+              }
+            >
               {saving ? 'Saving…' : 'Next: Schedule →'}
             </button>
           </div>
@@ -713,7 +761,13 @@ export default function NewsletterEditor() {
             </div>
             <div className="camp-review-row">
               <span className="camp-review-label">Audience</span>
-              <span className="camp-review-value">{audienceType === 'all' ? 'All active contacts' : `${audienceTagIds.length} tag(s) selected`}</span>
+              <span className="camp-review-value">
+                {audienceType === 'all'
+                  ? 'All active contacts'
+                  : audienceType === 'segment'
+                    ? `Segment: ${segments.find(s => s.id === audienceSegmentId)?.name || 'Selected'}`
+                    : `${audienceTagIds.length} tag(s) selected`}
+              </span>
             </div>
             <div className="camp-review-row">
               <span className="camp-review-label">Email Design</span>

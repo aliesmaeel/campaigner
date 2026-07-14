@@ -55,8 +55,9 @@ class NewsletterScheduler
             'content_html'     => $newsletter->content_html,
             'content_json'     => $newsletter->content_json,
             'status'           => 'draft',
-            'audience_type'    => $newsletter->audience_type,
-            'audience_tag_ids' => $newsletter->audience_tag_ids,
+            'audience_type'       => $newsletter->audience_type,
+            'audience_tag_ids'    => $newsletter->audience_tag_ids,
+            'audience_segment_id' => $newsletter->audience_segment_id,
         ]);
     }
 

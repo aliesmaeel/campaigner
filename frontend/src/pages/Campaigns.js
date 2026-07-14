@@ -391,7 +391,11 @@ export default function Campaigns() {
                       </span>
                     </td>
                     <td className="camp-cell camp-cell--muted">
-                      {c.audience_type === 'all' ? 'All contacts' : `${(c.audience_tag_ids || []).length} tag(s)`}
+                      {c.audience_type === 'all'
+                        ? 'All contacts'
+                        : c.audience_type === 'segment'
+                          ? (c.audience_segment?.name || 'Segment')
+                          : `${(c.audience_tag_ids || []).length} tag(s)`}
                     </td>
                     <td className="camp-cell camp-cell--muted">
                       {(c.status === 'sent' || c.status === 'sending' || (Number(c.sent_count) || 0) > 0) ? (

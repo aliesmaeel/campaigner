@@ -16,6 +16,7 @@ use App\Http\Controllers\EmailAssetController;
 use App\Http\Controllers\ContactDivideController;
 use App\Http\Controllers\ContactImportController;
 use App\Http\Controllers\ContactTagController;
+use App\Http\Controllers\SegmentController;
 use App\Http\Controllers\FormSubmissionController;
 use App\Http\Controllers\ApiContactController;
 use App\Http\Controllers\SiteContactMessageController;
@@ -322,6 +323,11 @@ Route::middleware(['auth:sanctum', 'set.demo.context', 'demo.readonly'])->group(
         'tags' => 'tag'
     ]);
     Route::get('workspaces/{workspace}/tags/{tag}/contacts', [ContactTagController::class, 'contacts']);
+
+    // Behavioral segments
+    Route::post('workspaces/{workspace}/segments/preview-count', [SegmentController::class, 'previewCountDraft']);
+    Route::get('workspaces/{workspace}/segments/{segment}/preview-count', [SegmentController::class, 'previewCount']);
+    Route::apiResource('workspaces.segments', SegmentController::class);
 
     // Workspace API keys & field mapping (form integrations)
     Route::get('workspaces/{workspace}/api-keys', [WorkspaceApiKeyController::class, 'index']);

@@ -16,6 +16,7 @@ const AcceptInvite     = lazy(() => import('./pages/AcceptInvite'));
 const Workspaces     = lazy(() => import('./pages/Workspaces'));
 const Contacts       = lazy(() => import('./pages/Contacts'));
 const Tags           = lazy(() => import('./pages/Tags'));
+const Segments       = lazy(() => import('./pages/Segments'));
 const Campaigns      = lazy(() => import('./pages/Campaigns'));
 const CampaignEditor = lazy(() => import('./pages/CampaignEditor'));
 const Newsletters    = lazy(() => import('./pages/Newsletters'));
@@ -73,6 +74,7 @@ function App() {
           <Route path="/workspaces" element={<RequireAuth><Workspaces /></RequireAuth>} />
           <Route path="/workspaces/:workspaceId/contacts"  element={<RequireAuth><Contacts /></RequireAuth>} />
           <Route path="/workspaces/:workspaceId/tags"     element={<RequireAuth><Tags /></RequireAuth>} />
+          <Route path="/workspaces/:workspaceId/segments" element={<RequireAuth><Segments /></RequireAuth>} />
           <Route path="/workspaces/:workspaceId/campaigns" element={<RequireAuth><Campaigns /></RequireAuth>} />
           <Route path="/workspaces/:workspaceId/campaigns/:campaignId/edit" element={<RequireAuth><CampaignEditor /></RequireAuth>} />
           <Route path="/workspaces/:workspaceId/test-emails" element={<RequireAuth><TestEmails /></RequireAuth>} />

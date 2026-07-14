@@ -68,6 +68,11 @@ class Workspace extends Model
         return $this->hasMany(ContactTag::class);
     }
 
+    public function segments()
+    {
+        return $this->hasMany(Segment::class);
+    }
+
     public function campaigns()
     {
         return $this->hasMany(Campaign::class);

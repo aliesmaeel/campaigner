@@ -401,7 +401,11 @@ export default function Newsletters() {
                     </td>
                     <td className="camp-cell camp-cell--muted">{scheduleLabel(n)}</td>
                     <td className="camp-cell camp-cell--muted">
-                      {n.audience_type === 'all' ? 'All contacts' : `${(n.audience_tag_ids || []).length} tag(s)`}
+                      {n.audience_type === 'all'
+                        ? 'All contacts'
+                        : n.audience_type === 'segment'
+                          ? (n.audience_segment?.name || 'Segment')
+                          : `${(n.audience_tag_ids || []).length} tag(s)`}
                     </td>
                     <td className="camp-cell camp-cell--muted">
                       {n.status === 'active' && n.next_run_at

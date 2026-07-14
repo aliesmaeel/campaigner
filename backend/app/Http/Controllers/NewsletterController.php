@@ -19,6 +19,8 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Validator;
+use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class NewsletterController extends Controller
@@ -28,6 +30,7 @@ class NewsletterController extends Controller
         $this->authorizeWorkspace($workspace, 'newsletters.read');
 
         $newsletters = $workspace->newsletters()
+            ->with('audienceSegment:id,name')
             ->orderBy('created_at', 'desc')
             ->paginate($request->get('per_page', 25));
 
@@ -38,7 +41,7 @@ class NewsletterController extends Controller
     {
         $this->authorizeWorkspace($workspace, 'newsletters.write');
 
-        $validator = Validator::make($request->all(), $this->rules(true));
+        $validator = Validator::make($request->all(), $this->rules(true, $workspace));
         if ($validator->fails()) {
             return response()->json(['message' => 'Validation failed', 'errors' => $validator->errors()], 422);
         }
@@ -73,7 +76,7 @@ class NewsletterController extends Controller
         $this->authorizeWorkspace($workspace, 'newsletters.write');
         $this->authorizeNewsletter($workspace, $newsletter);
 
-        $validator = Validator::make($request->all(), $this->rules(false));
+        $validator = Validator::make($request->all(), $this->rules(false, $workspace));
         if ($validator->fails()) {
             return response()->json(['message' => 'Validation failed', 'errors' => $validator->errors()], 422);
         }
@@ -163,10 +166,11 @@ class NewsletterController extends Controller
         }
 
         $probe = new NewsletterRun([
-            'workspace_id'     => $newsletter->workspace_id,
-            'from_email'       => $newsletter->from_email,
-            'audience_type'    => $newsletter->audience_type,
-            'audience_tag_ids' => $newsletter->audience_tag_ids,
+            'workspace_id'        => $newsletter->workspace_id,
+            'from_email'          => $newsletter->from_email,
+            'audience_type'       => $newsletter->audience_type,
+            'audience_tag_ids'    => $newsletter->audience_tag_ids,
+            'audience_segment_id' => $newsletter->audience_segment_id,
         ]);
         $probe->setRelation('workspace', $workspace);
 
@@ -259,7 +263,7 @@ class NewsletterController extends Controller
         );
     }
 
-    private function rules(bool $creating): array
+    private function rules(bool $creating, Workspace $workspace): array
     {
         $required = $creating ? 'required' : 'sometimes';
 
@@ -271,9 +275,14 @@ class NewsletterController extends Controller
             'reply_to'           => ['nullable', 'email', 'max:255'],
             'content_html'       => ['nullable', 'string'],
             'content_json'       => ['nullable', 'array'],
-            'audience_type'      => ['sometimes', 'in:all,tags'],
+            'audience_type'      => ['sometimes', 'in:all,tags,segment'],
             'audience_tag_ids'   => ['nullable', 'array'],
             'audience_tag_ids.*' => ['exists:contact_tags,id'],
+            'audience_segment_id' => [
+                'nullable',
+                'integer',
+                Rule::exists('segments', 'id')->where('workspace_id', $workspace->id),
+            ],
             'frequency'          => [$required, 'in:weekly,monthly'],
             'day_of_week'        => ['nullable', 'integer', 'between:0,6', 'required_if:frequency,weekly'],
             'day_of_month'       => ['nullable', 'integer', 'between:0,31', 'required_if:frequency,monthly'],
@@ -287,9 +296,28 @@ class NewsletterController extends Controller
     {
         $data = $request->only([
             'name', 'subject', 'from_name', 'from_email', 'reply_to',
-            'content_html', 'content_json', 'audience_type', 'audience_tag_ids',
+            'content_html', 'content_json', 'audience_type', 'audience_tag_ids', 'audience_segment_id',
             'frequency', 'day_of_week', 'day_of_month', 'send_time', 'timezone', 'status',
         ]);
+
+        if (array_key_exists('audience_type', $data) || array_key_exists('audience_segment_id', $data)) {
+            $audienceType = $data['audience_type'] ?? $newsletter?->audience_type ?? 'all';
+            if ($audienceType === 'segment') {
+                $data['audience_tag_ids'] = [];
+                $segmentId = $data['audience_segment_id'] ?? $newsletter?->audience_segment_id;
+                $data['audience_segment_id'] = $segmentId;
+                if (empty($segmentId)) {
+                    throw ValidationException::withMessages([
+                        'audience_segment_id' => ['Select a segment.'],
+                    ]);
+                }
+            } elseif ($audienceType === 'tags') {
+                $data['audience_segment_id'] = null;
+            } else {
+                $data['audience_segment_id'] = null;
+                $data['audience_tag_ids'] = [];
+            }
+        }
 
         if (!empty($data['content_html'])) {
             $data['content_html'] = EmailHtml::hostImagesInHtml($data['content_html'], $workspace->id);

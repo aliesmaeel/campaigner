@@ -21,7 +21,7 @@ class Campaign extends Model implements Sendable
         'workspace_id', 'user_id', 'is_test', 'name', 'subject', 'ab_enabled', 'ab_type', 'subject_b', 'ab_split_percent',
         'from_name', 'from_email',
         'reply_to', 'content_html', 'content_json', 'status', 'audience_type',
-        'audience_tag_ids', 'audience_emails', 'scheduled_at', 'scheduled_at_b', 'timezone', 'sent_at',
+        'audience_tag_ids', 'audience_segment_id', 'audience_emails', 'scheduled_at', 'scheduled_at_b', 'timezone', 'sent_at',
         'sending_started_at', 'total_recipients', 'sent_count', 'failed_count',
     ];
 
@@ -89,5 +89,10 @@ class Campaign extends Model implements Sendable
     public function user(): BelongsTo
     {
         return $this->belongsTo(User::class);
+    }
+
+    public function audienceSegment(): BelongsTo
+    {
+        return $this->belongsTo(Segment::class, 'audience_segment_id');
     }
 }

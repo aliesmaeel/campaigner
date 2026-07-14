@@ -15,6 +15,11 @@ class Permissions
     public const TAGS_WRITE  = 'tags.write';
     public const TAGS_DELETE = 'tags.delete';
 
+    // Segments (behavioral audiences)
+    public const SEGMENTS_READ   = 'segments.read';
+    public const SEGMENTS_WRITE  = 'segments.write';
+    public const SEGMENTS_DELETE = 'segments.delete';
+
     // Imports
     public const IMPORTS_READ   = 'imports.read';
     public const IMPORTS_WRITE  = 'imports.write';
@@ -85,6 +90,9 @@ class Permissions
             self::TAGS_READ,
             self::TAGS_WRITE,
             self::TAGS_DELETE,
+            self::SEGMENTS_READ,
+            self::SEGMENTS_WRITE,
+            self::SEGMENTS_DELETE,
             self::IMPORTS_READ,
             self::IMPORTS_WRITE,
             self::IMPORTS_DELETE,
@@ -137,6 +145,10 @@ class Permissions
             'tags' => [
                 'label' => 'Tags',
                 'permissions' => [self::TAGS_READ, self::TAGS_WRITE, self::TAGS_DELETE],
+            ],
+            'segments' => [
+                'label' => 'Segments',
+                'permissions' => [self::SEGMENTS_READ, self::SEGMENTS_WRITE, self::SEGMENTS_DELETE],
             ],
             'imports' => [
                 'label' => 'Imports',
@@ -203,6 +215,9 @@ class Permissions
             self::TAGS_READ => 'View tags',
             self::TAGS_WRITE => 'Create & edit tags',
             self::TAGS_DELETE => 'Delete tags',
+            self::SEGMENTS_READ => 'View segments',
+            self::SEGMENTS_WRITE => 'Create & edit segments',
+            self::SEGMENTS_DELETE => 'Delete segments',
             self::IMPORTS_READ => 'View imports',
             self::IMPORTS_WRITE => 'Run imports',
             self::IMPORTS_DELETE => 'Cancel & delete imports',
@@ -287,6 +302,7 @@ class Permissions
             'member' => [
                 self::CONTACTS_READ,
                 self::TAGS_READ,
+                self::SEGMENTS_READ,
                 self::CAMPAIGNS_READ,
                 self::NEWSLETTERS_READ,
                 self::TEST_EMAILS_READ,

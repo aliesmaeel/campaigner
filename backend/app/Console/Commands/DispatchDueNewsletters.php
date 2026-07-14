@@ -68,8 +68,9 @@ class DispatchDueNewsletters extends Command
         $probe = new NewsletterRun([
             'workspace_id'     => $newsletter->workspace_id,
             'from_email'       => $newsletter->from_email,
-            'audience_type'    => $newsletter->audience_type,
-            'audience_tag_ids' => $newsletter->audience_tag_ids,
+            'audience_type'       => $newsletter->audience_type,
+            'audience_tag_ids'    => $newsletter->audience_tag_ids,
+            'audience_segment_id' => $newsletter->audience_segment_id,
         ]);
         $probe->setRelation('workspace', $workspace);
 

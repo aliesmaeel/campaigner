@@ -22,7 +22,7 @@ class NewsletterRun extends Model implements Sendable
     protected $fillable = [
         'workspace_id', 'user_id', 'newsletter_id', 'name', 'subject',
         'from_name', 'from_email', 'reply_to', 'content_html', 'content_json',
-        'status', 'audience_type', 'audience_tag_ids',
+        'status', 'audience_type', 'audience_tag_ids', 'audience_segment_id',
         'total_recipients', 'sent_count', 'failed_count', 'sent_at',
     ];
 
