@@ -104,7 +104,7 @@ class AdminDeliverabilityController extends Controller
             'email' => 'required|email|max:255',
             'bounce_type' => 'nullable|string|max:64',
             'bounce_sub_type' => 'nullable|string|max:64',
-            'diagnostic' => 'nullable|string|max:2000',
+            'diagnostic' => 'nullable|string|max:10000',
         ]);
 
         $email = EmailSuppression::normalizeEmail($validated['email']);
