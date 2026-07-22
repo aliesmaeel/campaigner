@@ -12,6 +12,8 @@ Artisan::command('inspire', function () {
 // Runs every hour; idempotent and skips users that aren't due yet.
 Schedule::command('billing:apply-pending-changes')->hourly();
 
+Schedule::command('billing:reconcile-overage')->hourly();
+
 Schedule::command('horizon:snapshot')->everyFiveMinutes();
 
 Schedule::call(function () {

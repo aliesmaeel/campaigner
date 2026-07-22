@@ -8,6 +8,7 @@ use App\Models\Campaign;
 use App\Models\Contact;
 use App\Models\EmailSend;
 use App\Support\EmailHtml;
+use App\Support\CampaignSendGuard;
 use App\Support\SesMessageIds;
 use App\Support\SesSendPacer;
 use Illuminate\Bus\Batchable;
@@ -115,6 +116,8 @@ class SendBlastChunk implements ShouldQueue
 
         $this->refreshBlastCounts($blast);
         $this->maybeFinalizeWhenComplete($blast);
+
+        CampaignSendGuard::refreshPaygMeter($workspace);
     }
 
     private function refreshBlastCounts(Sendable $blast): void

@@ -102,13 +102,20 @@ class ProcessFormLifecycleStep implements ShouldQueue
         if ($owner) {
             $limitBlock = PlanLimits::monthlyEmailLimitBlock($owner, 1);
             if ($limitBlock) {
+                $reason = $limitBlock['reason'] ?? 'monthly_limit';
+                $error = match ($reason) {
+                    'payg_spend_cap' => "PAYG spend cap reached ({$limitBlock['used']}/{$limitBlock['limit']} on {$limitBlock['plan_name']} plan).",
+                    'payg_billing_hold' => "PAYG billing hold — overage sends blocked until invoice is resolved.",
+                    default => "Monthly email limit reached ({$limitBlock['used']}/{$limitBlock['limit']} on {$limitBlock['plan_name']} plan).",
+                };
+
                 FormLifecycleSend::create([
                     'form_lifecycle_enrollment_id' => $enrollment->id,
                     'form_lifecycle_step_id' => $step->id,
                     'contact_id' => $contact->id,
                     'email' => $contact->email,
                     'status' => 'failed',
-                    'error' => "Monthly email limit reached ({$limitBlock['used']}/{$limitBlock['limit']} on {$limitBlock['plan_name']} plan).",
+                    'error' => $error,
                     'scheduled_for' => now(),
                 ]);
 
@@ -117,9 +124,10 @@ class ProcessFormLifecycleStep implements ShouldQueue
                     'completed_at' => now(),
                 ]);
 
-                Log::warning('Form lifecycle send blocked: monthly plan email limit', [
+                Log::warning('Form lifecycle send blocked: plan email limit', [
                     'enrollment' => $enrollment->id,
                     'workspace_id' => $workspace->id,
+                    'reason' => $reason,
                     'used' => $limitBlock['used'],
                     'limit' => $limitBlock['limit'],
                 ]);
@@ -166,6 +174,8 @@ class ProcessFormLifecycleStep implements ShouldQueue
                 'ses_message_id' => SesMessageIds::fromSentMessage($sentMessage),
                 'sent_at' => now(),
             ]);
+
+            \App\Support\CampaignSendGuard::refreshPaygMeter($workspace);
         } catch (\Throwable $e) {
             $sendLog->update([
                 'status' => 'failed',

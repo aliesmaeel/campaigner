@@ -16,7 +16,7 @@ import AdminSeoPanel from '../components/AdminSeoPanel';
 const SECTION_TABS = {
   operations: ['workspaces', 'admins', 'contact-transfer', 'queue', 'deliverability', 'email-usage', 'resubscribes', 'simulator'],
   contacts: ['contact', 'proposal'],
-  billing: ['plans', 'subscriptions', 'aws-costs'],
+  billing: ['plans', 'subscriptions', 'overage', 'aws-costs'],
   marketing: ['seo'],
 };
 
@@ -34,6 +34,7 @@ const TAB_META = {
   seo: { label: 'SEO', icon: FaSearch },
   plans: { label: 'Plans', icon: FaCreditCard },
   subscriptions: { label: 'Subscriptions', icon: FaFileInvoiceDollar },
+  overage: { label: 'PAYG overage', icon: FaEnvelopeOpenText },
   'aws-costs': { label: 'AWS costs', icon: FaAws },
 };
 
@@ -87,6 +88,10 @@ const AdminPanel = () => {
   const [presenceWindow, setPresenceWindow] = useState(45);
   const [financeData, setFinanceData] = useState(null);
   const [invoiceUser, setInvoiceUser] = useState(null);
+  const [overagePrices, setOveragePrices] = useState([]);
+  const [overageReview, setOverageReview] = useState(null);
+  const [overageSaving, setOverageSaving] = useState(false);
+  const [overageForm, setOverageForm] = useState({ plan_id: '', unit_price_cents: '1', currency: 'usd' });
   const [awsCost, setAwsCost] = useState(null);
   const [awsCostError, setAwsCostError] = useState('');
   const [awsCostMonth, setAwsCostMonth] = useState(() => {
@@ -243,6 +248,55 @@ const AdminPanel = () => {
     }
   }, []);
 
+  const fetchOverage = useCallback(async () => {
+    setLoading(true);
+    setError('');
+    try {
+      const [pricesRes, reviewRes] = await Promise.all([
+        axios.get(`${API}/admin/overage-prices`, auth()),
+        axios.get(`${API}/admin/overage-review`, auth()),
+      ]);
+      setOveragePrices(pricesRes.data.data || []);
+      setOverageReview(reviewRes.data);
+      if (plans.length === 0) {
+        const pr = await axios.get(`${API}/admin/plans`, auth());
+        setPlans(pr.data || []);
+      }
+    } catch (err) {
+      setError(err.response?.data?.message || 'Failed to load overage data');
+    } finally {
+      setLoading(false);
+    }
+  }, [plans.length]);
+
+  const saveOveragePrice = async (e) => {
+    e.preventDefault();
+    setOverageSaving(true);
+    setError('');
+    try {
+      await axios.post(`${API}/admin/overage-prices`, {
+        plan_id: overageForm.plan_id === '' ? null : Number(overageForm.plan_id),
+        unit_price_cents: Number(overageForm.unit_price_cents),
+        currency: overageForm.currency || 'usd',
+        sync_stripe: true,
+      }, auth());
+      await fetchOverage();
+    } catch (err) {
+      setError(err.response?.data?.message || 'Failed to save overage price');
+    } finally {
+      setOverageSaving(false);
+    }
+  };
+
+  const syncOveragePrice = async (price) => {
+    try {
+      await axios.post(`${API}/admin/overage-prices/${price.id}/sync`, {}, auth());
+      await fetchOverage();
+    } catch (err) {
+      setError(err.response?.data?.message || 'Stripe sync failed');
+    }
+  };
+
   useEffect(() => {
     const nextTab = tabParam && SECTION_TABS[section].includes(tabParam)
       ? tabParam
@@ -267,6 +321,9 @@ const AdminPanel = () => {
     if (section === 'marketing') {
       navigate(`/admin/marketing/${key}`);
     }
+    if (section === 'billing') {
+      navigate(`/admin/billing/${key}`);
+    }
   };
 
   useEffect(() => {
@@ -274,7 +331,11 @@ const AdminPanel = () => {
     if (tab === 'admins') fetchUsers();
     if (tab === 'plans') fetchPlans();
     if (tab === 'subscriptions') fetchFinance();
-    if (tab === 'aws-costs') fetchAwsCost(awsCostMonth);
+    if (tab === 'overage') fetchOverage();
+    if (tab === 'aws-costs') {
+      fetchAwsCost(awsCostMonth);
+      fetchFinance();
+    }
     if (tab === 'queue') fetchQueue();
     if (tab === 'email-usage') fetchEmailUsage();
     if (tab === 'resubscribes') fetchResubscribes();
@@ -290,7 +351,7 @@ const AdminPanel = () => {
     if (tab === 'contact-transfer') {
       fetchWorkspaces();
     }
-  }, [tab, awsCostMonth, fetchQueue, fetchEmailUsage, fetchResubscribes, fetchContactMessages, fetchFinance, fetchAwsCost]);
+  }, [tab, awsCostMonth, fetchQueue, fetchEmailUsage, fetchResubscribes, fetchContactMessages, fetchFinance, fetchAwsCost, fetchOverage]);
 
   useEffect(() => {
     if (tab !== 'queue') return undefined;
@@ -1202,6 +1263,19 @@ const AdminPanel = () => {
       {tab === 'subscriptions' && (
         <SubscriptionsPanel data={financeData} loading={loading} onOpenInvoices={setInvoiceUser} />
       )}
+      {tab === 'overage' && (
+        <OveragePanel
+          prices={overagePrices}
+          review={overageReview}
+          plans={plans}
+          loading={loading}
+          form={overageForm}
+          setForm={setOverageForm}
+          saving={overageSaving}
+          onSave={saveOveragePrice}
+          onSync={syncOveragePrice}
+        />
+      )}
       {tab === 'aws-costs' && (
         <AwsCostPanel
           cost={awsCost}
@@ -1209,6 +1283,7 @@ const AdminPanel = () => {
           error={awsCostError}
           month={awsCostMonth}
           onMonthChange={setAwsCostMonth}
+          overageRevenue={financeData?.overage_revenue}
         />
       )}
 
@@ -1226,6 +1301,13 @@ const AdminPanel = () => {
 const currencySymbol = (c) => ({ usd: '$', gbp: '£', eur: '€' }[(c || 'usd').toLowerCase()] || '$');
 
 const formatCount = (n) => (typeof n === 'number' ? Math.round(n).toLocaleString() : '—');
+
+const formatMoneyMap = (map) => {
+  if (!map || Object.keys(map).length === 0) return '—';
+  return Object.entries(map)
+    .map(([currency, cents]) => `${currencySymbol(currency)}${(cents / 100).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`)
+    .join(' · ');
+};
 
 const EmailUsagePanel = ({ usage, loading }) => {
   if (loading && !usage) {
@@ -1293,12 +1375,13 @@ const buildMonthOptions = (count = 12) => {
   return out;
 };
 
-const AwsCostPanel = ({ cost, loading, error, month, onMonthChange }) => {
+const AwsCostPanel = ({ cost, loading, error, month, onMonthChange, overageRevenue }) => {
   const monthOptions = buildMonthOptions(12);
   const amount = cost
     ? `${(cost.unit || 'USD')} ${Number(cost.amount || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
     : '—';
   const selectedLabel = monthOptions.find(o => o.value === month)?.label || month;
+  const overageLabel = formatMoneyMap(overageRevenue);
 
   return (
     <>
@@ -1326,28 +1409,31 @@ const AwsCostPanel = ({ cost, loading, error, month, onMonthChange }) => {
       ) : loading && !cost ? (
         <div className="data-surface" style={{ padding: 24 }}>Loading…</div>
       ) : (
-        <div className="data-surface" style={{ padding: 24 }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 8 }}>
-            <FaAws style={{ fontSize: 20, color: '#ff9900' }} />
-            <span style={{ fontWeight: 600 }}>AWS spend — {selectedLabel}</span>
-            {cost?.estimated && (
-              <span style={{
-                fontSize: 11, fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.06em',
-                color: '#d97706', background: 'rgba(217,119,6,0.12)', border: '1px solid rgba(217,119,6,0.3)',
-                borderRadius: 999, padding: '2px 8px',
-              }}>
-                Estimated
-              </span>
-            )}
+        <>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: 12, marginBottom: 16 }}>
+            <Stat label={`AWS spend (${selectedLabel})`} value={amount} />
+            <Stat label="PAYG overage revenue (invoiced)" value={overageLabel} />
           </div>
-          <div style={{ fontSize: 40, fontWeight: 700, fontVariantNumeric: 'tabular-nums', fontFamily: "'Poppins', sans-serif" }}>
-            {amount}
+          <div className="data-surface" style={{ padding: 24 }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 8 }}>
+              <FaAws style={{ fontSize: 20, color: '#ff9900' }} />
+              <span style={{ fontWeight: 600 }}>SES / AWS cost vs overage margin</span>
+              {cost?.estimated && (
+                <span style={{
+                  fontSize: 11, fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.06em',
+                  color: '#d97706', background: 'rgba(217,119,6,0.12)', border: '1px solid rgba(217,119,6,0.3)',
+                  borderRadius: 999, padding: '2px 8px',
+                }}>
+                  Estimated
+                </span>
+              )}
+            </div>
+            <p style={{ marginTop: 0, marginBottom: 0, fontSize: 12, color: 'var(--text-muted)' }}>
+              Compare AWS/SES spend for the selected month with cumulative invoiced email overage revenue.
+              Overage is billed in the customer&apos;s plan currency and is not filtered to this calendar month.
+            </p>
           </div>
-          <p style={{ marginTop: 16, marginBottom: 0, fontSize: 12, color: 'var(--text-muted)' }}>
-            Total unblended cost from AWS Cost Explorer. This may differ slightly from the final invoice;
-            the current month is an estimate until the billing period closes.
-          </p>
-        </div>
+        </>
       )}
     </>
   );
@@ -1362,13 +1448,6 @@ const Stat = ({ label, value }) => (
     <div style={{ fontSize: 22, fontWeight: 700, marginTop: 4, fontVariantNumeric: 'tabular-nums', fontFamily: "'Poppins', sans-serif" }}>{value ?? '—'}</div>
   </div>
 );
-
-const formatMoneyMap = (map) => {
-  if (!map || Object.keys(map).length === 0) return '—';
-  return Object.entries(map)
-    .map(([currency, cents]) => `${currencySymbol(currency)}${(cents / 100).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`)
-    .join(' · ');
-};
 
 const planAmount = (plan) => {
   if (!plan) return '—';
@@ -1429,6 +1508,7 @@ const SubscriptionsPanel = ({ data, loading, onOpenInvoices }) => {
         <Stat label="Active subscriptions" value={formatCount(data.active_subscriptions)} />
         <Stat label="Revenue to date" value={revenueValue} />
         <Stat label="Expected next month" value={formatMoneyMap(data.expected_next_month)} />
+        <Stat label="Overage revenue" value={formatMoneyMap(data.overage_revenue)} />
       </div>
 
       {data.mrr && Object.keys(data.mrr).length > 0 && (
@@ -1457,7 +1537,7 @@ const SubscriptionsPanel = ({ data, loading, onOpenInvoices }) => {
                     <div style={{ fontWeight: 600 }}>{s.name}</div>
                     <span className="cell-truncate" title={s.email} style={{ color: 'var(--text-muted)', fontSize: 12 }}>{s.email}</span>
                   </td>
-                  <td>{s.plan?.name || '—'}</td>
+                  <td>{s.plan?.name || '—'}{s.payg_enabled ? ' · PAYG' : ''}</td>
                   <td style={{ fontVariantNumeric: 'tabular-nums' }}>{planAmount(s.plan)}</td>
                   <td><span className="role-pill role-pill--member">{s.status || '—'}</span></td>
                   <td style={{ color: 'var(--text-muted)', fontSize: 13 }}>
@@ -1668,5 +1748,169 @@ const QueueJobTable = ({ title, jobs, emptyMessage, formatJobTime, showException
     )}
   </div>
 );
+
+const OveragePanel = ({ prices, review, plans, loading, form, setForm, saving, onSave, onSync }) => {
+  if (loading && (!prices || prices.length === 0) && !review) {
+    return <div className="data-surface" style={{ padding: 24 }}>Loading…</div>;
+  }
+
+  const high = review?.high_overage || [];
+  const failed = review?.failed_charges || [];
+
+  return (
+    <>
+      <div className="camp-card" style={{ marginBottom: 16 }}>
+        <div style={{ fontWeight: 600, marginBottom: 8 }}>Set overage unit price</div>
+        <p style={{ fontSize: 13, color: 'var(--text-muted)', marginTop: 0 }}>
+          Price per email beyond included quota. Leave plan blank for the platform default.
+        </p>
+        <form onSubmit={onSave} style={{ display: 'flex', flexWrap: 'wrap', gap: 10, alignItems: 'flex-end' }}>
+          <div>
+            <label style={{ fontSize: 11, fontWeight: 600, color: 'var(--text-muted)', display: 'block', marginBottom: 4 }}>Plan</label>
+            <select
+              className="luxury-modal-input"
+              value={form.plan_id}
+              onChange={(e) => setForm({ ...form, plan_id: e.target.value })}
+            >
+              <option value="">Platform default</option>
+              {(plans || []).filter((p) => p.price_cents > 0).map((p) => (
+                <option key={p.id} value={p.id}>{p.name}</option>
+              ))}
+            </select>
+          </div>
+          <div>
+            <label style={{ fontSize: 11, fontWeight: 600, color: 'var(--text-muted)', display: 'block', marginBottom: 4 }}>Unit price (cents)</label>
+            <input
+              className="luxury-modal-input"
+              type="number"
+              min="0"
+              value={form.unit_price_cents}
+              onChange={(e) => setForm({ ...form, unit_price_cents: e.target.value })}
+              style={{ width: 120 }}
+            />
+          </div>
+          <div>
+            <label style={{ fontSize: 11, fontWeight: 600, color: 'var(--text-muted)', display: 'block', marginBottom: 4 }}>Currency</label>
+            <input
+              className="luxury-modal-input"
+              value={form.currency}
+              onChange={(e) => setForm({ ...form, currency: e.target.value })}
+              style={{ width: 80 }}
+            />
+          </div>
+          <button className="btn btn--primary btn--sm" type="submit" disabled={saving}>
+            {saving ? 'Saving…' : 'Save & sync Stripe'}
+          </button>
+        </form>
+      </div>
+
+      <div className="data-surface" style={{ overflowX: 'auto', marginBottom: 16 }}>
+        <div style={{ padding: '14px 16px', borderBottom: '1px solid var(--glass-border)', fontWeight: 600 }}>
+          Overage prices
+        </div>
+        {(!prices || prices.length === 0) ? (
+          <div style={{ padding: 24, color: 'var(--text-muted)' }}>No overage prices configured yet.</div>
+        ) : (
+          <table className="admin-table">
+            <thead>
+              <tr>
+                <th>Plan</th>
+                <th>Metric</th>
+                <th>Unit price</th>
+                <th>Stripe</th>
+                <th />
+              </tr>
+            </thead>
+            <tbody>
+              {prices.map((p) => (
+                <tr key={p.id}>
+                  <td>{p.plan?.name || 'Platform default'}</td>
+                  <td>{p.metric}</td>
+                  <td>{currencySymbol(p.currency)}{(p.unit_price_cents / 100).toFixed(2)}</td>
+                  <td style={{ fontSize: 12 }}>
+                    {p.stripe_price_id
+                      ? <span style={{ color: '#059669' }}>Synced</span>
+                      : <span style={{ color: 'var(--text-muted)' }}>Not synced</span>}
+                  </td>
+                  <td>
+                    <button className="btn btn--secondary btn--sm" onClick={() => onSync(p)}>
+                      <FaSync /> Re-sync
+                    </button>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
+      </div>
+
+      <div className="data-surface" style={{ overflowX: 'auto', marginBottom: 16 }}>
+        <div style={{ padding: '14px 16px', borderBottom: '1px solid var(--glass-border)', fontWeight: 600 }}>
+          High overage accounts
+        </div>
+        {high.length === 0 ? (
+          <div style={{ padding: 24, color: 'var(--text-muted)' }}>No overage usage this period.</div>
+        ) : (
+          <table className="admin-table">
+            <thead>
+              <tr>
+                <th>Customer</th>
+                <th>Plan</th>
+                <th>Used / included</th>
+                <th>Overage</th>
+                <th>Flags</th>
+              </tr>
+            </thead>
+            <tbody>
+              {high.map((row) => (
+                <tr key={`${row.user_id}-${row.period_start}`}>
+                  <td>
+                    <div style={{ fontWeight: 600 }}>{row.name}</div>
+                    <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>{row.email}</div>
+                  </td>
+                  <td>{row.plan || '—'}</td>
+                  <td>{row.used_quantity?.toLocaleString()} / {row.included_quantity?.toLocaleString()}</td>
+                  <td style={{ fontWeight: 700, color: '#b45309' }}>{row.overage_quantity?.toLocaleString()}</td>
+                  <td style={{ fontSize: 12 }}>
+                    {row.payg_enabled ? 'PAYG' : '—'}
+                    {row.payg_overage_blocked ? ' · blocked' : ''}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
+      </div>
+
+      {failed.length > 0 && (
+        <div className="data-surface" style={{ overflowX: 'auto' }}>
+          <div style={{ padding: '14px 16px', borderBottom: '1px solid var(--glass-border)', fontWeight: 600 }}>
+            Failed overage charges
+          </div>
+          <table className="admin-table">
+            <thead>
+              <tr>
+                <th>Customer</th>
+                <th>Qty</th>
+                <th>Amount</th>
+                <th>Period</th>
+              </tr>
+            </thead>
+            <tbody>
+              {failed.map((c) => (
+                <tr key={c.id}>
+                  <td>{c.user?.email || c.user_id}</td>
+                  <td>{c.quantity}</td>
+                  <td>${(c.amount_cents / 100).toFixed(2)}</td>
+                  <td style={{ fontSize: 12 }}>{c.period_start} → {c.period_end}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </>
+  );
+};
 
 export default AdminPanel;

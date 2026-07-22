@@ -7,6 +7,7 @@ use App\Models\Contact;
 use App\Models\EmailSend;
 use App\Models\FormLifecycleSend;
 use App\Models\User;
+use App\Services\PaygMeterService;
 use Illuminate\Support\Carbon;
 
 class PlanLimits
@@ -99,7 +100,7 @@ class PlanLimits
     }
 
     /**
-     * @return array{used: int, limit: int, remaining: int, plan_name: string}|null
+     * @return array{used: int, limit: int, remaining: int, plan_name: string, reason?: string, overage_cost_cents?: int}|null
      */
     public static function monthlyEmailLimitBlock(User $user, int $additionalSends = 1): ?array
     {
@@ -110,6 +111,23 @@ class PlanLimits
             return null;
         }
 
+        // PAYG: soft-cap — only block on spend cap or billing hold.
+        if ($user->payg_enabled) {
+            $paygBlock = app(PaygMeterService::class)->paygSendBlock($user, $additionalSends);
+            if ($paygBlock === null) {
+                return null;
+            }
+
+            return [
+                'used' => $paygBlock['used'],
+                'limit' => $paygBlock['limit'],
+                'remaining' => $paygBlock['remaining'],
+                'plan_name' => $paygBlock['plan_name'],
+                'reason' => $paygBlock['reason'],
+                'overage_cost_cents' => $paygBlock['overage_cost_cents'] ?? null,
+            ];
+        }
+
         $used = self::emailsUsedThisMonth($user);
 
         if ($used + $additionalSends > $monthlyLimit) {
@@ -118,6 +136,7 @@ class PlanLimits
                 'limit' => $monthlyLimit,
                 'remaining' => max(0, $monthlyLimit - $used),
                 'plan_name' => $limits['plan_name'],
+                'reason' => 'monthly_limit',
             ];
         }
 

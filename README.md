@@ -1,6 +1,8 @@
 # Campaigner
 
-Email-marketing SaaS. **Laravel 13** API (`backend/`) + **React 19 (CRA)** SPA (`frontend/`). MySQL, AWS SES for sending, S3 optional for storage.
+Email-marketing SaaS (**SwiftCampaign**). **Laravel 13** API (`backend/`) + **React 19 (CRA)** SPA (`frontend/`). MySQL, AWS SES for sending, S3 optional for storage.
+
+**Product overview (all features):** [`docs/app_description.md`](docs/app_description.md)
 
 This README is a **production-deploy checklist** as much as a setup guide — it captures the things that are easy to forget and have already bitten in dev.
 

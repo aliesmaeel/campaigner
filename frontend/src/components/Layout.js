@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { API_BASE } from '../config';
-import { useNavigate, useLocation, useParams } from 'react-router-dom';
+import { useNavigate, useLocation, useParams, Link } from 'react-router-dom';
 import axios from 'axios';
 import { SITE_NAME } from '../constants/site';
 import BrandLogo from './BrandLogo';
@@ -454,7 +454,11 @@ const Layout = ({ children, title }) => {
         )}
 
         {!demoMode && billing?.usage && (
-          <PlanStrip billing={billing} onManage={() => navigate('/billing/plans')} />
+          <PlanStrip
+            billing={billing}
+            userId={user?.id}
+            onManage={() => navigate('/billing/plans')}
+          />
         )}
 
         <main className="page-body">
@@ -468,7 +472,13 @@ const Layout = ({ children, title }) => {
 
 /* ---------- plan-usage subheader ---------- */
 
-const PlanStrip = ({ billing, onManage }) => {
+const paygNudgeStorageKey = (userId) => {
+  const now = new Date();
+  const ym = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+  return `payg_nudge_dismissed_${userId || 'anon'}_${ym}`;
+};
+
+const PlanStrip = ({ billing, userId, onManage }) => {
   const u = billing.usage;
   const planName = billing.plan?.name || u.plan_name || 'Free';
   const isActive = billing.subscription_status === 'active';
@@ -477,33 +487,83 @@ const PlanStrip = ({ billing, onManage }) => {
     : ((billing.customer_balance ?? 0) < 0 ? Math.abs(billing.customer_balance) / 100 : 0);
   const currency = billing.plan?.currency || 'usd';
 
+  const emailsUsed = u.emails_this_month?.used ?? 0;
+  const emailsLimit = u.emails_this_month?.limit;
+  const emailPct = emailsLimit > 0 ? emailsUsed / emailsLimit : 0;
+  const isPaidPlan = isActive && (billing.plan?.price_cents ?? 0) > 0;
+  const paygOff = !billing.payg?.payg_enabled;
+  const eligibleForNudge = isPaidPlan && paygOff && emailsLimit > 0 && emailPct >= 0.8;
+
+  const [nudgeDismissed, setNudgeDismissed] = useState(() => {
+    try {
+      return localStorage.getItem(paygNudgeStorageKey(userId)) === '1';
+    } catch {
+      return false;
+    }
+  });
+
+  useEffect(() => {
+    try {
+      setNudgeDismissed(localStorage.getItem(paygNudgeStorageKey(userId)) === '1');
+    } catch {
+      setNudgeDismissed(false);
+    }
+  }, [userId]);
+
+  const dismissNudge = () => {
+    try {
+      localStorage.setItem(paygNudgeStorageKey(userId), '1');
+    } catch { /* ignore */ }
+    setNudgeDismissed(true);
+  };
+
+  const showPaygNudge = eligibleForNudge && !nudgeDismissed;
+
   return (
-    <div style={ps.bar}>
-      <div style={ps.left}>
-        <div style={{ ...ps.pill, ...(isActive ? ps.pillPaid : ps.pillFree) }}>
-          <FaCreditCard style={{ fontSize: 11 }} />
-          {planName}
-          {isActive ? '' : ' · trial'}
+    <div>
+      <div style={ps.bar}>
+        <div style={ps.left}>
+          <div style={{ ...ps.pill, ...(isActive ? ps.pillPaid : ps.pillFree) }}>
+            <FaCreditCard style={{ fontSize: 11 }} />
+            {planName}
+            {isActive ? '' : ' · trial'}
+          </div>
+
+          {credit > 0 && (
+            <button type="button" onClick={onManage} style={ps.creditPill}
+              title="Account credit applies automatically to your next invoice">
+              <FaWallet style={{ fontSize: 11 }} />
+              {symbolFor(currency)}{credit.toFixed(2)} credit
+            </button>
+          )}
         </div>
 
-        {credit > 0 && (
-          <button type="button" onClick={onManage} style={ps.creditPill}
-            title="Account credit applies automatically to your next invoice">
-            <FaWallet style={{ fontSize: 11 }} />
-            {symbolFor(currency)}{credit.toFixed(2)} credit
-          </button>
-        )}
+        <div style={ps.metrics}>
+          <Metric label="Workspaces" used={u.workspaces.used} limit={u.workspaces.limit} />
+          <Metric label="Contacts"   used={u.contacts.used}   limit={u.contacts.limit} />
+          <Metric label="Emails / mo" used={u.emails_this_month.used} limit={u.emails_this_month.limit} />
+        </div>
+
+        <button type="button" onClick={onManage} style={ps.manage}>
+          Manage <FaChevronRight style={{ fontSize: 10 }} />
+        </button>
       </div>
 
-      <div style={ps.metrics}>
-        <Metric label="Workspaces" used={u.workspaces.used} limit={u.workspaces.limit} />
-        <Metric label="Contacts"   used={u.contacts.used}   limit={u.contacts.limit} />
-        <Metric label="Emails / mo" used={u.emails_this_month.used} limit={u.emails_this_month.limit} />
-      </div>
-
-      <button type="button" onClick={onManage} style={ps.manage}>
-        Manage <FaChevronRight style={{ fontSize: 10 }} />
-      </button>
+      {showPaygNudge && (
+        <div style={ps.nudge} role="status">
+          <span style={ps.nudgeText}>
+            You’ve used 80%+ of your included emails. Enable Pay-As-You-Go to keep sending past your quota.
+          </span>
+          <div style={ps.nudgeActions}>
+            <Link to="/billing/subscription" style={ps.nudgeCta}>
+              Enable PAYG
+            </Link>
+            <button type="button" onClick={dismissNudge} style={ps.nudgeDismiss} aria-label="Dismiss" title="Dismiss">
+              ×
+            </button>
+          </div>
+        </div>
+      )}
     </div>
   );
 };
@@ -579,6 +639,50 @@ const ps = {
     background: 'transparent', border: '1px solid var(--border)',
     color: 'var(--text-primary)', cursor: 'pointer',
     padding: '6px 12px', borderRadius: 8, fontSize: 12, fontWeight: 600,
+  },
+
+  nudge: {
+    display: 'flex',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 12,
+    flexWrap: 'wrap',
+    padding: '8px 20px',
+    background: 'rgba(245,158,11,0.1)',
+    borderBottom: '1px solid rgba(245,158,11,0.28)',
+    fontSize: 13,
+    color: 'var(--text-primary)',
+  },
+  nudgeText: { flex: 1, minWidth: 200, lineHeight: 1.4 },
+  nudgeActions: { display: 'inline-flex', alignItems: 'center', gap: 8 },
+  nudgeCta: {
+    display: 'inline-flex',
+    alignItems: 'center',
+    background: '#b45309',
+    color: '#fff',
+    border: 'none',
+    borderRadius: 8,
+    padding: '6px 12px',
+    fontSize: 12,
+    fontWeight: 700,
+    cursor: 'pointer',
+    textDecoration: 'none',
+  },
+  nudgeDismiss: {
+    display: 'inline-flex',
+    alignItems: 'center',
+    justifyContent: 'center',
+    width: 28,
+    height: 28,
+    padding: 0,
+    background: 'rgba(180,83,9,0.12)',
+    border: '1px solid rgba(180,83,9,0.4)',
+    borderRadius: 8,
+    color: '#92400e',
+    cursor: 'pointer',
+    fontSize: 18,
+    fontWeight: 700,
+    lineHeight: 1,
   },
 };
 

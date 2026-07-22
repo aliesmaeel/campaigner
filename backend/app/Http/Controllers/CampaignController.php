@@ -645,10 +645,18 @@ class CampaignController extends Controller
         }
 
         $noun = $this->isTestMode ? 'test email' : 'campaign';
+        $reason = $info['reason'] ?? 'monthly_limit';
+
+        $message = match ($reason) {
+            'payg_spend_cap' => "Sending this {$noun} would exceed your PAYG spend cap. You have used {$info['used']} of {$info['limit']} included emails; raise your spend cap or wait for the next billing period.",
+            'payg_billing_hold' => "Email overage billing failed previously, so further overage sends are on hold. Resolve the unpaid invoice or contact support.",
+            default => "Sending this {$noun} would exceed your monthly email limit ({$info['limit']}) on the {$info['plan_name']} plan. You have {$info['remaining']} email(s) left and this {$noun} would send to {$info['audience']} recipient(s). Upgrade your plan or enable Pay-As-You-Go to send more.",
+        };
 
         return response()->json([
-            'message' => "Sending this {$noun} would exceed your monthly email limit ({$info['limit']}) on the {$info['plan_name']} plan. You have {$info['remaining']} email(s) left and this {$noun} would send to {$info['audience']} recipient(s). Upgrade your plan to send more.",
+            'message' => $message,
             'limit_reached' => 'emails_per_month',
+            'reason' => $reason,
             'used' => $info['used'],
             'limit' => $info['limit'],
             'audience' => $info['audience'],

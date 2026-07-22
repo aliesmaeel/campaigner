@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\OverageCharge;
 use App\Models\User;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Facades\Cache;
@@ -54,6 +55,7 @@ class AdminFinanceController extends Controller
         }
 
         [$revenueToDate, $revenueError] = $this->revenueToDate();
+        $overageRevenue = $this->overageRevenueByCurrency();
 
         return response()->json([
             'stripe_mode' => $this->stripeMode(),
@@ -62,6 +64,7 @@ class AdminFinanceController extends Controller
             'expected_next_month' => $this->sortByCurrency($expected),
             'revenue_to_date' => $revenueToDate,
             'revenue_error' => $revenueError,
+            'overage_revenue' => $this->sortByCurrency($overageRevenue),
             'subscriptions' => $subscribers->map(fn (User $u) => [
                 'id' => $u->id,
                 'name' => $u->name,
@@ -70,6 +73,7 @@ class AdminFinanceController extends Controller
                 'current_period_end' => $u->current_period_end,
                 'canceled_at' => $u->canceled_at,
                 'next_plan_name' => $u->nextPlan?->name,
+                'payg_enabled' => (bool) $u->payg_enabled,
                 'plan' => $u->plan ? [
                     'name' => $u->plan->name,
                     'price_cents' => $u->plan->price_cents,
@@ -78,6 +82,25 @@ class AdminFinanceController extends Controller
                 ] : null,
             ])->values(),
         ]);
+    }
+
+    /**
+     * Sum of invoiced overage charges by plan currency (falls back to usd).
+     */
+    private function overageRevenueByCurrency(): array
+    {
+        $rows = OverageCharge::query()
+            ->where('status', OverageCharge::STATUS_INVOICED)
+            ->with('user.plan:id,currency')
+            ->get();
+
+        $byCurrency = [];
+        foreach ($rows as $charge) {
+            $currency = strtolower($charge->user?->plan?->currency ?: 'usd');
+            $byCurrency[$currency] = ($byCurrency[$currency] ?? 0) + (int) $charge->amount_cents;
+        }
+
+        return $byCurrency;
     }
 
     /**

@@ -15,6 +15,7 @@ use Laravel\Sanctum\HasApiTokens;
     'name', 'email', 'password', 'is_super_admin', 'google_id', 'avatar_url', 'email_verified_at',
     'plan_id', 'billing_interval', 'next_plan_id', 'stripe_customer_id', 'stripe_subscription_id', 'subscription_status',
     'current_period_end', 'last_plan_change_at', 'canceled_at',
+    'payg_enabled', 'payg_spend_cap_cents', 'payg_overage_blocked',
     'ses_sender_email', 'ses_sender_name', 'ses_domain', 'ses_verified', 'ses_configuration_set',
     'last_active_at',
 ])]
@@ -70,6 +71,21 @@ class User extends Authenticatable implements MustVerifyEmail
         return $this->belongsTo(Plan::class, 'next_plan_id');
     }
 
+    public function usageMeters()
+    {
+        return $this->hasMany(UsageMeter::class);
+    }
+
+    public function overageCharges()
+    {
+        return $this->hasMany(OverageCharge::class);
+    }
+
+    public function credits()
+    {
+        return $this->hasMany(UserCredit::class);
+    }
+
     /**
      * Get the attributes that should be cast.
      *
@@ -86,6 +102,9 @@ class User extends Authenticatable implements MustVerifyEmail
             'last_plan_change_at' => 'datetime',
             'canceled_at' => 'datetime',
             'last_active_at' => 'datetime',
+            'payg_enabled' => 'boolean',
+            'payg_spend_cap_cents' => 'integer',
+            'payg_overage_blocked' => 'boolean',
         ];
     }
 }

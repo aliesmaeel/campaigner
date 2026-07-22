@@ -4,6 +4,7 @@ namespace App\Support;
 
 use App\Contracts\Sendable;
 use App\Models\Workspace;
+use App\Services\PaygMeterService;
 
 class CampaignSendGuard
 {
@@ -12,7 +13,8 @@ class CampaignSendGuard
      * or null when sending is allowed. Used by both the controller (to build
      * JSON errors) and the newsletter scheduler (to skip + log occurrences).
      *
-     * Possible reasons: ses_not_verified, from_email_mismatch, no_recipients, monthly_limit
+     * Possible reasons: ses_not_verified, from_email_mismatch, no_recipients,
+     * monthly_limit, payg_spend_cap, payg_billing_hold
      */
     public static function blockReason(Workspace $workspace, Sendable $blast): ?string
     {
@@ -28,18 +30,19 @@ class CampaignSendGuard
             return 'no_recipients';
         }
 
-        if (self::monthlyLimitInfo($workspace, $blast) !== null) {
-            return 'monthly_limit';
+        $info = self::monthlyLimitInfo($workspace, $blast);
+        if ($info !== null) {
+            return $info['reason'] ?? 'monthly_limit';
         }
 
         return null;
     }
 
     /**
-     * When sending the blast would exceed the owner's monthly email limit,
-     * returns the limit context; otherwise null.
+     * When sending the blast would exceed the owner's monthly email limit
+     * (or PAYG spend/billing hold), returns the limit context; otherwise null.
      *
-     * @return array{used:int,limit:int,remaining:int,audience:int,plan_name:string}|null
+     * @return array{used:int,limit:int,remaining:int,audience:int,plan_name:string,reason?:string,overage_cost_cents?:int}|null
      */
     public static function monthlyLimitInfo(Workspace $workspace, Sendable $blast): ?array
     {
@@ -48,25 +51,33 @@ class CampaignSendGuard
             return null;
         }
 
-        $limits = PlanLimits::for($owner);
-        $monthlyLimit = $limits['emails_per_month_limit'];
-        if ($monthlyLimit === null) {
+        $audience = PlanLimits::recipientsForCampaign($blast);
+        $block = PlanLimits::monthlyEmailLimitBlock($owner, max(1, $audience));
+        if ($block === null) {
             return null;
         }
 
-        $used = PlanLimits::emailsUsedThisMonth($owner);
-        $audience = PlanLimits::recipientsForCampaign($blast);
+        return [
+            'used' => $block['used'],
+            'limit' => $block['limit'],
+            'remaining' => $block['remaining'],
+            'audience' => $audience,
+            'plan_name' => $block['plan_name'],
+            'reason' => $block['reason'] ?? 'monthly_limit',
+            'overage_cost_cents' => $block['overage_cost_cents'] ?? null,
+        ];
+    }
 
-        if (($used + $audience) > $monthlyLimit) {
-            return [
-                'used'      => $used,
-                'limit'     => $monthlyLimit,
-                'remaining' => max(0, $monthlyLimit - $used),
-                'audience'  => $audience,
-                'plan_name' => $limits['plan_name'],
-            ];
+    /**
+     * After sends are recorded, refresh PAYG meters for the workspace owner.
+     */
+    public static function refreshPaygMeter(Workspace $workspace): void
+    {
+        $owner = $workspace->owner;
+        if (!$owner || !$owner->payg_enabled) {
+            return;
         }
 
-        return null;
+        app(PaygMeterService::class)->syncMeterFromActualUsage($owner);
     }
 }

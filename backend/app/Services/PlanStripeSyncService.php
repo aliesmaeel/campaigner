@@ -2,7 +2,9 @@
 
 namespace App\Services;
 
+use App\Models\OveragePrice;
 use App\Models\Plan;
+use App\Models\UsageMeter;
 use Stripe\StripeClient;
 
 class PlanStripeSyncService
@@ -55,5 +57,53 @@ class PlanStripeSyncService
         $plan->save();
 
         return $plan->fresh();
+    }
+
+    /**
+     * Sync an overage unit price to a Stripe one-time price (used as rate reference
+     * when creating invoice items). Recreates the price when unit amount changes.
+     */
+    public function syncOveragePrice(OveragePrice $overagePrice): OveragePrice
+    {
+        $secret = config('services.stripe.secret');
+        if (!$secret) {
+            throw new \RuntimeException('Stripe secret key not configured');
+        }
+
+        $stripe = new StripeClient($secret);
+        $plan = $overagePrice->plan;
+        $productId = $plan?->stripe_product_id;
+
+        if (!$productId) {
+            $product = $stripe->products->create([
+                'name' => $plan
+                    ? "{$plan->name} email overage"
+                    : 'Email overage (platform default)',
+                'metadata' => [
+                    'overage_price_id' => (string) $overagePrice->id,
+                    'plan_id' => $plan ? (string) $plan->id : 'default',
+                    'metric' => $overagePrice->metric,
+                ],
+            ]);
+            $productId = $product->id;
+        }
+
+        // Stripe prices are immutable — create a new one whenever missing or we need a fresh ID.
+        if (!$overagePrice->stripe_price_id) {
+            $price = $stripe->prices->create([
+                'product' => $productId,
+                'unit_amount' => $overagePrice->unit_price_cents,
+                'currency' => $overagePrice->currency ?: 'usd',
+                'metadata' => [
+                    'overage_price_id' => (string) $overagePrice->id,
+                    'metric' => $overagePrice->metric ?: UsageMeter::METRIC_EMAILS_SENT,
+                    'type' => 'overage',
+                ],
+            ]);
+            $overagePrice->stripe_price_id = $price->id;
+            $overagePrice->save();
+        }
+
+        return $overagePrice->fresh();
     }
 }

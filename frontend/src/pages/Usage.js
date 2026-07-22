@@ -41,6 +41,12 @@ export default function Usage() {
 
   const isActive = billing.subscription_status === 'active';
   const planName = billing.plan?.name || u.plan_name || 'Free';
+  const payg = billing.payg;
+  const paygOn = !!payg?.payg_enabled;
+  const sym = ({ usd: '$', gbp: '£', eur: '€' }[(payg?.overage_currency || billing.plan?.currency || 'usd').toLowerCase()]) || '$';
+  const emailsUsed = paygOn && payg?.meter ? payg.meter.used_quantity : u.emails_this_month.used;
+  const emailsLimit = paygOn && payg?.meter ? payg.meter.included_quantity : u.emails_this_month.limit;
+  const overageQty = paygOn ? (payg?.meter?.overage_quantity || 0) : 0;
 
   return (
     <Layout title="Usage">
@@ -55,6 +61,11 @@ export default function Usage() {
               {isActive
                 ? <span style={S.activePill}><FaCheckCircle style={{ fontSize: 10 }} /> Active</span>
                 : <span style={S.trialPill}>Free tier</span>}
+              {paygOn && (
+                <span style={{ ...S.activePill, background: 'rgba(37,99,235,0.12)', color: '#2563EB', borderColor: 'rgba(37,99,235,0.3)' }}>
+                  PAYG
+                </span>
+              )}
             </div>
             {billing.current_period_end && isActive && (
               <div style={{ fontSize: 13, color: 'var(--text-muted)', marginTop: 4 }}>
@@ -83,12 +94,33 @@ export default function Usage() {
           />
           <UsageCard
             icon={<FaEnvelope />}
-            label="Emails this month"
-            used={u.emails_this_month.used}
-            limit={u.emails_this_month.limit}
-            hint="Campaigns plus form automation emails. Resets on the 1st of every month."
+            label={paygOn ? 'Emails this period' : 'Emails this month'}
+            used={emailsUsed}
+            limit={emailsLimit}
+            hint={paygOn
+              ? `Included quota${overageQty > 0 ? ` · ${overageQty.toLocaleString()} overage` : ''}${payg?.overage_accrued_cents ? ` · ${sym}${(payg.overage_accrued_cents / 100).toFixed(2)} accrued` : ''}. Soft-capped with PAYG.`
+              : 'Campaigns plus form automation emails. Resets on the 1st of every month.'}
+            paygOverage={paygOn && overageQty > 0}
+            creditBalance={paygOn ? payg?.local_credit_cents : null}
+            currencySym={sym}
           />
         </div>
+
+        {paygOn && (
+          <div className="camp-card" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 16, flexWrap: 'wrap' }}>
+            <div>
+              <div style={{ fontWeight: 600, color: 'var(--text-primary)' }}>Pay-as-you-go is on</div>
+              <div style={{ fontSize: 13, color: 'var(--text-muted)', marginTop: 2 }}>
+                Overage rate {payg?.overage_unit_price_cents != null ? `${sym}${(payg.overage_unit_price_cents / 100).toFixed(2)}/email` : '—'}.
+                {payg?.effective_spend_cap_cents > 0 && ` Spend ceiling ${sym}${(payg.effective_spend_cap_cents / 100).toFixed(2)}.`}
+                {' '}Manage in Subscription.
+              </div>
+            </div>
+            <Link to="/billing/subscription" style={{ display: 'inline-flex', alignItems: 'center', gap: 6, color: 'var(--accent, #2563EB)', fontWeight: 600, fontSize: 14 }}>
+              PAYG settings <FaArrowRight style={{ fontSize: 11 }} />
+            </Link>
+          </div>
+        )}
 
         {/* Footer hint */}
         {!demoMode && (
@@ -96,7 +128,7 @@ export default function Usage() {
           <div>
             <div style={{ fontWeight: 600, color: 'var(--text-primary)' }}>Need more capacity?</div>
             <div style={{ fontSize: 13, color: 'var(--text-muted)', marginTop: 2 }}>
-              Upgrade your plan anytime — Stripe credits the unused portion of your current plan automatically.
+              Upgrade your plan anytime — or enable Pay-As-You-Go for email overage without changing contact limits.
             </div>
           </div>
           <Link to="/billing/plans" style={{ display: 'inline-flex', alignItems: 'center', gap: 6, color: 'var(--accent, #2563EB)', fontWeight: 600, fontSize: 14 }}>
@@ -109,18 +141,18 @@ export default function Usage() {
   );
 }
 
-const UsageCard = ({ icon, label, used, limit, hint }) => {
+const UsageCard = ({ icon, label, used, limit, hint, paygOverage, creditBalance, currencySym }) => {
   const unlimited = limit === null || limit === undefined;
-  const pct = unlimited ? 0 : Math.min(100, Math.round((used / limit) * 100));
-  const danger = !unlimited && used >= limit;
+  const pct = unlimited ? 0 : Math.min(100, Math.round((used / Math.max(limit, 1)) * 100));
+  const danger = !unlimited && used >= limit && !paygOverage;
   const warn = !unlimited && pct >= 80 && !danger;
-  const color = danger ? '#dc2626' : warn ? '#d97706' : 'var(--accent, #2563EB)';
+  const color = paygOverage ? '#d97706' : danger ? '#dc2626' : warn ? '#d97706' : 'var(--accent, #2563EB)';
   const remaining = unlimited ? null : Math.max(0, limit - used);
 
   return (
     <div className="camp-card" style={S.card}>
       <div style={S.cardHeader}>
-        <div style={{ ...S.iconWrap, background: danger ? 'rgba(239,68,68,0.12)' : warn ? 'rgba(245,158,11,0.12)' : 'rgba(37,99,235,0.10)', color }}>
+        <div style={{ ...S.iconWrap, background: danger ? 'rgba(239,68,68,0.12)' : warn || paygOverage ? 'rgba(245,158,11,0.12)' : 'rgba(37,99,235,0.10)', color }}>
           {icon}
         </div>
         <div style={{ flex: 1 }}>
@@ -135,7 +167,7 @@ const UsageCard = ({ icon, label, used, limit, hint }) => {
       <div style={S.track}>
         <div style={{
           height: '100%',
-          width: unlimited ? '12%' : `${pct}%`,
+          width: unlimited ? '12%' : `${Math.min(100, pct)}%`,
           background: unlimited ? 'rgba(16,185,129,0.5)' : color,
           borderRadius: 999, transition: 'width 200ms',
         }} />
@@ -144,14 +176,20 @@ const UsageCard = ({ icon, label, used, limit, hint }) => {
       <div style={S.cardFooter}>
         {unlimited ? (
           <span style={{ color: '#059669' }}>Unlimited on your plan</span>
+        ) : paygOverage ? (
+          <span style={{ color: '#b45309' }}>Past included quota — overage billing active</span>
         ) : danger ? (
-          <span style={{ color: '#dc2626' }}>Limit reached — upgrade to add more</span>
+          <span style={{ color: '#dc2626' }}>Limit reached — upgrade or enable PAYG</span>
         ) : warn ? (
           <span style={{ color: '#b45309' }}>{remaining.toLocaleString()} remaining</span>
         ) : (
           <span style={{ color: 'var(--text-muted)' }}>{remaining.toLocaleString()} remaining</span>
         )}
       </div>
+
+      {creditBalance != null && creditBalance > 0 && (
+        <div style={S.hint}>Account credits on file: {currencySym}{(creditBalance / 100).toFixed(2)}</div>
+      )}
 
       {hint && <div style={S.hint}>{hint}</div>}
     </div>

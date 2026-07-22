@@ -69,6 +69,18 @@ class DemoUsage
                     'from_integrations' => 0,
                 ],
             ],
+            'payg' => [
+                'payg_enabled' => false,
+                'payg_spend_cap_cents' => null,
+                'max_spend_cap_cents' => 0,
+                'effective_spend_cap_cents' => 0,
+                'payg_overage_blocked' => false,
+                'overage_unit_price_cents' => null,
+                'overage_currency' => 'usd',
+                'overage_accrued_cents' => 0,
+                'local_credit_cents' => 0,
+                'meter' => null,
+            ],
         ];
     }
 

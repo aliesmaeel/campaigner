@@ -192,9 +192,17 @@ class NewsletterController extends Controller
 
         $limitInfo = CampaignSendGuard::monthlyLimitInfo($workspace, $probe);
         if ($limitInfo !== null) {
+            $reason = $limitInfo['reason'] ?? 'monthly_limit';
+            $message = match ($reason) {
+                'payg_spend_cap' => "Sending this newsletter would exceed your PAYG spend cap. Raise your spend cap or wait for the next billing period.",
+                'payg_billing_hold' => "Email overage billing failed previously, so further overage sends are on hold. Resolve the unpaid invoice or contact support.",
+                default => "Sending this newsletter would exceed your monthly email limit ({$limitInfo['limit']}) on the {$limitInfo['plan_name']} plan. You have {$limitInfo['remaining']} email(s) left and this send would reach {$limitInfo['audience']} contacts. Upgrade your plan or enable Pay-As-You-Go to send more.",
+            };
+
             return response()->json([
-                'message'       => "Sending this newsletter would exceed your monthly email limit ({$limitInfo['limit']}) on the {$limitInfo['plan_name']} plan. You have {$limitInfo['remaining']} email(s) left and this send would reach {$limitInfo['audience']} contacts. Upgrade your plan to send more.",
+                'message'       => $message,
                 'limit_reached' => 'emails_per_month',
+                'reason'        => $reason,
                 'used'          => $limitInfo['used'],
                 'limit'         => $limitInfo['limit'],
                 'audience'      => $limitInfo['audience'],

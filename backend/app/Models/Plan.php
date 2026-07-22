@@ -45,6 +45,11 @@ class Plan extends Model
         return $this->hasMany(User::class);
     }
 
+    public function overagePrices()
+    {
+        return $this->hasMany(OveragePrice::class);
+    }
+
     public function getPriceAttribute(): float
     {
         return $this->price_cents / 100;

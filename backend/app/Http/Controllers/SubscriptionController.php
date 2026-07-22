@@ -264,6 +264,127 @@ class SubscriptionController extends Controller
             'customer_balance' => $balance,
             'available_credit' => $availableCredit,
             'usage' => PlanLimits::usage($user),
+            'payg' => app(\App\Services\PaygMeterService::class)->statusPayload($user),
+        ]);
+    }
+
+    /**
+     * Preview enabling PAYG (confirmation dialog data).
+     */
+    public function previewPayg(Request $request)
+    {
+        $this->authorizeAccountPermission('billing.write');
+        $user = $request->user()->fresh()->load('plan');
+
+        if (Demo::isDemoUser($user)) {
+            return response()->json(['message' => 'PAYG is not available in demo mode.'], 422);
+        }
+
+        if ($user->subscription_status !== 'active' || !$user->plan || (int) $user->plan->price_cents === 0) {
+            return response()->json(['message' => 'PAYG requires an active paid plan.'], 422);
+        }
+
+        $payg = app(\App\Services\PaygMeterService::class);
+        $unusedCredit = $payg->estimateUnusedPrepaidCents($user);
+        $price = $payg->resolveOveragePrice($user);
+        $usage = PlanLimits::usage($user);
+        $emails = $usage['emails_this_month'];
+
+        return response()->json([
+            'overage_unit_price_cents' => $price?->unit_price_cents,
+            'overage_currency' => $price?->currency ?? ($user->plan->currency ?? 'usd'),
+            'emails_used' => $emails['used'],
+            'emails_included' => $emails['limit'],
+            'emails_remaining' => max(0, ($emails['limit'] ?? 0) - ($emails['used'] ?? 0)),
+            'unused_prepaid_credit_cents' => $unusedCredit,
+            'will_apply_conversion_credit' => $unusedCredit > 0,
+            'payg_spend_cap_cents' => $user->payg_spend_cap_cents,
+            'max_spend_cap_cents' => $payg->maxSpendCapCents($user),
+            'effective_spend_cap_cents' => $payg->effectiveSpendCapCents($user),
+        ]);
+    }
+
+    /**
+     * Enable / disable PAYG and optional spend cap.
+     */
+    public function updatePayg(Request $request)
+    {
+        $this->authorizeAccountPermission('billing.write');
+        $user = $request->user()->fresh()->load('plan');
+
+        if (Demo::isDemoUser($user)) {
+            return response()->json(['message' => 'PAYG is not available in demo mode.'], 422);
+        }
+
+        $data = $request->validate([
+            'payg_enabled' => 'required|boolean',
+            'payg_spend_cap_cents' => 'nullable|integer|min:0',
+            'apply_conversion_credit' => 'nullable|boolean',
+        ]);
+
+        $enabling = $data['payg_enabled'] && !$user->payg_enabled;
+
+        if ($data['payg_enabled']) {
+            if ($user->subscription_status !== 'active' || !$user->plan || (int) $user->plan->price_cents === 0) {
+                return response()->json(['message' => 'PAYG requires an active paid plan.'], 422);
+            }
+            $price = app(\App\Services\PaygMeterService::class)->resolveOveragePrice($user);
+            if (!$price) {
+                return response()->json(['message' => 'Overage pricing is not configured yet. Contact support.'], 422);
+            }
+        }
+
+        $payg = app(\App\Services\PaygMeterService::class);
+        $maxCap = $payg->maxSpendCapCents($user);
+
+        if (
+            $data['payg_enabled']
+            && array_key_exists('payg_spend_cap_cents', $data)
+            && $data['payg_spend_cap_cents'] !== null
+            && (int) $data['payg_spend_cap_cents'] > $maxCap
+        ) {
+            $maxDollars = number_format($maxCap / 100, 2);
+            return response()->json([
+                'message' => "Spend cap cannot exceed \${$maxDollars} (2× your monthly plan price).",
+                'max_spend_cap_cents' => $maxCap,
+            ], 422);
+        }
+
+        $creditRecord = null;
+        $creditedCents = 0;
+
+        if ($enabling && ($data['apply_conversion_credit'] ?? false)) {
+            $creditedCents = $payg->estimateUnusedPrepaidCents($user);
+            if ($creditedCents > 0) {
+                try {
+                    $creditRecord = $payg->applyPlanConversionCredit($user, $creditedCents, $this->stripe());
+                } catch (\Throwable $e) {
+                    return response()->json([
+                        'message' => 'Could not apply conversion credit: ' . $e->getMessage(),
+                    ], 502);
+                }
+            }
+        }
+
+        $user->update([
+            'payg_enabled' => $data['payg_enabled'],
+            'payg_spend_cap_cents' => $data['payg_enabled']
+                ? (array_key_exists('payg_spend_cap_cents', $data)
+                    ? $data['payg_spend_cap_cents']
+                    : $user->payg_spend_cap_cents)
+                : $user->payg_spend_cap_cents,
+        ]);
+
+        if ($data['payg_enabled']) {
+            $payg->syncMeterFromActualUsage($user->fresh());
+        }
+
+        return response()->json([
+            'message' => $data['payg_enabled']
+                ? 'Pay-as-you-go enabled for email overage.'
+                : 'Pay-as-you-go disabled. Monthly email quota hard cap applies again.',
+            'payg' => $payg->statusPayload($user->fresh()->load('plan')),
+            'conversion_credit_cents' => $creditRecord ? $creditedCents : 0,
         ]);
     }
 
@@ -616,6 +737,13 @@ class SubscriptionController extends Controller
                 case 'invoice.created':
                     $this->handleInvoiceCreated($event->data->object);
                     break;
+                case 'invoice.payment_failed':
+                    $this->handleInvoicePaymentFailed($event->data->object);
+                    break;
+                case 'invoice.payment_succeeded':
+                case 'invoice.paid':
+                    $this->handleInvoicePaymentSucceeded($event->data->object);
+                    break;
             }
         } catch (\Throwable $e) {
             Log::error('Stripe webhook handler error: ' . $e->getMessage(), ['type' => $event->type]);
@@ -623,6 +751,34 @@ class SubscriptionController extends Controller
         }
 
         return response()->json(['received' => true]);
+    }
+
+    private function handleInvoicePaymentFailed($invoice): void
+    {
+        $user = $this->userFromInvoice($invoice);
+        if (!$user || !$user->payg_enabled) {
+            return;
+        }
+        $user->update(['payg_overage_blocked' => true]);
+    }
+
+    private function handleInvoicePaymentSucceeded($invoice): void
+    {
+        $user = $this->userFromInvoice($invoice);
+        if (!$user || !$user->payg_overage_blocked) {
+            return;
+        }
+        $user->update(['payg_overage_blocked' => false]);
+    }
+
+    private function userFromInvoice($invoice): ?User
+    {
+        $customerId = $invoice->customer ?? null;
+        if (!$customerId) {
+            return null;
+        }
+
+        return User::where('stripe_customer_id', $customerId)->first();
     }
 
     private function handleCheckoutCompleted($session): void

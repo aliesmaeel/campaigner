@@ -62,7 +62,7 @@ class DispatchScheduledCampaigns extends Command
 
         $reason = CampaignSendGuard::blockReason($workspace, $campaign);
         // Wave A already reserved the full audience against the monthly cap.
-        if ($reason === 'monthly_limit' && $onlyVariant === 'b') {
+        if (in_array($reason, ['monthly_limit', 'payg_spend_cap', 'payg_billing_hold'], true) && $onlyVariant === 'b') {
             $reason = null;
         }
         if ($reason !== null) {

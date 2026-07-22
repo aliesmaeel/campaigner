@@ -136,6 +136,12 @@ Route::middleware(['auth:sanctum', 'set.demo.context', 'demo.readonly'])->group(
         Route::delete('/plans/{plan}', [\App\Http\Controllers\PlanController::class, 'destroy']);
         Route::post('/plans/{plan}/sync', [\App\Http\Controllers\PlanController::class, 'syncToStripe']);
 
+        // PAYG overage prices + review
+        Route::get('/overage-prices', [\App\Http\Controllers\AdminOverageController::class, 'prices']);
+        Route::post('/overage-prices', [\App\Http\Controllers\AdminOverageController::class, 'upsertPrice']);
+        Route::post('/overage-prices/{overagePrice}/sync', [\App\Http\Controllers\AdminOverageController::class, 'syncPrice']);
+        Route::get('/overage-review', [\App\Http\Controllers\AdminOverageController::class, 'review']);
+
         // Subscription cancellation on behalf of a customer (support flow)
         Route::post('/users/{user}/cancel-subscription', [\App\Http\Controllers\SubscriptionController::class, 'adminCancelSubscription']);
         Route::get('/users/{user}/invoices', [\App\Http\Controllers\SubscriptionController::class, 'adminUserInvoices']);
@@ -202,6 +208,8 @@ Route::middleware(['auth:sanctum', 'set.demo.context', 'demo.readonly'])->group(
     Route::post('/billing/reactivate', [\App\Http\Controllers\SubscriptionController::class, 'reactivate']);
     Route::post('/billing/cancel-scheduled-change', [\App\Http\Controllers\SubscriptionController::class, 'cancelScheduledChange']);
     Route::get('/billing/invoices', [\App\Http\Controllers\SubscriptionController::class, 'invoices']);
+    Route::get('/billing/payg/preview', [\App\Http\Controllers\SubscriptionController::class, 'previewPayg']);
+    Route::patch('/billing/payg', [\App\Http\Controllers\SubscriptionController::class, 'updatePayg']);
 
     Route::apiResource('workspaces', WorkspaceController::class);
     Route::get('workspaces/{workspace}/members', [WorkspaceController::class, 'members'])
