@@ -43,6 +43,16 @@ const Homepage = () => {
 
   const maxAnnualSavings = Math.max(...displayPlans.map((p) => annualSavings(p) || 0));
 
+  const paygRateSummary = (() => {
+    const rates = displayPlans
+      .filter((p) => (p.price_cents ?? 0) > 0 && p.overage_unit_price_cents != null)
+      .map((p) => formatOverageRate(p))
+      .filter(Boolean);
+    if (!rates.length) return null;
+    const unique = [...new Set(rates)];
+    return unique.length === 1 ? unique[0] : null;
+  })();
+
   const choosePlan = (plan) => {
     if (plan?.slug) localStorage.setItem('pending_plan', plan.slug);
     localStorage.setItem('pending_billing_interval', billingInterval);
@@ -152,6 +162,7 @@ const Homepage = () => {
             { t: 'Zapier & webhooks', d: 'Push contacts from Shopify, WooCommerce, and other apps via Zapier Webhooks — create or update by email with tags and automation.', i: '⚡', isNew: true },
             { t: 'Automated email cycles', d: 'Trigger a welcome email and a full drip sequence the moment someone submits your form — with tags, custom delays, and your own templates.', i: '🔄', isNew: true },
             { t: 'Scheduled newsletters', d: 'Set up recurring newsletters that send themselves every week or month — pick the day, time, and timezone once, then let them run on autopilot.', i: '🗞️', isNew: true },
+            { t: 'Pay-as-you-go overage', d: 'On paid plans, optionally keep sending past your monthly email quota. Extra emails are billed per send, with a spend cap you control — contacts and workspaces stay plan-capped.', i: '📈', isNew: true },
           ].map(f => (
             <div key={f.t} style={{ ...styles.featureCard, ...(f.isNew ? styles.featureCardNew : {}) }}>
               <div style={styles.featureIconRow}>
@@ -411,7 +422,9 @@ const Homepage = () => {
 
       <section id="pricing" style={styles.section}>
         <h2 style={styles.h2}>Simple, transparent pricing</h2>
-        <p style={styles.lead2}>Start free. Upgrade when you grow.</p>
+        <p style={styles.lead2}>
+          Start free. Upgrade when you grow. Paid plans can enable pay-as-you-go if you need more emails.
+        </p>
         <div style={styles.billingToggle}>
           {['month', 'year'].map((iv) => (
             <button
@@ -436,6 +449,8 @@ const Homepage = () => {
             const priceCents = displayPriceCents(p, billingInterval);
             const period = billingInterval === 'year' && p.annual_price_cents ? 'year' : 'month';
             const savings = billingInterval === 'year' ? annualSavings(p) : null;
+            const isPaid = (p.price_cents ?? 0) > 0;
+            const overageLabel = formatOverageRate(p);
             return (
             <div key={p.id || p.slug} style={{ ...styles.priceCard, ...(featured ? styles.priceCardFeatured : {}) }}>
               {featured && <div style={styles.featuredTag}>Most popular</div>}
@@ -453,6 +468,11 @@ const Homepage = () => {
                 {(p.features || []).map((f, idx) => <li key={idx} style={styles.priceListItem}>✓ {f}</li>)}
                 {p.contacts_limit ? <li style={styles.priceListItem}>✓ {Number(p.contacts_limit).toLocaleString()} contacts</li> : null}
                 {p.emails_per_month_limit ? <li style={styles.priceListItem}>✓ {Number(p.emails_per_month_limit).toLocaleString()} emails / month</li> : null}
+                {isPaid && (
+                  <li style={styles.priceListItem}>
+                    ✓ Optional PAYG overage{overageLabel ? ` · ${overageLabel}/email` : ''}
+                  </li>
+                )}
               </ul>
               <button onClick={() => choosePlan(p)} style={{ ...styles.btnPrimary, width: '100%', textAlign: 'center', border: 'none', cursor: 'pointer' }}>
                 Get started
@@ -460,6 +480,15 @@ const Homepage = () => {
             </div>
             );
           })}
+        </div>
+        <div style={styles.paygNote}>
+          <div style={styles.paygNoteEyebrow}>Pay-as-you-go</div>
+          <h3 style={styles.paygNoteTitle}>Send past your included quota without upgrading contacts</h3>
+          <p style={styles.paygNoteBody}>
+            On any paid plan, enable PAYG from Billing when you need extra emails. Overage is billed per send
+            {paygRateSummary ? ` at ${paygRateSummary}/email` : ''}, capped at 2× your monthly plan price
+            (or a lower spend cap you set). Contact and workspace limits stay hard-capped.
+          </p>
         </div>
       </section>
 
@@ -490,6 +519,13 @@ const Homepage = () => {
 
 const currencySymbol = (c) => ({ usd: '$', gbp: '£', eur: '€' }[(c || 'usd').toLowerCase()] || '$');
 
+const formatOverageRate = (plan) => {
+  if (plan?.overage_unit_price_cents == null) return null;
+  const sym = currencySymbol(plan.overage_currency || plan.currency);
+  const cents = Number(plan.overage_unit_price_cents);
+  return `${sym}${(cents / 100).toFixed(2)}`;
+};
+
 const fallbackPlans = [
   {
     slug: 'free',
@@ -503,6 +539,7 @@ const fallbackPlans = [
     workspaces_limit: 1,
     features: ['1 workspace', 'Visual campaign editor', 'Unsubscribe & bounce handling', 'Basic analytics'],
     is_featured: false,
+    overage_unit_price_cents: null,
   },
   {
     slug: 'starter',
@@ -517,6 +554,8 @@ const fallbackPlans = [
     workspaces_limit: 1,
     features: ['Everything in Free', 'Custom sending domain', 'Email templates', 'Contact tags & segments'],
     is_featured: false,
+    overage_unit_price_cents: 1,
+    overage_currency: 'usd',
   },
   {
     slug: 'growth',
@@ -531,6 +570,8 @@ const fallbackPlans = [
     workspaces_limit: 3,
     features: ['Everything in Starter', 'Team permissions', 'Multiple workspaces', 'Priority email delivery'],
     is_featured: true,
+    overage_unit_price_cents: 1,
+    overage_currency: 'usd',
   },
   {
     slug: 'scale',
@@ -545,6 +586,8 @@ const fallbackPlans = [
     workspaces_limit: 5,
     features: ['Everything in Growth', 'Higher send limits', 'Priority support', 'Dedicated onboarding'],
     is_featured: false,
+    overage_unit_price_cents: 1,
+    overage_currency: 'usd',
   },
 ];
 
@@ -743,6 +786,40 @@ const styles = {
   priceDesc: { fontSize: 13, color: 'var(--pub-text-muted)', marginBottom: 16 },
   priceList: { listStyle: 'none', padding: 0, margin: '0 0 24px 0', flex: 1 },
   priceListItem: { fontSize: 14, color: 'var(--pub-text)', padding: '6px 0' },
+  paygNote: {
+    marginTop: 36,
+    maxWidth: 720,
+    marginInline: 'auto',
+    textAlign: 'center',
+    background: 'var(--pub-surface-strong)',
+    border: '1px solid var(--pub-accent-border)',
+    borderRadius: 18,
+    padding: '28px 32px',
+  },
+  paygNoteEyebrow: {
+    display: 'inline-block',
+    padding: '5px 12px',
+    borderRadius: 999,
+    background: 'var(--pub-accent-soft)',
+    color: '#2563EB',
+    fontWeight: 700,
+    fontSize: 12,
+    letterSpacing: 0.3,
+    marginBottom: 12,
+  },
+  paygNoteTitle: {
+    fontSize: 20,
+    fontWeight: 700,
+    color: 'var(--pub-text)',
+    margin: '0 0 10px',
+    letterSpacing: -0.3,
+  },
+  paygNoteBody: {
+    fontSize: 15,
+    color: 'var(--pub-text-muted)',
+    lineHeight: 1.65,
+    margin: 0,
+  },
   ctaSection: { background: 'linear-gradient(135deg, #2563EB, #DC2626)', color: '#fff', borderRadius: 24, maxWidth: 1100, marginInline: 'auto', marginBottom: 80, textAlign: 'center', padding: '64px 24px' },
   footer: { padding: '28px 56px', display: 'flex', justifyContent: 'space-between', borderTop: '1px solid var(--pub-border)', color: 'var(--pub-text-subtle)', fontSize: 13, flexWrap: 'wrap', gap: 12 },
   footerLinks: { display: 'flex', flexWrap: 'wrap', gap: 16 },

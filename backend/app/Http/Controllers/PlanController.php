@@ -2,7 +2,9 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\OveragePrice;
 use App\Models\Plan;
+use App\Models\UsageMeter;
 use App\Services\PlanStripeSyncService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Str;
@@ -13,13 +15,35 @@ class PlanController extends Controller
 
     public function publicIndex()
     {
-        return response()->json(
-            Plan::where('is_active', true)
-                ->whereNotNull('stripe_price_id')
-                ->orderBy('sort_order')
-                ->orderBy('price_cents')
-                ->get()
-        );
+        $metric = UsageMeter::METRIC_EMAILS_SENT;
+        $defaultOverage = OveragePrice::whereNull('plan_id')
+            ->where('metric', $metric)
+            ->first();
+
+        $plans = Plan::where('is_active', true)
+            ->whereNotNull('stripe_price_id')
+            ->with(['overagePrices' => fn ($q) => $q->where('metric', $metric)])
+            ->orderBy('sort_order')
+            ->orderBy('price_cents')
+            ->get()
+            ->map(function (Plan $plan) use ($defaultOverage) {
+                $payload = $plan->toArray();
+                unset($payload['overage_prices']);
+
+                // PAYG is only available on paid plans.
+                if ((int) $plan->price_cents > 0) {
+                    $overage = $plan->overagePrices->first() ?? $defaultOverage;
+                    $payload['overage_unit_price_cents'] = $overage?->unit_price_cents;
+                    $payload['overage_currency'] = $overage?->currency ?? $plan->currency;
+                } else {
+                    $payload['overage_unit_price_cents'] = null;
+                    $payload['overage_currency'] = null;
+                }
+
+                return $payload;
+            });
+
+        return response()->json($plans);
     }
 
     public function index()
