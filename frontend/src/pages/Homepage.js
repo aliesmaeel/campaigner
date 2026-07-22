@@ -159,6 +159,7 @@ const Homepage = () => {
             { t: 'Smart segments', d: 'Tag contacts and target the right audience for every campaign.', i: '🎯' },
             { t: 'Export engagement data', d: 'Download CSV lists of contacts who opened, clicked, unsubscribed, or reported spam.', i: '📥' },
             { t: 'Website form integration', d: 'Connect any website form with one embed snippet. Submissions flow straight into your contacts with smart field mapping, rate limiting, and GDPR consent tracking.', i: '🔗', isNew: true },
+            { t: 'Landing page builder', d: 'Host a branded signup page on your subdomain — headline, image, form, and thank-you — without Carrd or Framer. Leads land in your list instantly.', i: '🌐', isNew: true },
             { t: 'Zapier & webhooks', d: 'Push contacts from Shopify, WooCommerce, and other apps via Zapier Webhooks — create or update by email with tags and automation.', i: '⚡', isNew: true },
             { t: 'Automated email cycles', d: 'Trigger a welcome email and a full drip sequence the moment someone submits your form — with tags, custom delays, and your own templates.', i: '🔄', isNew: true },
             { t: 'Scheduled newsletters', d: 'Set up recurring newsletters that send themselves every week or month — pick the day, time, and timezone once, then let them run on autopilot.', i: '🗞️', isNew: true },
@@ -333,6 +334,90 @@ const Homepage = () => {
             <Link to="/signup" style={{ ...styles.btnPrimaryLg, display: 'inline-block', marginTop: 28 }}>
               Start capturing leads →
             </Link>
+          </div>
+        </div>
+      </section>
+
+      <section id="landing-pages" style={styles.landingSection}>
+        <div style={styles.landingInner} className="tracking-inner">
+          <div style={styles.trackingCopy}>
+            <span style={styles.landingEyebrow}>New · Landing pages</span>
+            <h2 style={styles.trackingH2}>Grow your list without another website builder</h2>
+            <p style={styles.trackingLead}>
+              Publish a hosted signup page on your own SwiftCampaign subdomain — hero, copy, image,
+              and form in minutes. Every submit becomes a contact, with tags, GDPR consent, and
+              optional drip automation. No Carrd, Framer, or embed widgets required.
+            </p>
+            <ul style={styles.trackingList}>
+              {[
+                { t: 'Simple block editor', d: 'Stack hero, text, image, form, and button blocks. Live preview as you design — then publish when ready.' },
+                { t: 'Hosted on your subdomain', d: 'Share yourbrand.pages.swiftcampaign.net/join. One URL for ads, bio links, and QR codes.' },
+                { t: 'Form → list in one step', d: 'Collect email, name, phone, company, and notes. Apply tags and honor GDPR consent on submit.' },
+                { t: 'Thank-you that converts', d: 'Show a confirmation message or redirect after signup — then nurture with your existing automation.' },
+              ].map((item) => (
+                <li key={item.t} style={styles.trackingListItem}>
+                  <span style={styles.trackingCheck}>✓</span>
+                  <div>
+                    <div style={styles.trackingItemTitle}>{item.t}</div>
+                    <div style={styles.trackingItemDesc}>{item.d}</div>
+                  </div>
+                </li>
+              ))}
+            </ul>
+            <Link to="/signup" style={{ ...styles.btnPrimaryLg, display: 'inline-block', marginTop: 28 }}>
+              Build your first page →
+            </Link>
+          </div>
+
+          <div style={styles.landingShots} className="landing-shots">
+            <div style={styles.shotFrame} className="landing-shot landing-shot--editor">
+              <div style={styles.shotBar}>
+                <span style={{ ...styles.dot, background: '#ef4444' }} />
+                <span style={{ ...styles.dot, background: '#f59e0b' }} />
+                <span style={{ ...styles.dot, background: '#10b981' }} />
+                <span style={styles.shotUrl}>app · Pages / Edit · Join the list</span>
+              </div>
+              <div style={styles.shotEditorBody} className="landing-shot-editor-body">
+                <div style={styles.shotCanvas}>
+                  <div style={styles.shotPageHero}>Join our newsletter</div>
+                  <div style={styles.shotPageSub}>Tips and updates — no spam.</div>
+                  <div style={styles.shotField}>you@company.com</div>
+                  <div style={styles.shotConsent}>☑ I agree to receive emails</div>
+                  <div style={styles.shotBtn}>Subscribe</div>
+                </div>
+                <div style={styles.shotSidebar}>
+                  <div style={styles.shotSideLabel}>Blocks</div>
+                  {['Hero', 'Form', 'Image'].map((b, i) => (
+                    <div key={b} style={{ ...styles.shotBlockRow, ...(i === 0 ? styles.shotBlockActive : {}) }}>
+                      {b}
+                    </div>
+                  ))}
+                  <div style={{ ...styles.shotSideLabel, marginTop: 14 }}>Form</div>
+                  <div style={styles.shotChip}>Button color</div>
+                  <div style={styles.shotChip}>Tags on submit</div>
+                </div>
+              </div>
+            </div>
+
+            <div style={{ ...styles.shotFrame, ...styles.shotLiveOffset }} className="landing-shot landing-shot--live">
+              <div style={styles.shotBar}>
+                <span style={{ ...styles.dot, background: '#ef4444' }} />
+                <span style={{ ...styles.dot, background: '#f59e0b' }} />
+                <span style={{ ...styles.dot, background: '#10b981' }} />
+                <span style={styles.shotUrl}>acme.pages.swiftcampaign.net/join</span>
+              </div>
+              <div style={styles.shotLiveBody}>
+                <div style={styles.shotLiveEyebrow}>Published · Live</div>
+                <h3 style={styles.shotLiveTitle}>Join our newsletter</h3>
+                <p style={styles.shotLiveLead}>Get practical tips in your inbox. Unsubscribe anytime.</p>
+                <div style={styles.shotLiveForm}>
+                  <div style={styles.shotField}>Email</div>
+                  <div style={styles.shotField}>First name</div>
+                  <div style={{ ...styles.shotBtn, background: '#0f6b5c' }}>Subscribe</div>
+                </div>
+                <div style={styles.shotLiveFoot}>Powered by SwiftCampaign</div>
+              </div>
+            </div>
           </div>
         </div>
       </section>
@@ -617,6 +702,17 @@ const globalCss = `
     .hero-stat-card { padding: 10px !important; min-width: 0; }
     .hero-stat-value { font-size: 18px !important; }
     .hero-chart-card { padding: 12px !important; }
+    .landing-shots { min-height: 0 !important; padding-bottom: 0 !important; }
+    .landing-shot--live {
+      position: relative !important;
+      right: auto !important;
+      bottom: auto !important;
+      width: 100% !important;
+      margin-top: 14px;
+      transform: none !important;
+    }
+    .landing-shot-editor-body { grid-template-columns: 1fr !important; }
+    .landing-shot-editor-body > :last-child { display: none !important; }
   }
 `;
 
@@ -691,6 +787,115 @@ const styles = {
   formsInner: { maxWidth: 1100, margin: '0 auto', display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 48, alignItems: 'center' },
   formsEyebrow: { display: 'inline-block', padding: '6px 14px', borderRadius: 999, background: 'var(--pub-accent-soft-md)', color: '#2563EB', fontWeight: 700, fontSize: 12, letterSpacing: 0.3, marginBottom: 16 },
   formsPreview: { display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 6 },
+  landingSection: { padding: '80px 24px', background: 'linear-gradient(165deg, var(--pub-section-a) 0%, rgba(15,107,92,0.07) 42%, var(--pub-section-b) 100%)' },
+  landingInner: { maxWidth: 1100, margin: '0 auto', display: 'grid', gridTemplateColumns: '1fr 1.05fr', gap: 48, alignItems: 'center' },
+  landingEyebrow: { display: 'inline-block', padding: '6px 14px', borderRadius: 999, background: 'rgba(15,107,92,0.12)', color: '#0f6b5c', fontWeight: 700, fontSize: 12, letterSpacing: 0.3, marginBottom: 16 },
+  landingShots: { position: 'relative', minHeight: 440, paddingBottom: 36 },
+  shotFrame: {
+    background: 'var(--pub-surface-solid)',
+    border: '1px solid var(--pub-border-md)',
+    borderRadius: 16,
+    overflow: 'hidden',
+    boxShadow: '0 18px 50px rgba(15, 23, 42, 0.12)',
+  },
+  shotBar: {
+    display: 'flex',
+    alignItems: 'center',
+    gap: 6,
+    padding: '10px 12px',
+    borderBottom: '1px solid var(--pub-border-light)',
+    background: 'var(--pub-surface-muted)',
+  },
+  shotUrl: { marginLeft: 8, fontSize: 11, color: 'var(--pub-text-subtle)', fontWeight: 500, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' },
+  shotEditorBody: { display: 'grid', gridTemplateColumns: '1.35fr 0.85fr', minHeight: 260 },
+  shotCanvas: {
+    padding: '22px 18px',
+    background: 'linear-gradient(180deg, #f7f4ef 0%, #efe8dc 100%)',
+    color: '#1a1a1a',
+    textAlign: 'center',
+  },
+  shotPageHero: { fontSize: 20, fontWeight: 700, marginBottom: 6, fontFamily: 'Georgia, "Times New Roman", serif' },
+  shotPageSub: { fontSize: 12, opacity: 0.75, marginBottom: 16 },
+  shotField: {
+    background: '#fff',
+    border: '1px solid rgba(0,0,0,0.12)',
+    borderRadius: 8,
+    padding: '9px 10px',
+    fontSize: 12,
+    color: '#64748b',
+    textAlign: 'left',
+    marginBottom: 8,
+  },
+  shotConsent: { fontSize: 11, color: '#475569', textAlign: 'left', marginBottom: 10 },
+  shotBtn: {
+    background: '#2563EB',
+    color: '#fff',
+    borderRadius: 8,
+    padding: '10px 12px',
+    fontSize: 12,
+    fontWeight: 600,
+  },
+  shotSidebar: {
+    padding: 14,
+    borderLeft: '1px solid var(--pub-border-light)',
+    background: 'var(--pub-surface)',
+  },
+  shotSideLabel: { fontSize: 10, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.06em', color: 'var(--pub-text-subtle)', marginBottom: 8 },
+  shotBlockRow: {
+    fontSize: 12,
+    fontWeight: 600,
+    color: 'var(--pub-text-muted)',
+    padding: '8px 10px',
+    borderRadius: 8,
+    border: '1px solid transparent',
+    marginBottom: 6,
+  },
+  shotBlockActive: {
+    color: 'var(--pub-text)',
+    border: '1px solid rgba(15,107,92,0.35)',
+    background: 'rgba(15,107,92,0.08)',
+  },
+  shotChip: {
+    display: 'inline-block',
+    fontSize: 11,
+    fontWeight: 600,
+    color: '#0f6b5c',
+    background: 'rgba(15,107,92,0.1)',
+    padding: '5px 10px',
+    borderRadius: 999,
+    marginRight: 6,
+    marginBottom: 6,
+  },
+  shotLiveBody: {
+    padding: '28px 22px 20px',
+    background: 'linear-gradient(165deg, #f7f4ef 0%, #e8f2ef 100%)',
+    color: '#1a1a1a',
+    textAlign: 'center',
+  },
+  shotLiveEyebrow: {
+    display: 'inline-block',
+    fontSize: 10,
+    fontWeight: 700,
+    letterSpacing: '0.05em',
+    textTransform: 'uppercase',
+    color: '#0f6b5c',
+    background: 'rgba(15,107,92,0.12)',
+    padding: '4px 10px',
+    borderRadius: 999,
+    marginBottom: 12,
+  },
+  shotLiveTitle: { margin: '0 0 8px', fontSize: 22, fontWeight: 700, fontFamily: 'Georgia, "Times New Roman", serif' },
+  shotLiveLead: { margin: '0 0 18px', fontSize: 13, opacity: 0.8, lineHeight: 1.45 },
+  shotLiveForm: { maxWidth: 240, margin: '0 auto 16px', textAlign: 'left' },
+  shotLiveFoot: { fontSize: 10, opacity: 0.45 },
+  shotLiveOffset: {
+    position: 'absolute',
+    right: 0,
+    bottom: 0,
+    width: '72%',
+    boxShadow: '0 22px 55px rgba(15, 23, 42, 0.18)',
+    transform: 'translateY(8px)',
+  },
   flowCard: { width: '100%', background: 'var(--pub-surface-solid)', backdropFilter: 'blur(12px)', border: '1px solid var(--pub-border-md)', borderRadius: 16, padding: 20, boxShadow: 'var(--pub-shadow-md)' },
   flowStepTop: { display: 'flex', gap: 12, alignItems: 'flex-start', marginBottom: 14 },
   flowBadge: { width: 26, height: 26, borderRadius: '50%', background: '#2563EB', color: '#fff', fontSize: 13, fontWeight: 700, display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 },
