@@ -6,7 +6,7 @@ import { SITE_NAME } from '../constants/site';
 import BrandLogo from './BrandLogo';
 import OnboardingHost, { resolveTourForHelp } from './OnboardingHost';
 import { OnboardingHelpButton } from './OnboardingTour';
-import { FaAddressBook, FaBuilding, FaBars, FaChevronRight, FaChevronDown, FaSun, FaMoon, FaEnvelope, FaPaperPlane, FaRegNewspaper, FaSignOutAlt, FaUserCircle, FaUserShield, FaUsers, FaCreditCard, FaWallet, FaChartBar, FaChartLine, FaFileInvoiceDollar, FaShieldAlt, FaPaintBrush, FaAt, FaHome, FaPlug, FaCog, FaServer, FaTag, FaFilter, FaVial, FaFileAlt, FaSearch } from 'react-icons/fa';
+import { FaAddressBook, FaBuilding, FaBars, FaChevronRight, FaChevronDown, FaSun, FaMoon, FaEnvelope, FaPaperPlane, FaRegNewspaper, FaSignOutAlt, FaUserCircle, FaUserShield, FaUsers, FaCreditCard, FaWallet, FaChartBar, FaChartLine, FaFileInvoiceDollar, FaShieldAlt, FaPaintBrush, FaAt, FaHome, FaPlug, FaCog, FaServer, FaTag, FaFilter, FaVial, FaFileAlt, FaSearch, FaGlobe } from 'react-icons/fa';
 import { useTheme } from '../hooks/useTheme';
 import { useWorkspacePermissions } from '../hooks/useWorkspacePermissions';
 import { getAuthToken, isDemoMode, exitDemoSession, getDemoWorkspace, getDemoSentCampaignId } from '../utils/authToken';
@@ -165,6 +165,7 @@ const Layout = ({ children, title }) => {
       },
       { icon: FaChartLine, label: 'Reports', path: `/workspaces/${wsId}/reports${sentCampaignId ? `/${sentCampaignId}` : ''}` },
       { icon: FaPaintBrush, label: 'Templates', path: `/workspaces/${wsId}/templates`, tourKey: NAV_TOUR.Templates },
+      { icon: FaGlobe, label: 'Pages', path: `/workspaces/${wsId}/pages` },
       { icon: FaUsers, label: 'Members', path: `/workspaces/${wsId}/members` },
     ] : []),
     { icon: FaChartBar, label: 'Usage', path: '/usage' },
@@ -196,6 +197,9 @@ const Layout = ({ children, title }) => {
       ] : []),
       ...(demoMode || can('templates.read') ? [
         { icon: FaPaintBrush, label: 'Templates', path: `/workspaces/${wsId}/templates`, tourKey: NAV_TOUR.Templates },
+      ] : []),
+      ...(demoMode || canAny('pages.read', 'pages.write', 'pages.delete') ? [
+        { icon: FaGlobe, label: 'Pages', path: `/workspaces/${wsId}/pages` },
       ] : []),
       ...(demoMode || can('members.read') ? [
         { icon: FaUsers, label: 'Members', path: `/workspaces/${wsId}/members` },

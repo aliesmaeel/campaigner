@@ -6,6 +6,7 @@ use App\Jobs\SendWorkspaceInvitation;
 use App\Models\Workspace;
 use App\Models\WorkspaceInvitation;
 use App\Models\WorkspaceUser;
+use App\Support\PagesSubdomain;
 use App\Support\Permissions;
 use App\Support\PlanLimits;
 use Illuminate\Http\Request;
@@ -65,6 +66,7 @@ class WorkspaceController extends Controller
             'name' => $request->name,
             'slug' => $slug,
             'owner_id' => $user->id,
+            'pages_subdomain' => \App\Support\PagesSubdomain::allocate($slug),
         ]);
 
         // Add owner as member

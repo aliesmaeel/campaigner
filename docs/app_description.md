@@ -145,6 +145,15 @@ Four-step editor: **Details → Design → Audience → Review**
 - **Form lifecycle emails** — multi-step delayed drip after submit
 - Workspace rate-limit dashboard; platform-wide form RL for admins
 
+### 10b. Landing pages
+
+- Hosted pages on `{pages_subdomain}.pages.swiftcampaign.net/{slug}`
+- Simple ordered-block editor: hero, text, image, form, button
+- Starters: “Join the list”, “Lead magnet / waitlist”
+- Publish/unpublish; thank-you message or redirect
+- Public submit → contact upsert + optional tags (GDPR-aware); no embed API key on the page
+- Permissions: `pages.read` / `pages.write` / `pages.delete`
+
 ### 11. Billing & plans (Stripe)
 
 - Public plan catalog (Free → higher tiers; monthly/annual)
@@ -196,7 +205,8 @@ CLI: `admin:promote`, SES provisioning, demo helpers, SEO render, Stripe brandin
 
 - No SMS, no LLM/AI features
 - No native Shopify/Woo apps (Zapier/API deferred that need)
-- No landing-page builder, RSS-to-email, or multi-ESP failover yet (see roadmap)
+- No custom domains for landing pages yet (workspace subdomain hosting shipped; see roadmap)
+- No RSS-to-email or multi-ESP failover yet (see roadmap)
 
 ---
 
@@ -204,7 +214,7 @@ CLI: `admin:promote`, SES provisioning, demo helpers, SEO render, Stripe brandin
 
 See [`strategic_opportunity_backlog.md`](strategic_opportunity_backlog.md) (local-only; gitignored).
 
-Notable backlog items relative to competitors: team-invite email reliability, annual billing polish, backup ESP, landing pages, RSS-to-email. Several former gaps are already shipped (behavioral segments, Zapier/API sync, A/B in product, interactive demo, pay-as-you-go email overages).
+Notable backlog items relative to competitors: team-invite email reliability, annual billing polish, backup ESP, custom domains for landing pages, RSS-to-email. Several former gaps are already shipped (behavioral segments, Zapier/API sync, A/B in product, interactive demo, pay-as-you-go email overages, simple landing page builder).
 
 ---
 

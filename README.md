@@ -173,6 +173,40 @@ location / {
 
 Optional env: `FRONTEND_BUILD_PATH` in `backend/.env` if the build directory is not `../frontend/build` relative to Laravel.
 
+### Nginx (hosted landing pages — `*.pages.swiftcampaign.net`)
+
+Landing pages are **server-rendered by Laravel**, not the React SPA. Point the wildcard host at the Laravel `public/` directory (same app as the API).
+
+DNS: `*.pages.swiftcampaign.net` → your load balancer / server. Issue a wildcard TLS cert for `*.pages.swiftcampaign.net`.
+
+```nginx
+# Example server block for pages hosts only
+server {
+  server_name *.pages.swiftcampaign.net;
+  root /var/www/campaigner/backend/public;
+
+  location / {
+    try_files $uri $uri/ /index.php?$query_string;
+  }
+
+  location ~ \.php$ {
+    include fastcgi_params;
+    fastcgi_pass unix:/run/php/php8.3-fpm.sock; # adjust
+    fastcgi_param SCRIPT_FILENAME $realpath_root$fastcgi_script_name;
+  }
+}
+```
+
+Env on the API host:
+
+```
+PAGES_DOMAIN=pages.swiftcampaign.net
+PAGES_SCHEME=https
+PUBLIC_API_URL=https://swiftcampaign.net   # form submit fetch target
+```
+
+Local: set `PAGES_DOMAIN=pages.localhost` and `PAGES_SCHEME=http`, map `*.pages.localhost` to `127.0.0.1`. The React app stays on `localhost:3000` (editor only). Published page URLs use the Laravel host/port from `APP_URL` (or `PAGES_PORT`), e.g. `http://{workspace-subdomain}.pages.localhost:8000/join` while `php artisan serve` is running.
+
 ---
 
 ## Security — read before pushing public

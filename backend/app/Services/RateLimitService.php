@@ -41,6 +41,26 @@ class RateLimitService
     }
 
     /**
+     * Email + IP limits for landing pages (no API key).
+     *
+     * @return array{allowed: bool, reason?: string, current?: int, limit?: int, reset_at?: \Illuminate\Support\Carbon}
+     */
+    public function checkWorkspaceLimits(string $email, string $ipAddress, int $workspaceId): array
+    {
+        $emailCheck = $this->checkEmailLimit($email, $workspaceId);
+        if (! $emailCheck['allowed']) {
+            return $emailCheck;
+        }
+
+        $ipCheck = $this->checkIpLimit($ipAddress, $workspaceId);
+        if (! $ipCheck['allowed']) {
+            return $ipCheck;
+        }
+
+        return ['allowed' => true];
+    }
+
+    /**
      * @param  array<string, mixed>  $requestData
      */
     public function logBlock(

@@ -30,6 +30,8 @@ use App\Http\Controllers\WorkspaceRateLimitController;
 use App\Http\Controllers\PresenceController;
 use App\Http\Controllers\PublicUnsubscribeController;
 use App\Http\Controllers\SendingDomainController;
+use App\Http\Controllers\LandingPageController;
+use App\Http\Controllers\PublicLandingPageController;
 use App\Http\Controllers\WorkspaceApiKeyController;
 use App\Http\Controllers\WorkspaceController;
 use Illuminate\Http\Request;
@@ -80,6 +82,10 @@ Route::get('/unsubscribe/test/{campaign}', [PublicUnsubscribeController::class, 
 
 // Public form submission (API key auth inside controller)
 Route::post('/form-submissions', [FormSubmissionController::class, 'store'])
+    ->middleware('rate.limit.forms');
+
+// Public hosted landing page submit (no API key)
+Route::post('/public/pages/{publicId}/submit', [PublicLandingPageController::class, 'submit'])
     ->middleware('rate.limit.forms');
 
 // Public Zapier / webhook contact upsert (API key auth inside controller)
@@ -349,6 +355,16 @@ Route::middleware(['auth:sanctum', 'set.demo.context', 'demo.readonly'])->group(
         ->middleware('workspace.permission:integrations.read');
     Route::get('workspaces/{workspace}/form-submissions/recent', [WorkspaceApiKeyController::class, 'recentSubmissions']);
     Route::get('workspaces/{workspace}/integrations/public-endpoint', [WorkspaceApiKeyController::class, 'publicEndpoint']);
+
+    // Landing pages
+    Route::get('workspaces/{workspace}/landing-pages', [LandingPageController::class, 'index']);
+    Route::post('workspaces/{workspace}/landing-pages', [LandingPageController::class, 'store']);
+    Route::get('workspaces/{workspace}/landing-pages/{landingPage}', [LandingPageController::class, 'show']);
+    Route::put('workspaces/{workspace}/landing-pages/{landingPage}', [LandingPageController::class, 'update']);
+    Route::delete('workspaces/{workspace}/landing-pages/{landingPage}', [LandingPageController::class, 'destroy']);
+    Route::post('workspaces/{workspace}/landing-pages/{landingPage}/publish', [LandingPageController::class, 'publish']);
+    Route::post('workspaces/{workspace}/landing-pages/{landingPage}/unpublish', [LandingPageController::class, 'unpublish']);
+    Route::put('workspaces/{workspace}/pages-subdomain', [LandingPageController::class, 'updateSubdomain']);
 
     Route::prefix('workspaces/{workspace}/rate-limiting')->group(function () {
         Route::get('/stats', [WorkspaceRateLimitController::class, 'stats']);

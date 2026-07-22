@@ -14,6 +14,7 @@ class Workspace extends Model
     protected $fillable = [
         'name',
         'slug',
+        'pages_subdomain',
         'owner_id',
         'logo_url',
         'is_demo',
@@ -96,6 +97,11 @@ class Workspace extends Model
     public function formSubmissions()
     {
         return $this->hasMany(FormSubmission::class);
+    }
+
+    public function landingPages()
+    {
+        return $this->hasMany(LandingPage::class);
     }
 
     public function retentionPolicies()

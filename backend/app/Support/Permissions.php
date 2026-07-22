@@ -61,6 +61,11 @@ class Permissions
     public const INTEGRATIONS_WRITE  = 'integrations.write';
     public const INTEGRATIONS_DELETE = 'integrations.delete';
 
+    // Landing pages
+    public const PAGES_READ   = 'pages.read';
+    public const PAGES_WRITE  = 'pages.write';
+    public const PAGES_DELETE = 'pages.delete';
+
     // GDPR workspace settings
     public const GDPR_READ  = 'gdpr.read';
     public const GDPR_WRITE = 'gdpr.write';
@@ -118,6 +123,9 @@ class Permissions
             self::INTEGRATIONS_READ,
             self::INTEGRATIONS_WRITE,
             self::INTEGRATIONS_DELETE,
+            self::PAGES_READ,
+            self::PAGES_WRITE,
+            self::PAGES_DELETE,
             self::GDPR_READ,
             self::GDPR_WRITE,
             self::BILLING_READ,
@@ -182,6 +190,10 @@ class Permissions
                 'label' => 'Integrations',
                 'permissions' => [self::INTEGRATIONS_READ, self::INTEGRATIONS_WRITE, self::INTEGRATIONS_DELETE],
             ],
+            'pages' => [
+                'label' => 'Landing pages',
+                'permissions' => [self::PAGES_READ, self::PAGES_WRITE, self::PAGES_DELETE],
+            ],
             'gdpr' => [
                 'label' => 'GDPR',
                 'permissions' => [self::GDPR_READ, self::GDPR_WRITE],
@@ -243,6 +255,9 @@ class Permissions
             self::INTEGRATIONS_READ => 'View integrations',
             self::INTEGRATIONS_WRITE => 'Create & edit integrations',
             self::INTEGRATIONS_DELETE => 'Revoke integrations',
+            self::PAGES_READ => 'View landing pages',
+            self::PAGES_WRITE => 'Create & edit landing pages',
+            self::PAGES_DELETE => 'Delete landing pages',
             self::GDPR_READ => 'View GDPR settings',
             self::GDPR_WRITE => 'Manage GDPR settings',
             self::BILLING_READ => 'View billing',
@@ -269,6 +284,7 @@ class Permissions
             'members.manage' => [self::MEMBERS_READ, self::MEMBERS_WRITE, self::MEMBERS_DELETE],
             'settings.manage' => [
                 self::INTEGRATIONS_READ, self::INTEGRATIONS_WRITE, self::INTEGRATIONS_DELETE,
+                self::PAGES_READ, self::PAGES_WRITE, self::PAGES_DELETE,
                 self::GDPR_READ, self::GDPR_WRITE,
                 self::WORKSPACES_WRITE,
             ],
@@ -308,6 +324,7 @@ class Permissions
                 self::TEST_EMAILS_READ,
                 self::REPORTS_READ,
                 self::TEMPLATES_READ,
+                self::PAGES_READ,
                 self::WORKSPACES_READ,
                 self::USAGE_READ,
             ],

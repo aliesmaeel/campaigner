@@ -71,6 +71,11 @@ return [
         'unsubscribe_url' => env('UNSUBSCRIBE_URL', env('PUBLIC_API_URL', env('APP_URL', 'http://localhost'))),
         // Public base URL for hosted email images (must be reachable by inbox clients)
         'asset_url' => env('ASSET_URL', env('APP_URL', 'http://localhost')),
+        // Hosted landing pages: {subdomain}.{pages_domain}[:port]/{slug}
+        'pages_domain' => env('PAGES_DOMAIN', 'pages.swiftcampaign.net'),
+        'pages_scheme' => env('PAGES_SCHEME', 'https'),
+        // Explicit port for local artisan serve (e.g. 8000). Empty = derive from APP_URL when scheme is http.
+        'pages_port' => env('PAGES_PORT'),
     ],
 
     'mxtoolbox' => [

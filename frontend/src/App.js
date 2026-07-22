@@ -40,6 +40,8 @@ const Usage          = lazy(() => import('./pages/Usage'));
 const AdminPanel     = lazy(() => import('./pages/AdminPanel'));
 const WorkspaceMembers = lazy(() => import('./pages/WorkspaceMembers'));
 const WorkspaceIntegrations = lazy(() => import('./pages/WorkspaceIntegrations'));
+const LandingPages = lazy(() => import('./pages/LandingPages'));
+const LandingPageEditor = lazy(() => import('./pages/LandingPageEditor'));
 const EmailSetup       = lazy(() => import('./pages/EmailSetup'));
 
 const PageLoader = () => (
@@ -88,6 +90,8 @@ function App() {
           <Route path="/workspaces/:workspaceId/templates" element={<RequireAuth><EmailTemplates /></RequireAuth>} />
           <Route path="/workspaces/:workspaceId/members" element={<RequireAuth><WorkspaceMembers /></RequireAuth>} />
           <Route path="/workspaces/:workspaceId/integrations" element={<RequireAuth><WorkspaceIntegrations /></RequireAuth>} />
+          <Route path="/workspaces/:workspaceId/pages" element={<RequireAuth><LandingPages /></RequireAuth>} />
+          <Route path="/workspaces/:workspaceId/pages/:pageId/edit" element={<RequireAuth><LandingPageEditor /></RequireAuth>} />
           <Route path="/email-setup" element={<RequireAuth><EmailSetup /></RequireAuth>} />
           <Route path="/workspaces/:workspaceId/email-setup" element={<Navigate to="/email-setup" replace />} />
           <Route path="/profile"  element={<RequireRegularAuth><Profile /></RequireRegularAuth>} />

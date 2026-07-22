@@ -165,6 +165,152 @@ class InboundContactService
     }
 
     /**
+     * Upsert a contact from a hosted landing page (no API key in the browser).
+     *
+     * @param  array<string, mixed>  $rawPayload
+     * @param  list<int>  $tagIds
+     * @return array{
+     *   ok: true,
+     *   contact: Contact,
+     *   created: bool,
+     *   normalized: array<string, mixed>,
+     *   status: int
+     * }|array{
+     *   ok: false,
+     *   status: int,
+     *   body: array<string, mixed>
+     * }
+     */
+    public function ingestLandingPage(
+        \App\Models\Workspace $workspace,
+        array $rawPayload,
+        string $formType,
+        string $consentMethod,
+        bool $gdprConsent,
+        ?string $gdprConsentText,
+        ?string $gdprConsentVersion,
+        bool $subscribe,
+        string $ipAddress,
+        ?string $userAgent,
+        array $tagIds = [],
+    ): array {
+        $email = strtolower(trim((string) ($rawPayload['email'] ?? '')));
+
+        if ($workspace->require_gdpr_consent && ! $gdprConsent) {
+            return [
+                'ok' => false,
+                'status' => 400,
+                'body' => [
+                    'error' => 'GDPR consent is required',
+                    'field' => 'gdpr_consent',
+                ],
+            ];
+        }
+
+        $rateLimitCheck = $this->rateLimitService->checkWorkspaceLimits($email, $ipAddress, $workspace->id);
+
+        if (! $rateLimitCheck['allowed']) {
+            $this->rateLimitService->logBlock(
+                $workspace->id,
+                ($rateLimitCheck['reason'] ?? 'unknown') . '_rate_limit',
+                $email,
+                $rawPayload,
+                $ipAddress,
+            );
+
+            return [
+                'ok' => false,
+                'status' => 429,
+                'body' => [
+                    'error' => 'Rate limit exceeded',
+                    'limit_type' => $rateLimitCheck['reason'] ?? 'unknown',
+                    'reset_at' => $rateLimitCheck['reset_at'] ?? null,
+                    'current' => $rateLimitCheck['current'] ?? null,
+                    'allowed' => $rateLimitCheck['limit'] ?? null,
+                ],
+            ];
+        }
+
+        $normalized = $this->normalizer->normalizePayload(
+            rawData: $rawPayload,
+            fieldMapping: null,
+            formType: $formType,
+            ipAddress: $ipAddress,
+            userAgent: $userAgent,
+        );
+
+        $email = $normalized['email'] ?? $email;
+
+        $existing = Contact::where('workspace_id', $workspace->id)
+            ->where('email', $email)
+            ->first();
+
+        $created = $existing === null;
+
+        $contactAttributes = array_filter([
+            'first_name' => $normalized['first_name'] ?? null,
+            'last_name' => $normalized['last_name'] ?? null,
+            'phone' => $normalized['phone'] ?? null,
+            'notes' => $normalized['notes'] ?? null,
+            'date_of_birth' => $normalized['date_of_birth'] ?? null,
+            'custom_fields' => $this->mergeCustomFields($existing?->custom_fields, $normalized['custom_fields'] ?? []),
+        ], fn ($v) => $v !== null);
+
+        if ($subscribe && ! $existing?->subscribed_at) {
+            $contactAttributes['subscribed_at'] = now();
+            $contactAttributes['unsubscribed_at'] = null;
+            $contactAttributes['is_active'] = true;
+        }
+
+        $contact = Contact::updateOrCreate(
+            ['workspace_id' => $workspace->id, 'email' => $email],
+            $contactAttributes,
+        );
+
+        if ($gdprConsent) {
+            $this->gdprService->recordConsent(
+                contact: $contact,
+                granted: true,
+                method: $consentMethod,
+                formSource: $formType,
+                ipAddress: $ipAddress,
+                userAgent: $userAgent,
+                consentText: $gdprConsentText,
+                consentVersion: $gdprConsentVersion ?? '1.0',
+            );
+        }
+
+        FormSubmission::create([
+            'workspace_id' => $workspace->id,
+            'contact_id' => $contact->id,
+            'workspace_api_key_id' => null,
+            'form_type' => $formType,
+            'raw_data' => $rawPayload,
+            'normalized_data' => $normalized,
+            'ip_address' => $ipAddress,
+            'user_agent' => $userAgent,
+            'gdpr_consent' => $gdprConsent,
+        ]);
+
+        $validTagIds = ContactTag::where('workspace_id', $workspace->id)
+            ->whereIn('id', array_filter($tagIds, fn ($id) => is_numeric($id)))
+            ->pluck('id')
+            ->all();
+
+        if ($validTagIds !== []) {
+            $contact->tags()->syncWithoutDetaching($validTagIds);
+        }
+
+        return [
+            'ok' => true,
+            'contact' => $contact->fresh(),
+            'created' => $created,
+            'normalized' => $normalized,
+            'status' => $created ? 201 : 200,
+        ];
+    }
+
+    /**
      * Resolve API key from Bearer token or body `api_key`.
      */
     public function authenticateApiKey(?string $bearerToken, mixed $bodyKey): ?WorkspaceApiKey

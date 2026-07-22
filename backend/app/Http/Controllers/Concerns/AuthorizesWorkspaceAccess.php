@@ -18,6 +18,37 @@ trait AuthorizesWorkspaceAccess
         $this->ensureWorkspaceAccess($workspace, $permission);
     }
 
+    /**
+     * @param  list<string>  $permissions
+     */
+    protected function authorizeWorkspaceAny(Workspace $workspace, array $permissions): void
+    {
+        $user = request()->user();
+        if (! $user) {
+            abort(401);
+        }
+
+        if (Demo::isDemoUser($user) || $user->isSuperAdmin() || $workspace->owner_id === $user->id) {
+            $this->ensureWorkspaceAccess($workspace);
+
+            return;
+        }
+
+        $member = $workspace->workspaceUsers()->where('user_id', $user->id)->first();
+        if (! $member) {
+            abort(403, 'Unauthorized access to workspace');
+        }
+
+        $effective = $member->effectivePermissions();
+        foreach ($permissions as $permission) {
+            if (in_array($permission, $effective, true)) {
+                return;
+            }
+        }
+
+        abort(403);
+    }
+
     protected function ensureWorkspaceAccess(Workspace $workspace, ?string $permission = null): void
     {
         $user = request()->user();

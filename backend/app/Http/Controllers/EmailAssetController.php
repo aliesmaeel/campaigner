@@ -44,7 +44,7 @@ class EmailAssetController extends Controller
 
     public function store(Request $request, Workspace $workspace): JsonResponse
     {
-        $this->authorizeWorkspace($workspace, 'templates.write');
+        $this->authorizeWorkspaceAny($workspace, ['templates.write', 'pages.write']);
 
         $validator = Validator::make($request->all(), [
             'file' => 'required|file|image|mimes:jpeg,jpg,png,gif,webp|max:5120',
