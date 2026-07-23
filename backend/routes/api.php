@@ -314,6 +314,8 @@ Route::middleware(['auth:sanctum', 'set.demo.context', 'demo.readonly'])->group(
         ->middleware('workspace.permission:newsletters.delete');
     Route::get('workspaces/{workspace}/newsletters/{newsletter}/preview-html', [NewsletterController::class, 'previewHtml'])
         ->middleware('workspace.permission:newsletters.send');
+    Route::post('workspaces/{workspace}/newsletters/{newsletter}/test-feed', [NewsletterController::class, 'testFeed'])
+        ->middleware('workspace.permission:newsletters.write');
     Route::post('workspaces/{workspace}/newsletters/{newsletter}/send-now', [NewsletterController::class, 'sendNow'])
         ->middleware('workspace.permission:newsletters.send');
     Route::post('workspaces/{workspace}/newsletters/{newsletter}/pause', [NewsletterController::class, 'pause'])

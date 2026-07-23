@@ -5,6 +5,8 @@ namespace App\Console\Commands;
 use App\Jobs\SendBlast;
 use App\Models\Newsletter;
 use App\Models\NewsletterRun;
+use App\Services\Rss\NewsletterRssService;
+use App\Services\Rss\RssFeedException;
 use App\Support\CampaignSendGuard;
 use App\Support\EmailHtml;
 use App\Support\NewsletterScheduler;
@@ -18,7 +20,7 @@ class DispatchDueNewsletters extends Command
 
     protected $description = 'Send recurring newsletters whose next run time has arrived';
 
-    public function handle(NewsletterScheduler $scheduler): int
+    public function handle(NewsletterScheduler $scheduler, NewsletterRssService $rss): int
     {
         $due = Newsletter::query()
             ->where('status', 'active')
@@ -30,7 +32,7 @@ class DispatchDueNewsletters extends Command
 
         foreach ($due as $newsletter) {
             try {
-                if ($this->process($newsletter, $scheduler)) {
+                if ($this->process($newsletter, $scheduler, $rss)) {
                     $dispatched++;
                 }
             } catch (\Throwable $e) {
@@ -46,7 +48,7 @@ class DispatchDueNewsletters extends Command
         return self::SUCCESS;
     }
 
-    private function process(Newsletter $newsletter, NewsletterScheduler $scheduler): bool
+    private function process(Newsletter $newsletter, NewsletterScheduler $scheduler, NewsletterRssService $rss): bool
     {
         $now = Carbon::now();
         $workspace = $newsletter->workspace?->loadMissing('owner');
@@ -58,7 +60,34 @@ class DispatchDueNewsletters extends Command
             return false;
         }
 
-        if (empty($newsletter->content_html)) {
+        $digest = null;
+        if ($rss->isRss($newsletter)) {
+            if (! $rss->hasFeedConfigured($newsletter)) {
+                Log::warning('Newsletter skipped: RSS feed URL missing', ['newsletter' => $newsletter->id]);
+                $this->advance($newsletter, $scheduler, $now);
+
+                return false;
+            }
+
+            try {
+                $digest = $rss->prepareDigest($newsletter);
+            } catch (RssFeedException $e) {
+                Log::warning('Newsletter skipped: RSS fetch failed', [
+                    'newsletter' => $newsletter->id,
+                    'error'      => $e->getMessage(),
+                ]);
+                $this->advance($newsletter, $scheduler, $now);
+
+                return false;
+            }
+
+            if ($digest === null) {
+                Log::info('Newsletter skipped: no new RSS items', ['newsletter' => $newsletter->id]);
+                $this->advance($newsletter, $scheduler, $now);
+
+                return false;
+            }
+        } elseif (empty($newsletter->content_html)) {
             Log::warning('Newsletter skipped: no content', ['newsletter' => $newsletter->id]);
             $this->advance($newsletter, $scheduler, $now);
 
@@ -66,8 +95,8 @@ class DispatchDueNewsletters extends Command
         }
 
         $probe = new NewsletterRun([
-            'workspace_id'     => $newsletter->workspace_id,
-            'from_email'       => $newsletter->from_email,
+            'workspace_id'        => $newsletter->workspace_id,
+            'from_email'          => $newsletter->from_email,
             'audience_type'       => $newsletter->audience_type,
             'audience_tag_ids'    => $newsletter->audience_tag_ids,
             'audience_segment_id' => $newsletter->audience_segment_id,
@@ -86,10 +115,16 @@ class DispatchDueNewsletters extends Command
         }
 
         $run = $scheduler->materializeRun($newsletter);
+        $html = $digest['html'] ?? $run->content_html;
         $run->update([
-            'content_html' => EmailHtml::hostImagesInHtml($run->content_html, $workspace->id),
+            'content_html' => EmailHtml::hostImagesInHtml($html, $workspace->id),
+            'content_json' => $digest !== null ? null : $run->content_json,
         ]);
         $run->refresh();
+
+        if ($digest !== null) {
+            $rss->markSeen($newsletter, $digest['guids']);
+        }
 
         SendBlast::dispatch($run);
 

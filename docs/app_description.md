@@ -116,6 +116,7 @@ Four-step editor: **Details → Design → Audience → Review**
 
 - Recurring schedule: frequency, day-of-week/month, send time, timezone
 - Same design/audience tooling as campaigns
+- Optional **RSS-to-email** content source: digest of new feed items (max 10), auto-send on schedule, skip when nothing new
 - Pause / resume / send-now
 - Per-run reports and engagement export
 - Minute scheduler: `newsletters:dispatch-due`

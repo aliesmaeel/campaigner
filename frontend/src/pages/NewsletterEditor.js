@@ -13,7 +13,24 @@ import { suggestedFromEmail } from '../utils/suggestedFromEmail';
 import { isDemoMode } from '../utils/authToken';
 import { RecurrenceFields } from './Newsletters';
 
-const STEPS = ['Details', 'Design', 'Audience', 'Schedule'];
+const BASE_STEPS = ['Details', 'Design', 'Audience', 'Schedule'];
+const RSS_STEPS = ['Details', 'RSS Feed', 'Audience', 'Schedule'];
+
+const EMPTY_RSS_FIELD_MAP = {
+  title: '',
+  link: '',
+  guid: '',
+  excerpt: '',
+  published_at: '',
+};
+
+const RSS_FIELD_LABELS = [
+  { key: 'title', label: 'Title' },
+  { key: 'link', label: 'Link' },
+  { key: 'guid', label: 'Guid / ID' },
+  { key: 'excerpt', label: 'Excerpt' },
+  { key: 'published_at', label: 'Published date' },
+];
 
 const DOW_SHORT = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 
@@ -74,6 +91,15 @@ export default function NewsletterEditor() {
   const [audienceTagIds, setAudienceTagIds] = useState([]);
   const [audienceSegmentId, setAudienceSegmentId] = useState(null);
 
+  const [contentSource, setContentSource] = useState('manual');
+  const [rssFeedUrl, setRssFeedUrl] = useState('');
+  const [rssMaxItems, setRssMaxItems] = useState(10);
+  const [rssPreview, setRssPreview] = useState([]);
+  const [rssTesting, setRssTesting] = useState(false);
+  const [rssIntro, setRssIntro] = useState('');
+  const [rssFieldMap, setRssFieldMap] = useState({ ...EMPTY_RSS_FIELD_MAP });
+  const [rssAvailableFields, setRssAvailableFields] = useState([]);
+
   const [recurrence, setRecurrence] = useState({
     frequency: 'weekly', day_of_week: 1, day_of_month: 1, send_time: '09:00', timezone: guessTimezone(),
   });
@@ -120,6 +146,14 @@ export default function NewsletterEditor() {
       setNewsletter(n);
       fromEmailManual.current = Boolean(n.from_email);
       setDetails({ name: n.name, subject: n.subject, from_name: n.from_name, from_email: n.from_email, reply_to: n.reply_to || '' });
+      setContentSource(n.content_source === 'rss' ? 'rss' : 'manual');
+      setRssFeedUrl(n.rss_feed_url || '');
+      setRssMaxItems(n.rss_max_items || 10);
+      setRssFieldMap({
+        ...EMPTY_RSS_FIELD_MAP,
+        ...(n.rss_field_map && typeof n.rss_field_map === 'object' ? n.rss_field_map : {}),
+      });
+      setRssIntro(n.content_source === 'rss' ? (n.content_html || '') : '');
       setSavedHtml(n.content_html || '');
       setSavedJson(n.content_json ? JSON.stringify(n.content_json) : '');
       setAudienceType(n.audience_type || 'all');
@@ -133,7 +167,7 @@ export default function NewsletterEditor() {
         send_time: (n.send_time || '09:00').slice(0, 5),
         timezone: n.timezone || guessTimezone(),
       });
-      if (n.content_html) setSelectedTemplate('custom');
+      if (n.content_html && n.content_source !== 'rss') setSelectedTemplate('custom');
     } catch { setError('Failed to load newsletter'); }
     finally { setLoading(false); }
   };
@@ -184,12 +218,95 @@ export default function NewsletterEditor() {
     try {
       await axios.put(
         `${API_BASE}/workspaces/${workspaceId}/newsletters/${newsletterId}`,
-        details,
+        {
+          ...details,
+          content_source: contentSource,
+          ...(contentSource === 'rss'
+            ? { rss_feed_url: rssFeedUrl || null, rss_max_items: rssMaxItems }
+            : { rss_feed_url: null }),
+        },
         { headers: headers() }
       );
+      setNewsletter(prev => prev ? {
+        ...prev,
+        ...details,
+        content_source: contentSource,
+        rss_feed_url: contentSource === 'rss' ? rssFeedUrl : null,
+        rss_max_items: rssMaxItems,
+      } : prev);
       setStep(1);
     } catch (e) { setError(e.response?.data?.message || 'Failed to save'); }
     finally { setSaving(false); }
+  };
+
+  const buildRssFieldMapPayload = () => {
+    const payload = {};
+    Object.entries(rssFieldMap).forEach(([key, value]) => {
+      if (value && String(value).trim()) payload[key] = String(value).trim();
+    });
+    return Object.keys(payload).length ? payload : null;
+  };
+
+  const saveRssDesign = async () => {
+    if (viewOnly) {
+      setStep(2);
+      return;
+    }
+    if (!rssFeedUrl.trim()) {
+      setError('RSS feed URL is required');
+      return;
+    }
+    setSaving(true);
+    setError(null);
+    try {
+      const res = await axios.put(
+        `${API_BASE}/workspaces/${workspaceId}/newsletters/${newsletterId}`,
+        {
+          content_source: 'rss',
+          rss_feed_url: rssFeedUrl.trim(),
+          rss_max_items: rssMaxItems,
+          rss_field_map: buildRssFieldMapPayload(),
+          content_html: rssIntro || null,
+          content_json: null,
+        },
+        { headers: headers() }
+      );
+      setNewsletter(res.data);
+      setSavedHtml(res.data.content_html || '');
+      setRssFieldMap({
+        ...EMPTY_RSS_FIELD_MAP,
+        ...(res.data.rss_field_map && typeof res.data.rss_field_map === 'object' ? res.data.rss_field_map : {}),
+      });
+      setStep(2);
+    } catch (e) { setError(e.response?.data?.message || e.response?.data?.errors?.rss_feed_url?.[0] || 'Failed to save'); }
+    finally { setSaving(false); }
+  };
+
+  const testRssFeed = async () => {
+    if (!rssFeedUrl.trim()) {
+      setError('Enter an RSS feed URL first');
+      return;
+    }
+    setRssTesting(true);
+    setError(null);
+    setRssPreview([]);
+    try {
+      const res = await axios.post(
+        `${API_BASE}/workspaces/${workspaceId}/newsletters/${newsletterId}/test-feed`,
+        {
+          rss_feed_url: rssFeedUrl.trim(),
+          rss_max_items: rssMaxItems,
+          rss_field_map: buildRssFieldMapPayload(),
+        },
+        { headers: headers() }
+      );
+      setRssPreview(res.data.items || []);
+      setRssAvailableFields(Array.isArray(res.data.available_fields) ? res.data.available_fields : []);
+    } catch (e) {
+      setError(e.response?.data?.message || 'Failed to fetch feed');
+    } finally {
+      setRssTesting(false);
+    }
   };
 
   const handleDesignSave = async ({ html, json }) => {
@@ -250,6 +367,10 @@ export default function NewsletterEditor() {
     } catch (e) { setError(e.response?.data?.message || 'Failed to save schedule'); }
     finally { setBusy(false); }
   };
+
+  const designReady = contentSource === 'rss'
+    ? Boolean(rssFeedUrl.trim())
+    : Boolean(savedHtml);
 
   const handleSendNow = async () => {
     setBusy(true);
@@ -425,6 +546,8 @@ export default function NewsletterEditor() {
     );
   }
 
+  const STEPS = contentSource === 'rss' ? RSS_STEPS : BASE_STEPS;
+
   return (
     <Layout title={newsletter?.name || 'Newsletter Editor'}>
       <div className="camp-steps">
@@ -489,16 +612,161 @@ export default function NewsletterEditor() {
             <label className="luxury-modal-label">Reply-To <span style={{ color: 'var(--text-muted)', fontWeight: 400 }}>(optional)</span></label>
             <input type="email" className="luxury-modal-input" value={details.reply_to} onChange={e => setDetails({ ...details, reply_to: e.target.value })} />
           </div>
+          <div className="luxury-modal-field">
+            <label className="luxury-modal-label">Content source *</label>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+              <label className="camp-radio">
+                <input
+                  type="radio"
+                  checked={contentSource === 'manual'}
+                  onChange={() => setContentSource('manual')}
+                  disabled={viewOnly}
+                />
+                <div className="camp-radio__body">
+                  <div className="camp-radio__title">Manual design</div>
+                  <div className="camp-radio__desc">Design the email once in the editor; the same content is reused each send</div>
+                </div>
+              </label>
+              <label className="camp-radio">
+                <input
+                  type="radio"
+                  checked={contentSource === 'rss'}
+                  onChange={() => setContentSource('rss')}
+                  disabled={viewOnly}
+                />
+                <div className="camp-radio__body">
+                  <div className="camp-radio__title">RSS feed</div>
+                  <div className="camp-radio__desc">Auto-build a digest from new blog posts (up to 10 per send)</div>
+                </div>
+              </label>
+            </div>
+          </div>
           <div style={{ marginTop: 24, display: 'flex', justifyContent: 'flex-end' }}>
             <button className="btn btn--primary" onClick={saveDetails} disabled={saving || !details.name || !details.subject || !details.from_name || !details.from_email}>
-              {saving ? 'Saving…' : 'Next: Design →'}
+              {saving ? 'Saving…' : contentSource === 'rss' ? 'Next: RSS Feed →' : 'Next: Design →'}
             </button>
           </div>
         </div>
       )}
 
-      {/* Step 1: Design */}
-      {step === 1 && (
+      {/* Step 1: Design / RSS */}
+      {step === 1 && contentSource === 'rss' && (
+        <div className="camp-card">
+          <h3 className="camp-card__title">RSS Feed</h3>
+          <p style={{ fontSize: 13, color: 'var(--text-muted)', marginTop: -4, marginBottom: 20 }}>
+            On each scheduled send, SwiftCampaign fetches new posts since the last email and builds a digest (newest first, max {rssMaxItems}).
+            If there are no new posts, that occurrence is skipped.
+          </p>
+          <div className="luxury-modal-field">
+            <label className="luxury-modal-label">Feed URL *</label>
+            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
+              <input
+                className="luxury-modal-input"
+                value={rssFeedUrl}
+                onChange={e => setRssFeedUrl(e.target.value)}
+                placeholder="https://example.com/feed.xml"
+                disabled={viewOnly}
+                style={{ flex: '1 1 240px', minWidth: 0 }}
+              />
+              <button
+                type="button"
+                className="btn btn--secondary"
+                onClick={testRssFeed}
+                disabled={rssTesting || !rssFeedUrl.trim() || viewOnly}
+                style={{ flex: '0 0 auto', whiteSpace: 'nowrap' }}
+              >
+                {rssTesting ? 'Testing…' : 'Test feed / detect fields'}
+              </button>
+            </div>
+            {rssAvailableFields.length > 0 && (
+              <p style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 8, marginBottom: 0 }}>
+                Detected tags: {rssAvailableFields.join(', ')}
+              </p>
+            )}
+          </div>
+          <div className="luxury-modal-field">
+            <label className="luxury-modal-label">Max posts per email</label>
+            <select
+              className="luxury-modal-input"
+              value={rssMaxItems}
+              onChange={e => setRssMaxItems(Number(e.target.value))}
+              disabled={viewOnly}
+              style={{ maxWidth: 120 }}
+            >
+              {[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map(n => (
+                <option key={n} value={n}>{n}</option>
+              ))}
+            </select>
+          </div>
+          <div className="luxury-modal-field">
+            <label className="luxury-modal-label">Field mapping</label>
+            <p style={{ fontSize: 12, color: 'var(--text-muted)', margin: '0 0 10px' }}>
+              If your feed uses custom tags (e.g. <code>title_en</code>), map them here. Click <strong>Test feed / detect fields</strong> first to load available tags.
+            </p>
+            <div style={{ display: 'grid', gap: 10 }}>
+              {RSS_FIELD_LABELS.map(({ key, label }) => {
+                const selected = rssFieldMap[key] || '';
+                const options = [...rssAvailableFields];
+                if (selected && !options.includes(selected)) options.unshift(selected);
+                return (
+                  <div key={key} style={{ display: 'grid', gridTemplateColumns: '140px 1fr', gap: 10, alignItems: 'center' }}>
+                    <span style={{ fontSize: 13, color: 'var(--text-secondary)' }}>{label}</span>
+                    <select
+                      className="luxury-modal-input"
+                      value={selected}
+                      disabled={viewOnly}
+                      onChange={e => setRssFieldMap(prev => ({ ...prev, [key]: e.target.value }))}
+                    >
+                      <option value="">Default (standard RSS/Atom)</option>
+                      {options.map(name => (
+                        <option key={name} value={name}>{name}</option>
+                      ))}
+                    </select>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+          <div className="luxury-modal-field">
+            <label className="luxury-modal-label">Optional intro HTML</label>
+            <textarea
+              className="luxury-modal-input"
+              rows={4}
+              value={rssIntro}
+              onChange={e => setRssIntro(e.target.value)}
+              placeholder={'<p>Here\'s what\'s new this week…</p>'}
+              disabled={viewOnly}
+            />
+            <p style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 6 }}>
+              Shown above the list of posts. Leave blank for a short default intro.
+            </p>
+          </div>
+          {rssPreview.length > 0 && (
+            <div style={{ marginBottom: 20, border: '1px solid var(--glass-border)', borderRadius: 8, padding: 12 }}>
+              <p style={{ fontSize: 12, fontWeight: 700, color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.06em', margin: '0 0 10px' }}>
+                Latest posts ({rssPreview.length})
+              </p>
+              <ul style={{ margin: 0, paddingLeft: 18 }}>
+                {rssPreview.map(item => (
+                  <li key={item.guid} style={{ marginBottom: 8, fontSize: 14 }}>
+                    {item.link ? (
+                      <a href={item.link} target="_blank" rel="noreferrer">{item.title}</a>
+                    ) : item.title}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+          <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: 16 }}>
+            <button className="btn btn--secondary" onClick={() => setStep(0)}>← Back</button>
+            <button className="btn btn--primary" onClick={saveRssDesign} disabled={saving || !rssFeedUrl.trim() || viewOnly}>
+              {saving ? 'Saving…' : 'Next: Audience →'}
+            </button>
+          </div>
+        </div>
+      )}
+
+      {step === 1 && contentSource === 'manual' && (
         <div className="camp-card">
           <h3 className="camp-card__title">Email Design</h3>
           <p style={{ fontSize: 13, color: 'var(--text-muted)', marginTop: -4, marginBottom: 20 }}>
@@ -770,8 +1038,12 @@ export default function NewsletterEditor() {
               </span>
             </div>
             <div className="camp-review-row">
-              <span className="camp-review-label">Email Design</span>
-              <span className="camp-review-value" style={{ color: savedHtml ? '#22c55e' : '#f87171' }}>{savedHtml ? '✓ Ready' : '✗ Not designed yet'}</span>
+              <span className="camp-review-label">Content</span>
+              <span className="camp-review-value" style={{ color: designReady ? '#22c55e' : '#f87171' }}>
+                {contentSource === 'rss'
+                  ? (designReady ? `✓ RSS · ${rssFeedUrl}` : '✗ Feed URL required')
+                  : (savedHtml ? '✓ Design ready' : '✗ Not designed yet')}
+              </span>
             </div>
             {newsletter.next_run_at && status === 'active' && (
               <div className="camp-review-row">
@@ -794,7 +1066,7 @@ export default function NewsletterEditor() {
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: 24, gap: 8, flexWrap: 'wrap' }}>
             <button className="btn btn--secondary" onClick={() => setStep(2)}>← Back</button>
             <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-              <button type="button" className="btn btn--secondary" onClick={handleDownloadPreview} disabled={busy || !savedHtml}>
+              <button type="button" className="btn btn--secondary" onClick={handleDownloadPreview} disabled={busy || (contentSource === 'manual' && !savedHtml) || (contentSource === 'rss' && !rssFeedUrl.trim())}>
                 ⬇ Download HTML preview
               </button>
               <button type="button" className="btn btn--secondary" onClick={() => navigate(`/workspaces/${workspaceId}/newsletters/${newsletterId}/reports`)}>
@@ -809,12 +1081,12 @@ export default function NewsletterEditor() {
                     type="button"
                     className="btn btn--secondary"
                     onClick={() => setShowSendNow(true)}
-                    disabled={busy || !savedHtml || !sendingStatus?.verified}
+                    disabled={busy || !designReady || !sendingStatus?.verified}
                     title={!sendingStatus?.verified ? 'Verify your sending domain in Email setup first' : undefined}
                   >
                     🚀 Send Now
                   </button>
-                  <button className="btn btn--primary" onClick={saveSchedule} disabled={busy || !savedHtml}>
+                  <button className="btn btn--primary" onClick={saveSchedule} disabled={busy || !designReady}>
                     {busy ? 'Saving…' : 'Save Schedule'}
                   </button>
                 </>

@@ -16,13 +16,17 @@ class Newsletter extends Model
 
     protected $fillable = [
         'workspace_id', 'user_id', 'name', 'subject', 'from_name', 'from_email',
-        'reply_to', 'content_html', 'content_json', 'audience_type', 'audience_tag_ids', 'audience_segment_id',
+        'reply_to', 'content_source', 'rss_feed_url', 'rss_max_items', 'rss_field_map', 'rss_seen_guids',
+        'content_html', 'content_json', 'audience_type', 'audience_tag_ids', 'audience_segment_id',
         'frequency', 'day_of_week', 'day_of_month', 'send_time', 'timezone',
         'status', 'last_run_at', 'next_run_at', 'runs_count',
     ];
 
     protected $casts = [
         'content_json'     => 'array',
+        'rss_field_map'    => 'array',
+        'rss_seen_guids'   => 'array',
+        'rss_max_items'    => 'integer',
         'audience_tag_ids' => 'array',
         'day_of_week'      => 'integer',
         'day_of_month'     => 'integer',

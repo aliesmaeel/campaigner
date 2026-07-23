@@ -391,7 +391,14 @@ export default function Newsletters() {
                     onClick={() => navigate(`/workspaces/${workspaceId}/newsletters/${n.id}/edit`)}
                   >
                     <td className="camp-cell camp-cell--name">
-                      <div className="camp-name">{n.name}</div>
+                      <div className="camp-name">
+                        {n.name}
+                        {n.content_source === 'rss' && (
+                          <span className="camp-badge" style={{ marginLeft: 8, fontSize: 11, background: 'rgba(14,165,233,0.12)', color: '#0284c7', border: '1px solid rgba(14,165,233,0.35)' }}>
+                            RSS
+                          </span>
+                        )}
+                      </div>
                       <div className="camp-subject">{n.subject}</div>
                     </td>
                     <td className="camp-cell">

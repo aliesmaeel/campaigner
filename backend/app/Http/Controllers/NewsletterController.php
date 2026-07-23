@@ -13,6 +13,8 @@ use App\Support\CampaignSendGuard;
 use App\Support\EmailHtml;
 use App\Services\CampaignEngagementService;
 use App\Services\NewsletterEngagementService;
+use App\Services\Rss\NewsletterRssService;
+use App\Services\Rss\RssFeedException;
 use App\Support\NewsletterScheduler;
 use App\Support\WorkspaceSending;
 use Illuminate\Http\JsonResponse;
@@ -127,12 +129,23 @@ class NewsletterController extends Controller
         return response()->json($newsletter->fresh());
     }
 
-    public function previewHtml(Workspace $workspace, Newsletter $newsletter): JsonResponse
+    public function previewHtml(Workspace $workspace, Newsletter $newsletter, NewsletterRssService $rss): JsonResponse
     {
         $this->authorizeWorkspace($workspace, 'newsletters.send');
         $this->authorizeNewsletter($workspace, $newsletter);
 
-        if (empty($newsletter->content_html)) {
+        $contentHtml = $newsletter->content_html;
+        if ($rss->isRss($newsletter)) {
+            try {
+                $digest = $rss->prepareDigest($newsletter);
+            } catch (RssFeedException $e) {
+                return response()->json(['message' => $e->getMessage()], 422);
+            }
+            if ($digest === null) {
+                return response()->json(['message' => 'No new RSS items to preview. All recent posts were already emailed.'], 422);
+            }
+            $contentHtml = $digest['html'];
+        } elseif (empty($contentHtml)) {
             return response()->json(['message' => 'Newsletter has no content. Please design your email first.'], 422);
         }
 
@@ -144,7 +157,7 @@ class NewsletterController extends Controller
             'from_name'    => $newsletter->from_name,
             'from_email'   => $newsletter->from_email,
             'reply_to'     => $newsletter->reply_to,
-            'content_html' => $newsletter->content_html,
+            'content_html' => $contentHtml,
         ]);
         $run->id = 0;
 
@@ -156,12 +169,58 @@ class NewsletterController extends Controller
         ]);
     }
 
-    public function sendNow(Workspace $workspace, Newsletter $newsletter): JsonResponse
+    public function testFeed(Request $request, Workspace $workspace, Newsletter $newsletter, NewsletterRssService $rss): JsonResponse
+    {
+        $this->authorizeWorkspace($workspace, 'newsletters.write');
+        $this->authorizeNewsletter($workspace, $newsletter);
+
+        $validated = $request->validate([
+            'rss_feed_url'  => ['required', 'url', 'max:2048'],
+            'rss_max_items' => ['nullable', 'integer', 'between:1,10'],
+            'rss_field_map' => ['nullable', 'array'],
+            'rss_field_map.title' => ['nullable', 'string', 'max:64', 'regex:/^[A-Za-z_][\w.-]*$/'],
+            'rss_field_map.link' => ['nullable', 'string', 'max:64', 'regex:/^[A-Za-z_][\w.-]*$/'],
+            'rss_field_map.guid' => ['nullable', 'string', 'max:64', 'regex:/^[A-Za-z_][\w.-]*$/'],
+            'rss_field_map.excerpt' => ['nullable', 'string', 'max:64', 'regex:/^[A-Za-z_][\w.-]*$/'],
+            'rss_field_map.published_at' => ['nullable', 'string', 'max:64', 'regex:/^[A-Za-z_][\w.-]*$/'],
+        ]);
+
+        try {
+            $result = $rss->previewFeed(
+                $validated['rss_feed_url'],
+                (int) ($validated['rss_max_items'] ?? $newsletter->rss_max_items ?? 10),
+                $this->normalizeRssFieldMap($validated['rss_field_map'] ?? null),
+            );
+        } catch (RssFeedException $e) {
+            return response()->json(['message' => $e->getMessage()], 422);
+        }
+
+        return response()->json([
+            'items'            => $result['items'],
+            'count'            => count($result['items']),
+            'available_fields' => $result['available_fields'],
+        ]);
+    }
+
+    public function sendNow(Workspace $workspace, Newsletter $newsletter, NewsletterRssService $rss): JsonResponse
     {
         $this->authorizeWorkspace($workspace, 'newsletters.send');
         $this->authorizeNewsletter($workspace, $newsletter);
 
-        if (empty($newsletter->content_html)) {
+        $digest = null;
+        if ($rss->isRss($newsletter)) {
+            if (! $rss->hasFeedConfigured($newsletter)) {
+                return response()->json(['message' => 'RSS feed URL is required before sending.'], 422);
+            }
+            try {
+                $digest = $rss->prepareDigest($newsletter);
+            } catch (RssFeedException $e) {
+                return response()->json(['message' => $e->getMessage()], 422);
+            }
+            if ($digest === null) {
+                return response()->json(['message' => 'No new RSS items to send. All recent posts were already emailed.'], 422);
+            }
+        } elseif (empty($newsletter->content_html)) {
             return response()->json(['message' => 'Newsletter has no content. Please design your email first.'], 422);
         }
 
@@ -210,10 +269,16 @@ class NewsletterController extends Controller
         }
 
         $run = app(NewsletterScheduler::class)->materializeRun($newsletter);
+        $html = $digest['html'] ?? $run->content_html;
         $run->update([
-            'content_html' => EmailHtml::hostImagesInHtml($run->content_html, $workspace->id),
+            'content_html' => EmailHtml::hostImagesInHtml($html, $workspace->id),
+            'content_json' => $digest !== null ? null : $run->content_json,
         ]);
         $run->refresh();
+
+        if ($digest !== null) {
+            $rss->markSeen($newsletter, $digest['guids']);
+        }
 
         $recipients = CampaignAudience::count($run);
         SendBlast::dispatch($run);
@@ -221,6 +286,7 @@ class NewsletterController extends Controller
         return response()->json([
             'message'    => 'Newsletter queued for sending',
             'recipients' => $recipients,
+            'rss_items'  => $digest !== null ? count($digest['guids']) : null,
         ]);
     }
 
@@ -281,6 +347,15 @@ class NewsletterController extends Controller
             'from_name'          => [$required, 'string', 'max:255'],
             'from_email'         => [$required, 'email', 'max:255'],
             'reply_to'           => ['nullable', 'email', 'max:255'],
+            'content_source'     => ['sometimes', 'in:manual,rss'],
+            'rss_feed_url'       => ['nullable', 'url', 'max:2048'],
+            'rss_max_items'      => ['nullable', 'integer', 'between:1,10'],
+            'rss_field_map'      => ['nullable', 'array'],
+            'rss_field_map.title' => ['nullable', 'string', 'max:64', 'regex:/^[A-Za-z_][\w.-]*$/'],
+            'rss_field_map.link' => ['nullable', 'string', 'max:64', 'regex:/^[A-Za-z_][\w.-]*$/'],
+            'rss_field_map.guid' => ['nullable', 'string', 'max:64', 'regex:/^[A-Za-z_][\w.-]*$/'],
+            'rss_field_map.excerpt' => ['nullable', 'string', 'max:64', 'regex:/^[A-Za-z_][\w.-]*$/'],
+            'rss_field_map.published_at' => ['nullable', 'string', 'max:64', 'regex:/^[A-Za-z_][\w.-]*$/'],
             'content_html'       => ['nullable', 'string'],
             'content_json'       => ['nullable', 'array'],
             'audience_type'      => ['sometimes', 'in:all,tags,segment'],
@@ -304,9 +379,27 @@ class NewsletterController extends Controller
     {
         $data = $request->only([
             'name', 'subject', 'from_name', 'from_email', 'reply_to',
+            'content_source', 'rss_feed_url', 'rss_max_items', 'rss_field_map',
             'content_html', 'content_json', 'audience_type', 'audience_tag_ids', 'audience_segment_id',
             'frequency', 'day_of_week', 'day_of_month', 'send_time', 'timezone', 'status',
         ]);
+
+        if (array_key_exists('content_source', $data) || array_key_exists('rss_feed_url', $data) || array_key_exists('rss_field_map', $data)) {
+            $source = $data['content_source'] ?? $newsletter?->content_source ?? 'manual';
+            $data['content_source'] = $source;
+            if ($source === 'manual') {
+                $data['rss_feed_url'] = null;
+                $data['rss_field_map'] = null;
+            } elseif (array_key_exists('rss_feed_url', $data) && is_string($data['rss_feed_url'])) {
+                $data['rss_feed_url'] = trim($data['rss_feed_url']);
+            }
+            if (array_key_exists('rss_max_items', $data) && $data['rss_max_items'] !== null) {
+                $data['rss_max_items'] = max(1, min(10, (int) $data['rss_max_items']));
+            }
+            if (array_key_exists('rss_field_map', $data)) {
+                $data['rss_field_map'] = $this->normalizeRssFieldMap($data['rss_field_map']);
+            }
+        }
 
         if (array_key_exists('audience_type', $data) || array_key_exists('audience_segment_id', $data)) {
             $audienceType = $data['audience_type'] ?? $newsletter?->audience_type ?? 'all';
@@ -332,6 +425,29 @@ class NewsletterController extends Controller
         }
 
         return $data;
+    }
+
+    private function normalizeRssFieldMap(mixed $map): ?array
+    {
+        if (! is_array($map)) {
+            return null;
+        }
+
+        $keys = ['title', 'link', 'guid', 'excerpt', 'published_at'];
+        $normalized = [];
+        foreach ($keys as $key) {
+            $value = $map[$key] ?? null;
+            if (! is_string($value)) {
+                continue;
+            }
+            $value = trim($value);
+            if ($value === '') {
+                continue;
+            }
+            $normalized[$key] = $value;
+        }
+
+        return $normalized === [] ? null : $normalized;
     }
 
     private function syncNextRunAt(Newsletter $newsletter): void

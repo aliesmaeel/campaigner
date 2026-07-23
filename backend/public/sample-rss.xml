@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0">
+  <channel>
+    <title_en>SwiftCampaign Sample Blog</title_en>
+    <title_ar>مدونة عينة سويفت كميبي</title_ar>
+    <description>Sample RSS feed for testing RSS-to-email newsletters</description>
+    <language>en-us</language>
+    <lastBuildDate>Thu, 23 Jul 2026 10:00:00 GMT</lastBuildDate>
+
+    <item>
+      <title_en>How we cut email costs with SES</title_en>
+      <title_ar>كيف أنقصنا تكلفة البريد الإلكتروني مع SES</title_ar>
+      <link>https://example.com/blog/ses-costs</link>
+      <guid isPermaLink="false">sample-post-ses-costs</guid>
+      <description>We moved sending to AWS SES and saved about 40% on delivery while keeping open rates stable. Here is what changed in our stack.</description>
+      <pubDate>Thu, 23 Jul 2026 09:00:00 GMT</pubDate>
+    </item>
+
+    <item>
+      <title_en>Designing newsletters people actually open</title_en>
+      <title_ar>تصميم النشرات الإلكترونية التي يفتحها الناس حقاً</title_ar>
+      <link>https://example.com/blog/newsletter-design</link>
+      <guid isPermaLink="false">sample-post-newsletter-design</guid>
+      <description>Subject lines, preview text, and a clear single CTA matter more than fancy layouts. Five patterns we reuse across campaigns.</description>
+      <pubDate>Wed, 22 Jul 2026 14:30:00 GMT</pubDate>
+    </item>
+
+    <item>
+      <title_en>From tags to behavioral segments</title_en>
+      <title_ar>من العلامات إلى المقاطع السلوكية</title_ar>
+      <link>https://example.com/blog/behavioral-segments</link>
+      <guid isPermaLink="false">sample-post-behavioral-segments</guid>
+      <description>Static tags get you started. Engagement-based segments keep lists useful as you grow past a few thousand contacts.</description>
+      <pubDate>Mon, 20 Jul 2026 11:15:00 GMT</pubDate>
+    </item>
+
+    <item>
+      <title_en>Zapier sync checklist for Shopify stores</title_en>
+      <title_ar>قائمة مزامنة Zapier لمتاجر Shopify</title_ar>
+      <link>https://example.com/blog/shopify-zapier</link>
+      <guid isPermaLink="false">sample-post-shopify-zapier</guid>
+      <description>Map customer email, name, and marketing consent cleanly so new buyers land on your list without duplicate rows.</description>
+      <pubDate>Fri, 17 Jul 2026 16:00:00 GMT</pubDate>
+    </item>
+
+    <item>
+      <title_en>Welcome series that does not feel spammy</title_en>
+      <title_ar>سلسلة المرحبة غير التي تشعر بالرسائل المزعجة</title_ar>
+      <link>https://example.com/blog/welcome-series</link>
+      <guid isPermaLink="false">sample-post-welcome-series</guid>
+      <description>Three emails over seven days: confirm, deliver value, soft pitch. Timing and tone tips from our own onboarding flow.</description>
+      <pubDate>Tue, 14 Jul 2026 08:45:00 GMT</pubDate>
+    </item>
+  </channel>
+</rss>
