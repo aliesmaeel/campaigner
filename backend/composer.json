@@ -9,6 +9,7 @@
         "php": "^8.3",
         "aws/aws-php-sns-message-validator": "^1.10",
         "aws/aws-sdk-php": "^3.379",
+        "dompdf/dompdf": "^3.1",
         "laravel/framework": "^13.0",
         "laravel/horizon": "^5.47",
         "laravel/sanctum": "^4.3",

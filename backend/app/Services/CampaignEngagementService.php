@@ -8,7 +8,9 @@ use App\Models\Contact;
 use App\Models\EmailEngagementEvent;
 use App\Models\EmailSend;
 use Illuminate\Database\Query\Builder;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
+use InvalidArgumentException;
 
 class CampaignEngagementService
 {
@@ -28,11 +30,112 @@ class CampaignEngagementService
         return $payload;
     }
 
+    /**
+     * Aggregate engagement across multiple campaigns that share the same design.
+     *
+     * @param  Collection<int, Campaign>  $campaigns
+     * @return array{summary: array, links: list<array>, campaigns: list<array{id: int, name: string, sent_at: ?string}>}
+     */
+    public function engagementForCampaigns(Collection $campaigns): array
+    {
+        $campaigns = $campaigns->values();
+        $this->assertMergeable($campaigns);
+
+        $summary = $this->summaryForCampaigns($campaigns);
+
+        return [
+            'summary'   => $summary,
+            'links'     => $this->linkPerformanceForCampaigns(
+                $campaigns,
+                (int) $summary['delivered'],
+                (int) $summary['recipients']
+            ),
+            'campaigns' => $campaigns->map(static fn (Campaign $c) => [
+                'id'      => $c->id,
+                'name'    => $c->name,
+                'sent_at' => $c->sent_at?->toIso8601String(),
+            ])->all(),
+        ];
+    }
+
+    /**
+     * @param  Collection<int, Campaign>  $campaigns
+     */
+    public function assertMergeable(Collection $campaigns): void
+    {
+        if ($campaigns->count() < 2) {
+            throw new InvalidArgumentException('Select at least two campaigns to merge.');
+        }
+
+        $workspaceIds = $campaigns->pluck('workspace_id')->unique();
+        if ($workspaceIds->count() !== 1) {
+            throw new InvalidArgumentException('All campaigns must belong to the same workspace.');
+        }
+
+        foreach ($campaigns as $campaign) {
+            $sent = $campaign->status === 'sent'
+                || ((int) $campaign->sent_count > 0 && $campaign->status === 'sending');
+            if (! $sent) {
+                throw new InvalidArgumentException('Only sent campaigns can be merged.');
+            }
+            if ($campaign->is_test) {
+                throw new InvalidArgumentException('Test emails cannot be merged.');
+            }
+        }
+
+        $fingerprints = $campaigns->pluck('content_fingerprint')->unique()->values();
+        if ($fingerprints->contains(null) || $fingerprints->contains('')) {
+            throw new InvalidArgumentException('Campaigns without email content cannot be merged.');
+        }
+        if ($fingerprints->count() !== 1) {
+            throw new InvalidArgumentException('Only campaigns with the same email design can be merged.');
+        }
+    }
+
     public function summary(Sendable $blast): array
     {
         $base  = EmailEngagementEvent::where('sendable_type', $blast->getMorphClass())->where('sendable_id', $blast->getKey());
         $sends = EmailSend::where('sendable_type', $blast->getMorphClass())->where('sendable_id', $blast->getKey());
 
+        return $this->buildSummary(
+            $sends,
+            $base,
+            (int) $blast->total_recipients,
+            (int) $blast->sent_count,
+            $blast->sent_at?->toIso8601String(),
+        );
+    }
+
+    /**
+     * @param  Collection<int, Campaign>  $campaigns
+     */
+    public function summaryForCampaigns(Collection $campaigns): array
+    {
+        $ids = $campaigns->pluck('id')->all();
+        $sends = EmailSend::where('sendable_type', 'campaign')->whereIn('sendable_id', $ids);
+        $base  = EmailEngagementEvent::where('sendable_type', 'campaign')->whereIn('sendable_id', $ids);
+
+        $sentAts = $campaigns->pluck('sent_at')->filter()->sort();
+        $sentAt = $sentAts->isEmpty() ? null : $sentAts->first()?->toIso8601String();
+
+        $summary = $this->buildSummary(
+            $sends,
+            $base,
+            (int) $campaigns->sum('total_recipients'),
+            (int) $campaigns->sum('sent_count'),
+            $sentAt,
+        );
+
+        $summary['campaign_count'] = $campaigns->count();
+        $summary['sent_at_latest'] = $sentAts->isEmpty()
+            ? null
+            : $sentAts->last()?->toIso8601String();
+
+        return $summary;
+    }
+
+    private function buildSummary($sends, $base, int $recipients, int $sent, ?string $sentAt): array
+    {
         $bounced    = (clone $sends)->where('status', 'bounced')->count();
         $complained = (clone $sends)->where('status', 'complained')->count();
         $failed     = (clone $sends)->where('status', 'failed')->count();
@@ -51,8 +154,8 @@ class CampaignEngagementService
             : 0.0;
 
         return [
-            'recipients'         => $blast->total_recipients,
-            'sent'               => $blast->sent_count,
+            'recipients'         => $recipients,
+            'sent'               => $sent,
             'delivered'          => $delivered,
             'failed'             => $failed,
             'bounced'            => $bounced,
@@ -70,7 +173,7 @@ class CampaignEngagementService
             'bounce_rate'        => $rate($bounced, $attempted),
             'complaint_rate'     => $attempted > 0 ? round(100 * $complained / $attempted, 3) : 0.0,
             'unsubscribe_rate'   => $rate($unsubscribes, $delivered),
-            'sent_at'            => $blast->sent_at?->toIso8601String(),
+            'sent_at'            => $sentAt,
         ];
     }
 
@@ -155,13 +258,51 @@ class CampaignEngagementService
     /** @return list<array{link_url: string, clicks: int, unique_clicks: int, click_rate: float, click_rate_of_recipients: float, in_template: bool}> */
     public function linkPerformance(Sendable $blast, int $delivered, int $recipients): array
     {
+        return $this->buildLinkPerformance(
+            $blast->getMorphClass(),
+            [$blast->getKey()],
+            $blast->content_html ?? '',
+            $delivered,
+            $recipients,
+        );
+    }
+
+    /**
+     * @param  Collection<int, Campaign>  $campaigns
+     * @return list<array{link_url: string, clicks: int, unique_clicks: int, click_rate: float, click_rate_of_recipients: float, in_template: bool}>
+     */
+    public function linkPerformanceForCampaigns(Collection $campaigns, int $delivered, int $recipients): array
+    {
+        /** @var Campaign $first */
+        $first = $campaigns->first();
+
+        return $this->buildLinkPerformance(
+            'campaign',
+            $campaigns->pluck('id')->all(),
+            $first->content_html ?? '',
+            $delivered,
+            $recipients,
+        );
+    }
+
+    /**
+     * @param  list<int>  $sendableIds
+     * @return list<array{link_url: string, clicks: int, unique_clicks: int, click_rate: float, click_rate_of_recipients: float, in_template: bool}>
+     */
+    private function buildLinkPerformance(
+        string $sendableType,
+        array $sendableIds,
+        string $contentHtml,
+        int $delivered,
+        int $recipients,
+    ): array {
         $rate = static fn (int $num, int $den): float => $den > 0
             ? round(100 * $num / $den, 2)
             : 0.0;
 
         $clickStats = EmailEngagementEvent::query()
-            ->where('sendable_type', $blast->getMorphClass())
-            ->where('sendable_id', $blast->getKey())
+            ->where('sendable_type', $sendableType)
+            ->whereIn('sendable_id', $sendableIds)
             ->where('event_type', 'click')
             ->whereNotNull('link_url')
             ->where('link_url', '!=', '')
@@ -174,7 +315,7 @@ class CampaignEngagementService
             $statsByNorm[$this->normalizeLink($row->link_url)] = $row;
         }
 
-        $templateLinks = $this->extractTemplateLinks($blast);
+        $templateLinks = $this->extractTemplateLinksFromHtml($contentHtml);
         $seen          = [];
         $rows          = [];
 
@@ -215,9 +356,8 @@ class CampaignEngagementService
     }
 
     /** @return list<string> */
-    private function extractTemplateLinks(Sendable $blast): array
+    private function extractTemplateLinksFromHtml(string $html): array
     {
-        $html = $blast->content_html ?? '';
         if ($html === '') {
             return [];
         }
@@ -291,7 +431,7 @@ class CampaignEngagementService
         return null;
     }
 
-  /** @return list<string> */
+    /** @return list<string> */
     public function exportHeaders(string $type): array
     {
         return match ($type) {

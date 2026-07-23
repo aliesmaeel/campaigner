@@ -261,11 +261,15 @@ Route::middleware(['auth:sanctum', 'set.demo.context', 'demo.readonly'])->group(
     Route::delete('workspaces/{workspace}/imports/{import}', [ContactImportController::class, 'destroy']);
 
     // Campaign Routes
+    // Campaign Routes
     Route::get('workspaces/{workspace}/campaigns', [CampaignController::class, 'index']);
     Route::post('workspaces/{workspace}/campaigns', [CampaignController::class, 'store']);
+    Route::post('workspaces/{workspace}/campaigns/engagement/merge', [CampaignController::class, 'engagementMerge']);
+    Route::post('workspaces/{workspace}/campaigns/engagement/merge/pdf', [CampaignController::class, 'engagementMergePdf']);
     Route::get('workspaces/{workspace}/campaigns/{campaign}', [CampaignController::class, 'show']);
     Route::get('workspaces/{workspace}/campaigns/{campaign}/engagement', [CampaignController::class, 'engagement']);
     Route::get('workspaces/{workspace}/campaigns/{campaign}/engagement/export', [CampaignController::class, 'engagementExport']);
+    Route::get('workspaces/{workspace}/campaigns/{campaign}/engagement/pdf', [CampaignController::class, 'engagementPdf']);
     Route::put('workspaces/{workspace}/campaigns/{campaign}', [CampaignController::class, 'update']);
     Route::delete('workspaces/{workspace}/campaigns/bulk-delete', [CampaignController::class, 'bulkDestroy']);
     Route::delete('workspaces/{workspace}/campaigns/{campaign}', [CampaignController::class, 'destroy']);

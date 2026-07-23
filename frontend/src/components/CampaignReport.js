@@ -30,22 +30,33 @@ export default function CampaignReport({
   // instead of `campaigns/{campaignId}`. Used to render newsletter-run reports.
   resourcePath,
   showRelaunch = true,
+  showCsvExport = true,
+  // Preloaded engagement payload (merged reports). Skips the single-campaign fetch.
+  engagementOverride = null,
+  mergedCampaignIds = null,
 }) {
   const navigate = useNavigate();
-  const [engagement, setEngagement] = useState(null);
+  const [engagement, setEngagement] = useState(engagementOverride);
   const [engagementLoading, setEngagementLoading] = useState(false);
   const [exportingType, setExportingType] = useState(null);
+  const [exportingPdf, setExportingPdf] = useState(false);
   const [linkFilter, setLinkFilter] = useState('all');
   const [relaunching, setRelaunching] = useState(false);
 
+  const isMerged = Array.isArray(mergedCampaignIds) && mergedCampaignIds.length >= 2;
   const resource = resourcePath || `campaigns/${campaignId}`;
-  const hasTarget = !!(resourcePath || campaignId);
+  const hasTarget = !!(engagementOverride || resourcePath || campaignId);
 
   const token = () => localStorage.getItem('token');
   const headers = () => ({ Authorization: `Bearer ${token()}` });
 
   const loadEngagement = useCallback(async () => {
-    if (!hasTarget) return;
+    if (engagementOverride) {
+      setEngagement(engagementOverride);
+      setLinkFilter('all');
+      return;
+    }
+    if (!hasTarget || isMerged) return;
     setEngagementLoading(true);
     try {
       const res = await axios.get(
@@ -60,11 +71,16 @@ export default function CampaignReport({
     } finally {
       setEngagementLoading(false);
     }
-  }, [workspaceId, resource, hasTarget, onError]);
+  }, [workspaceId, resource, hasTarget, onError, engagementOverride, isMerged]);
 
   useEffect(() => {
+    if (engagementOverride) {
+      setEngagement(engagementOverride);
+      setLinkFilter('all');
+      return;
+    }
     loadEngagement();
-  }, [loadEngagement]);
+  }, [loadEngagement, engagementOverride]);
 
   const downloadEngagementCsv = async (type, linkUrl = null) => {
     setExportingType(linkUrl ? `clicks:${linkUrl}` : type);
@@ -83,6 +99,33 @@ export default function CampaignReport({
       onError?.('Failed to download CSV');
     } finally {
       setExportingType(null);
+    }
+  };
+
+  const downloadPdf = async () => {
+    setExportingPdf(true);
+    try {
+      let res;
+      if (isMerged) {
+        res = await axios.post(
+          `${API_BASE}/workspaces/${workspaceId}/campaigns/engagement/merge/pdf`,
+          { campaign_ids: mergedCampaignIds },
+          { headers: headers(), responseType: 'blob' }
+        );
+      } else {
+        res = await axios.get(
+          `${API_BASE}/workspaces/${workspaceId}/${resource}/engagement/pdf`,
+          { headers: headers(), responseType: 'blob' }
+        );
+      }
+      const disposition = res.headers['content-disposition'] || '';
+      const match = disposition.match(/filename="?([^";]+)"?/i);
+      const filename = match?.[1] || 'engagement-report.pdf';
+      downloadBlob(res.data, filename);
+    } catch {
+      onError?.('Failed to download PDF');
+    } finally {
+      setExportingPdf(false);
     }
   };
 
@@ -170,6 +213,9 @@ export default function CampaignReport({
       color: '#8b5cf6',
     }));
 
+  // PDF for newsletter runs is out of scope; only campaign + merge paths.
+  const showPdfButton = isMerged || (!!campaignId && !resourcePath);
+
   return (
     <div className="campaign-report">
       <div className="camp-card camp-card--full campaign-report__header">
@@ -178,9 +224,19 @@ export default function CampaignReport({
           {campaignName && (
             <p style={{ margin: '4px 0 0', fontSize: 13, color: 'var(--text-muted)' }}>{campaignName}</p>
           )}
+          {isMerged && engagement?.campaigns?.length > 0 && (
+            <ul style={{ margin: '8px 0 0', paddingLeft: 18, fontSize: 12, color: 'var(--text-muted)' }}>
+              {engagement.campaigns.map((c) => (
+                <li key={c.id}>
+                  {c.name}
+                  {c.sent_at ? ` — ${new Date(c.sent_at).toLocaleDateString()}` : ''}
+                </li>
+              ))}
+            </ul>
+          )}
         </div>
-        <div style={{ display: 'flex', gap: 8 }}>
-          {showRelaunch && (
+        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+          {showRelaunch && !isMerged && (
             <button
               type="button"
               className="btn btn--primary btn--sm"
@@ -191,9 +247,21 @@ export default function CampaignReport({
               {relaunching ? 'Relaunching…' : '↻ Relaunch'}
             </button>
           )}
-          <button type="button" className="btn btn--secondary btn--sm" onClick={loadEngagement} disabled={engagementLoading}>
-            {engagementLoading ? 'Refreshing…' : 'Refresh'}
-          </button>
+          {showPdfButton && (
+            <button
+              type="button"
+              className="btn btn--secondary btn--sm"
+              onClick={downloadPdf}
+              disabled={exportingPdf || !engagement}
+            >
+              {exportingPdf ? 'Downloading…' : 'Export PDF'}
+            </button>
+          )}
+          {!isMerged && (
+            <button type="button" className="btn btn--secondary btn--sm" onClick={loadEngagement} disabled={engagementLoading}>
+              {engagementLoading ? 'Refreshing…' : 'Refresh'}
+            </button>
+          )}
         </div>
       </div>
 
@@ -328,7 +396,7 @@ export default function CampaignReport({
                     </tbody>
                   </table>
                 </div>
-                {linkFilter !== 'all' && (
+                {showCsvExport && linkFilter !== 'all' && (
                   <div style={{ marginTop: 12 }}>
                     <button
                       type="button"
@@ -343,30 +411,32 @@ export default function CampaignReport({
               </div>
             )}
 
-            <div className="camp-card camp-card--full">
-              <h4 className="campaign-report__section-title">Export contacts</h4>
-              <p style={{ margin: '0 0 12px', fontSize: 13, color: 'var(--text-muted)' }}>
-                Download who opened, clicked, unsubscribed, or reported spam — one row per contact.
-              </p>
-              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
-                {[
-                  { type: 'opens', label: 'Opens CSV', count: summary.unique_opens },
-                  { type: 'clicks', label: 'Clicks CSV', count: summary.unique_clicks },
-                  { type: 'unsubscribes', label: 'Unsubscribes CSV', count: summary.unsubscribes },
-                  { type: 'spam_reports', label: 'Spam reports CSV', count: summary.spam_reports },
-                ].map(({ type, label, count }) => (
-                  <button
-                    key={type}
-                    type="button"
-                    className="btn btn--secondary btn--sm"
-                    disabled={!count || exportingType === type}
-                    onClick={() => downloadEngagementCsv(type)}
-                  >
-                    {exportingType === type ? 'Downloading…' : `${label} (${count})`}
-                  </button>
-                ))}
+            {showCsvExport && (
+              <div className="camp-card camp-card--full">
+                <h4 className="campaign-report__section-title">Export contacts</h4>
+                <p style={{ margin: '0 0 12px', fontSize: 13, color: 'var(--text-muted)' }}>
+                  Download who opened, clicked, unsubscribed, or reported spam — one row per contact.
+                </p>
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+                  {[
+                    { type: 'opens', label: 'Opens CSV', count: summary.unique_opens },
+                    { type: 'clicks', label: 'Clicks CSV', count: summary.unique_clicks },
+                    { type: 'unsubscribes', label: 'Unsubscribes CSV', count: summary.unsubscribes },
+                    { type: 'spam_reports', label: 'Spam reports CSV', count: summary.spam_reports },
+                  ].map(({ type, label, count }) => (
+                    <button
+                      key={type}
+                      type="button"
+                      className="btn btn--secondary btn--sm"
+                      disabled={!count || exportingType === type}
+                      onClick={() => downloadEngagementCsv(type)}
+                    >
+                      {exportingType === type ? 'Downloading…' : `${label} (${count})`}
+                    </button>
+                  ))}
+                </div>
               </div>
-            </div>
+            )}
           </div>
 
           <div className="campaign-report__col campaign-report__col--charts">

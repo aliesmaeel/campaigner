@@ -20,7 +20,7 @@ class Campaign extends Model implements Sendable
     protected $fillable = [
         'workspace_id', 'user_id', 'is_test', 'name', 'subject', 'ab_enabled', 'ab_type', 'subject_b', 'ab_split_percent',
         'from_name', 'from_email',
-        'reply_to', 'content_html', 'content_json', 'status', 'audience_type',
+        'reply_to', 'content_html', 'content_json', 'content_fingerprint', 'status', 'audience_type',
         'audience_tag_ids', 'audience_segment_id', 'audience_emails', 'scheduled_at', 'scheduled_at_b', 'timezone', 'sent_at',
         'sending_started_at', 'total_recipients', 'sent_count', 'failed_count',
     ];
@@ -37,6 +37,62 @@ class Campaign extends Model implements Sendable
         'sent_at'             => 'datetime',
         'sending_started_at'  => 'datetime',
     ];
+
+    protected static function booted(): void
+    {
+        static::saving(function (Campaign $campaign) {
+            if ($campaign->isDirty(['content_json', 'content_html']) || $campaign->content_fingerprint === null) {
+                $campaign->content_fingerprint = static::fingerprintFor(
+                    $campaign->content_json,
+                    $campaign->content_html
+                );
+            }
+        });
+    }
+
+    /**
+     * Stable SHA-256 of email design content. Used to decide whether campaigns
+     * share the same template and can be merged in reports.
+     */
+    public static function fingerprintFor(mixed $contentJson, ?string $contentHtml): ?string
+    {
+        if (is_array($contentJson) && $contentJson !== []) {
+            return hash('sha256', static::canonicalJson($contentJson));
+        }
+
+        $html = trim((string) $contentHtml);
+        if ($html === '') {
+            return null;
+        }
+
+        return hash('sha256', $html);
+    }
+
+    /** @param array<mixed> $value */
+    private static function canonicalJson(array $value): string
+    {
+        $normalized = static::sortKeysRecursive($value);
+
+        return json_encode($normalized, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) ?: '';
+    }
+
+    /** @param array<mixed> $value @return array<mixed> */
+    private static function sortKeysRecursive(array $value): array
+    {
+        foreach ($value as $key => $item) {
+            if (is_array($item)) {
+                $value[$key] = static::sortKeysRecursive($item);
+            }
+        }
+
+        if (array_is_list($value)) {
+            return $value;
+        }
+
+        ksort($value);
+
+        return $value;
+    }
 
     public function isSubjectAb(): bool
     {

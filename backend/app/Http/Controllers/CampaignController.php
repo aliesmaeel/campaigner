@@ -12,11 +12,14 @@ use App\Support\CampaignSendGuard;
 use App\Support\EmailHtml;
 use App\Support\WorkspaceSending;
 use App\Services\CampaignEngagementService;
+use App\Services\EngagementReportPdfService;
 use Illuminate\Http\Request;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\Rule;
+use InvalidArgumentException;
+use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class CampaignController extends Controller
@@ -46,6 +49,7 @@ class CampaignController extends Controller
                 'from_name',
                 'from_email',
                 'reply_to',
+                'content_fingerprint',
                 'status',
                 'audience_type',
                 'audience_tag_ids',
@@ -464,6 +468,61 @@ class CampaignController extends Controller
         return response()->json($engagement->engagement($campaign));
     }
 
+    public function engagementMerge(Request $request, Workspace $workspace, CampaignEngagementService $engagement): JsonResponse
+    {
+        $this->authorizeCampaignReports($workspace);
+
+        try {
+            $campaigns = $this->resolveMergeCampaigns($request, $workspace);
+            return response()->json($engagement->engagementForCampaigns($campaigns));
+        } catch (InvalidArgumentException $e) {
+            return response()->json(['message' => $e->getMessage()], 422);
+        }
+    }
+
+    public function engagementPdf(
+        Workspace $workspace,
+        Campaign $campaign,
+        CampaignEngagementService $engagement,
+        EngagementReportPdfService $pdf,
+    ): Response {
+        $this->authorizeCampaignReports($workspace);
+        $this->authorizeCampaign($workspace, $campaign);
+
+        $data = $engagement->engagement($campaign);
+
+        return $pdf->download(
+            $data,
+            $campaign->name.' — Engagement report',
+            $pdf->filenameFor($campaign->name),
+        );
+    }
+
+    public function engagementMergePdf(
+        Request $request,
+        Workspace $workspace,
+        CampaignEngagementService $engagement,
+        EngagementReportPdfService $pdf,
+    ): Response|JsonResponse {
+        $this->authorizeCampaignReports($workspace);
+
+        try {
+            $campaigns = $this->resolveMergeCampaigns($request, $workspace);
+            $data = $engagement->engagementForCampaigns($campaigns);
+        } catch (InvalidArgumentException $e) {
+            return response()->json(['message' => $e->getMessage()], 422);
+        }
+
+        $count = $campaigns->count();
+        $title = "Merged report ({$count} campaigns)";
+
+        return $pdf->download(
+            $data,
+            $title,
+            $pdf->filenameFor('merged-'.$count.'-campaigns'),
+        );
+    }
+
     public function engagementExport(Request $request, Workspace $workspace, Campaign $campaign, CampaignEngagementService $engagement): StreamedResponse
     {
         $this->authorizeCampaignReports($workspace);
@@ -491,6 +550,38 @@ class CampaignController extends Controller
             $filename,
             ['Content-Type' => 'text/csv; charset=UTF-8'],
         );
+    }
+
+    /**
+     * @return \Illuminate\Support\Collection<int, Campaign>
+     */
+    private function resolveMergeCampaigns(Request $request, Workspace $workspace): \Illuminate\Support\Collection
+    {
+        if ($this->isTestMode) {
+            throw new InvalidArgumentException('Test emails cannot be merged.');
+        }
+
+        $validated = $request->validate([
+            'campaign_ids'   => 'required|array|min:2|max:50',
+            'campaign_ids.*' => 'integer',
+        ]);
+
+        $ids = array_values(array_unique(array_map('intval', $validated['campaign_ids'])));
+
+        $campaigns = Campaign::query()
+            ->where('workspace_id', $workspace->id)
+            ->where('is_test', false)
+            ->whereIn('id', $ids)
+            ->get();
+
+        if ($campaigns->count() !== count($ids)) {
+            throw new InvalidArgumentException('One or more campaigns were not found.');
+        }
+
+        // Preserve request order for stable PDF / UI listing.
+        $byId = $campaigns->keyBy('id');
+
+        return collect($ids)->map(fn (int $id) => $byId->get($id))->filter();
     }
 
     public function duplicate(Workspace $workspace, Campaign $campaign): JsonResponse
