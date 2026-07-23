@@ -4044,12 +4044,17 @@ select.luxury-modal-input { appearance: none; cursor: pointer; }
   padding: 14px 16px;
   border: 1px solid var(--border);
   border-radius: 10px;
-  background: var(--surface, #fff);
+  background: var(--bg-surface);
+  -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(180%);
+  backdrop-filter: blur(var(--glass-blur)) saturate(180%);
+  box-shadow: var(--shadow-glass-md);
+  color: var(--text-primary);
 }
 .reports-merge-bar__title {
   font-size: 14px;
   font-weight: 700;
   margin-bottom: 4px;
+  color: var(--text-primary);
 }
 .reports-merge-bar__hint {
   margin: 0;
@@ -4071,18 +4076,24 @@ select.luxury-modal-input { appearance: none; cursor: pointer; }
 }
 .reports-merge-item {
   display: flex;
-  align-items: flex-start;
+  align-items: center;
   gap: 10px;
   padding: 12px 14px;
   border: 1px solid var(--border);
   border-radius: 10px;
   cursor: pointer;
-  background: var(--surface, #fff);
+  background: var(--bg-surface);
+  -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(180%);
+  backdrop-filter: blur(var(--glass-blur)) saturate(180%);
+  color: var(--text-primary);
   transition: border-color 0.15s, background 0.15s;
 }
+.reports-merge-item:hover:not(.reports-merge-item--disabled) {
+  background: var(--bg-surface-hover);
+}
 .reports-merge-item--selected {
-  border-color: #3b82f6;
-  background: rgba(59, 130, 246, 0.06);
+  border-color: var(--accent);
+  background: var(--accent-soft);
 }
 .reports-merge-item--disabled {
   opacity: 0.5;
@@ -4090,7 +4101,8 @@ select.luxury-modal-input { appearance: none; cursor: pointer; }
 }
 .reports-merge-item input {
   margin-top: 2px;
-  accent-color: #3b82f6;
+  accent-color: var(--accent);
+  width: 20px;
 }
 .reports-merge-item__body {
   display: flex;
@@ -4101,6 +4113,7 @@ select.luxury-modal-input { appearance: none; cursor: pointer; }
 .reports-merge-item__name {
   font-size: 14px;
   font-weight: 600;
+  color: var(--text-primary);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
