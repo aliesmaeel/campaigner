@@ -81,4 +81,35 @@ class WorkspaceSending
 
         return $owner && (bool) $owner->ses_verified;
     }
+
+    /**
+     * Another account already claimed this sending domain (pending or verified).
+     */
+    public static function domainClaimedByAnotherUser(string $domain, ?User $except = null): bool
+    {
+        $domain = self::normalizeDomain($domain);
+
+        $query = User::query()->whereRaw('LOWER(ses_domain) = ?', [$domain]);
+
+        if ($except?->id) {
+            $query->where('id', '!=', $except->id);
+        }
+
+        return $query->exists();
+    }
+
+    /**
+     * @throws \InvalidArgumentException when the domain is claimed by another account
+     */
+    public static function assertDomainAvailable(string $domain, User $user): void
+    {
+        $domain = self::normalizeDomain($domain);
+
+        if (self::domainClaimedByAnotherUser($domain, $user)) {
+            throw new \InvalidArgumentException(
+                'This domain is already connected to another Campaigner account. '
+                . 'Use a domain you own, or contact support if you believe this is a mistake.'
+            );
+        }
+    }
 }

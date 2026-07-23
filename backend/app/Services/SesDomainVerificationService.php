@@ -6,6 +6,7 @@ use App\Models\User;
 use App\Support\WorkspaceSending;
 use Aws\Exception\AwsException;
 use Aws\Ses\SesClient;
+use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\Log;
 
 class SesDomainVerificationService
@@ -51,6 +52,8 @@ class SesDomainVerificationService
             throw new \InvalidArgumentException('Invalid domain name.');
         }
 
+        WorkspaceSending::assertDomainAvailable($domain, $user);
+
         $client = $this->client();
 
         try {
@@ -66,10 +69,20 @@ class SesDomainVerificationService
             );
         }
 
-        $user->update([
-            'ses_domain'   => $domain,
-            'ses_verified' => false,
-        ]);
+        try {
+            $user->update([
+                'ses_domain'   => $domain,
+                'ses_verified' => false,
+            ]);
+        } catch (QueryException $e) {
+            if ($this->isUniqueConstraintViolation($e)) {
+                throw new \InvalidArgumentException(
+                    'This domain is already connected to another Campaigner account. '
+                    . 'Use a domain you own, or contact support if you believe this is a mistake.'
+                );
+            }
+            throw $e;
+        }
 
         $this->provisionConfigurationSet($user);
 
@@ -121,6 +134,18 @@ class SesDomainVerificationService
         }
 
         $verified = strtoupper($status) === 'SUCCESS';
+
+        // Shared SES account: never trust SES SUCCESS alone if another Campaigner
+        // account already owns this domain claim (blocks piggybacking).
+        if ($verified && WorkspaceSending::domainClaimedByAnotherUser($domain, $user)) {
+            Log::warning('SES domain verified in AWS but claimed by another user; denying local verification', [
+                'user_id' => $user->id,
+                'domain'  => $domain,
+            ]);
+            $verified = false;
+            $status = 'Pending';
+        }
+
         $wasVerified = (bool) $user->ses_verified;
 
         if ($user->ses_verified !== $verified) {
@@ -208,5 +233,13 @@ class SesDomainVerificationService
                 'error'   => $e->getMessage(),
             ]);
         }
+    }
+
+    private function isUniqueConstraintViolation(QueryException $e): bool
+    {
+        $sqlState = $e->errorInfo[0] ?? '';
+        $driverCode = (int) ($e->errorInfo[1] ?? 0);
+        // MySQL 1062 / Postgres 23505
+        return $sqlState === '23505' || $driverCode === 1062 || str_contains(strtolower($e->getMessage()), 'unique');
     }
 }
