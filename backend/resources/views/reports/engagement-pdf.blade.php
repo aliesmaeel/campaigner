@@ -4,118 +4,391 @@
     <meta charset="utf-8">
     <title>{{ $title }}</title>
     <style>
+        @page { margin: 28px 32px; }
+
         body {
             font-family: DejaVu Sans, sans-serif;
-            font-size: 12px;
-            color: #111827;
-            margin: 32px;
+            font-size: 11px;
+            color: #0f172a;
+            margin: 0;
+            line-height: 1.45;
         }
-        h1 {
-            font-size: 20px;
+
+        /* Header */
+        .header {
+            background: #1e3a8a;
+            color: #ffffff;
+            padding: 18px 20px;
+            border-radius: 10px;
+            margin-bottom: 18px;
+        }
+        .header__eyebrow {
+            font-size: 9px;
+            font-weight: 700;
+            letter-spacing: 0.08em;
+            text-transform: uppercase;
+            color: #93c5fd;
             margin: 0 0 4px;
         }
-        .meta {
-            color: #6b7280;
-            margin-bottom: 24px;
-            font-size: 11px;
+        .header__title {
+            font-size: 18px;
+            font-weight: 700;
+            margin: 0 0 4px;
+            color: #ffffff;
         }
-        h2 {
-            font-size: 14px;
-            margin: 24px 0 10px;
-            border-bottom: 1px solid #e5e7eb;
-            padding-bottom: 4px;
-        }
-        table {
-            width: 100%;
-            border-collapse: collapse;
-            margin-bottom: 8px;
-        }
-        th, td {
-            text-align: left;
-            padding: 6px 8px;
-            border-bottom: 1px solid #e5e7eb;
-            vertical-align: top;
-        }
-        th {
-            color: #6b7280;
-            font-weight: 600;
+        .header__meta {
             font-size: 10px;
-            text-transform: uppercase;
+            color: #bfdbfe;
+            margin: 0;
         }
-        .stats td:last-child,
-        .rates td:last-child {
-            text-align: right;
-            font-weight: 600;
+
+        /* Sections */
+        .section {
+            margin-bottom: 18px;
+        }
+        .section__title {
+            font-size: 12px;
+            font-weight: 700;
+            color: #0f172a;
+            margin: 0 0 10px;
+            padding-bottom: 6px;
+            border-bottom: 2px solid #e2e8f0;
+        }
+        .section__title span {
+            display: inline-block;
+            border-bottom: 2px solid #3b82f6;
+            margin-bottom: -8px;
+            padding-bottom: 6px;
+        }
+
+        /* Campaign list (merged) */
+        .campaigns {
+            background: #eff6ff;
+            border: 1px solid #bfdbfe;
+            border-radius: 8px;
+            padding: 10px 14px;
+            margin-bottom: 18px;
+        }
+        .campaigns__title {
+            font-size: 10px;
+            font-weight: 700;
+            color: #1d4ed8;
+            text-transform: uppercase;
+            letter-spacing: 0.06em;
+            margin: 0 0 6px;
+        }
+        .campaigns ul {
+            margin: 0;
+            padding-left: 16px;
         }
         .campaigns li {
-            margin-bottom: 4px;
+            margin-bottom: 3px;
+            color: #1e3a8a;
+            font-size: 11px;
         }
-        .muted { color: #6b7280; }
-        .link-url {
-            max-width: 280px;
-            word-break: break-all;
+        .muted { color: #64748b; }
+
+        /* Funnel strip */
+        .funnel {
+            width: 100%;
+            border-collapse: separate;
+            border-spacing: 8px 0;
+            margin: 0 0 18px;
+        }
+        .funnel td {
+            width: 33.33%;
+            background: #f8fafc;
+            border: 1px solid #e2e8f0;
+            border-radius: 8px;
+            padding: 12px 14px;
+            text-align: center;
+            vertical-align: top;
+        }
+        .funnel__rate {
+            font-size: 22px;
+            font-weight: 700;
+            line-height: 1.1;
+            margin: 0 0 4px;
+        }
+        .funnel__label {
+            font-size: 11px;
+            font-weight: 700;
+            color: #334155;
+            margin: 0 0 2px;
+        }
+        .funnel__detail {
+            font-size: 9px;
+            color: #64748b;
+            margin: 0;
+        }
+        .c-green { color: #16a34a; }
+        .c-blue { color: #2563eb; }
+        .c-purple { color: #7c3aed; }
+        .c-red { color: #dc2626; }
+        .c-orange { color: #ea580c; }
+        .c-rose { color: #e11d48; }
+
+        /* Stat cards grid */
+        .stat-grid {
+            width: 100%;
+            border-collapse: separate;
+            border-spacing: 8px 8px;
+            margin: 0 0 4px;
+        }
+        .stat-grid td {
+            width: 25%;
+            background: #ffffff;
+            border: 1px solid #e2e8f0;
+            border-radius: 8px;
+            padding: 10px 12px;
+            vertical-align: top;
+        }
+        .stat-card__label {
+            font-size: 9px;
+            font-weight: 700;
+            text-transform: uppercase;
+            letter-spacing: 0.05em;
+            color: #64748b;
+            margin: 0 0 4px;
+        }
+        .stat-card__value {
+            font-size: 16px;
+            font-weight: 700;
+            color: #0f172a;
+            margin: 0;
+            line-height: 1.2;
+        }
+        .stat-card__sub {
+            font-size: 9px;
+            color: #64748b;
+            margin: 3px 0 0;
+        }
+
+        /* Colored left border accents on cards */
+        .accent-green { border-left: 3px solid #22c55e; }
+        .accent-blue { border-left: 3px solid #3b82f6; }
+        .accent-purple { border-left: 3px solid #8b5cf6; }
+        .accent-red { border-left: 3px solid #ef4444; }
+        .accent-orange { border-left: 3px solid #fb923c; }
+        .accent-rose { border-left: 3px solid #f87171; }
+        .accent-slate { border-left: 3px solid #94a3b8; }
+
+        /* Links table */
+        table.links {
+            table-layout: fixed;
+            width: 100%;
+            border-collapse: collapse;
+            margin-top: 4px;
+        }
+        table.links thead th {
+            background: #1e3a8a;
+            color: #ffffff;
+            font-size: 9px;
+            font-weight: 700;
+            text-transform: uppercase;
+            letter-spacing: 0.05em;
+            text-align: left;
+            padding: 8px 10px;
+        }
+        table.links thead th:first-child { border-radius: 6px 0 0 0; }
+        table.links thead th:last-child { border-radius: 0 6px 0 0; }
+        table.links th:nth-child(1),
+        table.links td:nth-child(1) { width: 52%; }
+        table.links th:nth-child(2),
+        table.links td:nth-child(2) { width: 16%; }
+        table.links th:nth-child(3),
+        table.links td:nth-child(3) { width: 16%; }
+        table.links th:nth-child(4),
+        table.links td:nth-child(4) { width: 16%; }
+        table.links tbody td {
+            padding: 8px 10px;
+            border-bottom: 1px solid #e2e8f0;
+            vertical-align: top;
             font-size: 10px;
+        }
+        table.links tbody tr:nth-child(even) td {
+            background: #f8fafc;
+        }
+        table.links td:nth-child(2),
+        table.links td:nth-child(3),
+        table.links td:nth-child(4) {
+            white-space: nowrap;
+            font-weight: 600;
+        }
+        .link-rate { color: #7c3aed; }
+        .link-url {
+            font-size: 9px;
+            color: #334155;
+            word-wrap: break-word;
+            overflow-wrap: anywhere;
+            word-break: break-all;
+        }
+
+        .footer {
+            margin-top: 20px;
+            padding-top: 10px;
+            border-top: 1px solid #e2e8f0;
+            font-size: 9px;
+            color: #94a3b8;
+            text-align: center;
         }
     </style>
 </head>
 <body>
-    <h1>{{ $title }}</h1>
-    <p class="meta">Generated {{ $generated }}</p>
+    @php
+        $s = $summary ?? [];
+        $pct = static fn ($n) => number_format((float) ($n ?? 0), 2) . '%';
+        $n = static fn ($v) => number_format((int) ($v ?? 0));
+    @endphp
+
+    <div class="header">
+        <p class="header__eyebrow">Engagement report</p>
+        <h1 class="header__title">{{ $title }}</h1>
+        <p class="header__meta">Generated {{ $generated }}</p>
+    </div>
 
     @if (!empty($campaigns))
-        <h2>Included campaigns ({{ count($campaigns) }})</h2>
-        <ul class="campaigns">
-            @foreach ($campaigns as $campaign)
-                <li>
-                    {{ $campaign['name'] }}
-                    @if (!empty($campaign['sent_at']))
-                        <span class="muted">— {{ \Illuminate\Support\Carbon::parse($campaign['sent_at'])->toFormattedDateString() }}</span>
-                    @endif
-                </li>
-            @endforeach
-        </ul>
+        <div class="campaigns">
+            <p class="campaigns__title">Included campaigns ({{ count($campaigns) }})</p>
+            <ul>
+                @foreach ($campaigns as $campaign)
+                    <li>
+                        {{ $campaign['name'] }}
+                        @if (!empty($campaign['sent_at']))
+                            <span class="muted">— {{ \Illuminate\Support\Carbon::parse($campaign['sent_at'])->toFormattedDateString() }}</span>
+                        @endif
+                    </li>
+                @endforeach
+            </ul>
+        </div>
     @endif
 
-    <h2>Delivery</h2>
-    <table class="stats">
-        <tr><th>Metric</th><th>Value</th></tr>
-        <tr><td>Recipients</td><td>{{ number_format($summary['recipients'] ?? 0) }}</td></tr>
-        <tr><td>Delivered</td><td>{{ number_format($summary['delivered'] ?? 0) }} ({{ number_format($summary['delivery_rate'] ?? 0, 2) }}%)</td></tr>
-        <tr><td>Failed</td><td>{{ number_format($summary['failed'] ?? 0) }}</td></tr>
-        <tr><td>Bounced</td><td>{{ number_format($summary['bounced'] ?? 0) }} ({{ number_format($summary['bounce_rate'] ?? 0, 2) }}%)</td></tr>
-        <tr><td>Complaints</td><td>{{ number_format($summary['complained'] ?? 0) }}</td></tr>
+    {{-- Funnel overview matching report colors --}}
+    <table class="funnel">
+        <tr>
+            <td>
+                <p class="funnel__rate c-green">{{ $pct($s['delivery_rate'] ?? 0) }}</p>
+                <p class="funnel__label">Delivered</p>
+                <p class="funnel__detail">{{ $n($s['delivered'] ?? 0) }} of {{ $n($s['recipients'] ?? 0) }}</p>
+            </td>
+            <td>
+                <p class="funnel__rate c-blue">{{ $pct($s['open_rate'] ?? 0) }}</p>
+                <p class="funnel__label">Opened</p>
+                <p class="funnel__detail">{{ $n($s['unique_opens'] ?? 0) }} unique</p>
+            </td>
+            <td>
+                <p class="funnel__rate c-purple">{{ $pct($s['click_rate'] ?? 0) }}</p>
+                <p class="funnel__label">Clicked</p>
+                <p class="funnel__detail">{{ $n($s['unique_clicks'] ?? 0) }} unique</p>
+            </td>
+        </tr>
     </table>
 
-    <h2>Engagement</h2>
-    <table class="stats">
-        <tr><th>Metric</th><th>Value</th></tr>
-        <tr><td>Total opens</td><td>{{ number_format($summary['opens'] ?? 0) }}</td></tr>
-        <tr><td>Unique opens</td><td>{{ number_format($summary['unique_opens'] ?? 0) }} ({{ number_format($summary['open_rate'] ?? 0, 2) }}%)</td></tr>
-        <tr><td>Total clicks</td><td>{{ number_format($summary['clicks'] ?? 0) }}</td></tr>
-        <tr><td>Unique clicks</td><td>{{ number_format($summary['unique_clicks'] ?? 0) }} ({{ number_format($summary['click_rate'] ?? 0, 2) }}%)</td></tr>
-        <tr><td>Click-to-open</td><td>{{ number_format($summary['click_to_open_rate'] ?? 0, 2) }}%</td></tr>
-        <tr><td>Unsubscribes</td><td>{{ number_format($summary['unsubscribes'] ?? 0) }} ({{ number_format($summary['unsubscribe_rate'] ?? 0, 2) }}%)</td></tr>
-        <tr><td>Spam reports</td><td>{{ number_format($summary['spam_reports'] ?? 0) }}</td></tr>
-    </table>
+    <div class="section">
+        <h2 class="section__title"><span>Delivery</span></h2>
+        <table class="stat-grid">
+            <tr>
+                <td class="accent-slate">
+                    <p class="stat-card__label">Recipients</p>
+                    <p class="stat-card__value">{{ $n($s['recipients'] ?? 0) }}</p>
+                </td>
+                <td class="accent-green">
+                    <p class="stat-card__label">Delivered</p>
+                    <p class="stat-card__value c-green">{{ $n($s['delivered'] ?? 0) }}</p>
+                    <p class="stat-card__sub">{{ $pct($s['delivery_rate'] ?? 0) }}</p>
+                </td>
+                <td class="accent-purple">
+                    <p class="stat-card__label">Failed</p>
+                    <p class="stat-card__value c-purple">{{ $n($s['failed'] ?? 0) }}</p>
+                </td>
+                <td class="accent-red">
+                    <p class="stat-card__label">Bounced</p>
+                    <p class="stat-card__value c-red">{{ $n($s['bounced'] ?? 0) }}</p>
+                    <p class="stat-card__sub">{{ $pct($s['bounce_rate'] ?? 0) }}</p>
+                </td>
+            </tr>
+        </table>
+    </div>
+
+    <div class="section">
+        <h2 class="section__title"><span>Engagement</span></h2>
+        <table class="stat-grid">
+            <tr>
+                <td class="accent-blue">
+                    <p class="stat-card__label">Total opens</p>
+                    <p class="stat-card__value c-blue">{{ $n($s['opens'] ?? 0) }}</p>
+                    <p class="stat-card__sub">{{ $n($s['unique_opens'] ?? 0) }} unique people</p>
+                </td>
+                <td class="accent-purple">
+                    <p class="stat-card__label">Total clicks</p>
+                    <p class="stat-card__value c-purple">{{ $n($s['clicks'] ?? 0) }}</p>
+                    <p class="stat-card__sub">{{ $n($s['unique_clicks'] ?? 0) }} unique people</p>
+                </td>
+                <td class="accent-blue">
+                    <p class="stat-card__label">Click-to-open</p>
+                    <p class="stat-card__value">{{ $pct($s['click_to_open_rate'] ?? 0) }}</p>
+                    <p class="stat-card__sub">Of people who opened</p>
+                </td>
+                <td class="accent-slate">
+                    <p class="stat-card__label">Complaints</p>
+                    <p class="stat-card__value c-rose">{{ $n($s['complained'] ?? 0) }}</p>
+                    <p class="stat-card__sub">{{ $pct($s['complaint_rate'] ?? 0) }}</p>
+                </td>
+            </tr>
+        </table>
+    </div>
+
+    <div class="section">
+        <h2 class="section__title"><span>List health</span></h2>
+        <table class="stat-grid">
+            <tr>
+                <td class="accent-orange" style="width: 33.33%;">
+                    <p class="stat-card__label">Unsubscribes</p>
+                    <p class="stat-card__value c-orange">{{ $n($s['unsubscribes'] ?? 0) }}</p>
+                    <p class="stat-card__sub">{{ $pct($s['unsubscribe_rate'] ?? 0) }}</p>
+                </td>
+                <td class="accent-rose" style="width: 33.33%;">
+                    <p class="stat-card__label">Spam reports</p>
+                    <p class="stat-card__value c-rose">{{ $n($s['spam_reports'] ?? 0) }}</p>
+                </td>
+                <td class="accent-slate" style="width: 33.33%;">
+                    <p class="stat-card__label">Sent</p>
+                    <p class="stat-card__value">{{ $n($s['sent'] ?? 0) }}</p>
+                </td>
+            </tr>
+        </table>
+    </div>
 
     @if (!empty($links))
-        <h2>Link performance</h2>
-        <table>
-            <tr>
-                <th>Link</th>
-                <th>Click rate</th>
-                <th>People</th>
-                <th>Clicks</th>
-            </tr>
-            @foreach ($links as $link)
-                <tr>
-                    <td class="link-url">{{ $link['link_url'] }}</td>
-                    <td>{{ number_format($link['click_rate'] ?? 0, 2) }}%</td>
-                    <td>{{ number_format($link['unique_clicks'] ?? 0) }}</td>
-                    <td>{{ number_format($link['clicks'] ?? 0) }}</td>
-                </tr>
-            @endforeach
-        </table>
+        <div class="section">
+            <h2 class="section__title"><span>Link performance</span></h2>
+            <table class="links">
+                <thead>
+                    <tr>
+                        <th>Link</th>
+                        <th>Click rate</th>
+                        <th>People</th>
+                        <th>Clicks</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach ($links as $link)
+                        @php
+                            $url = (string) ($link['link_url'] ?? '');
+                            $wrapUrl = preg_replace('/([\/\?&=._\-:%])/', "$1\u{200B}", $url);
+                        @endphp
+                        <tr>
+                            <td class="link-url">{{ $wrapUrl }}</td>
+                            <td class="link-rate">{{ $pct($link['click_rate'] ?? 0) }}</td>
+                            <td>{{ $n($link['unique_clicks'] ?? 0) }}</td>
+                            <td>{{ $n($link['clicks'] ?? 0) }}</td>
+                        </tr>
+                    @endforeach
+                </tbody>
+            </table>
+        </div>
     @endif
+
+    <div class="footer">Campaigner engagement report</div>
 </body>
 </html>
