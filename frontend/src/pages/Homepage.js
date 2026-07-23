@@ -163,6 +163,7 @@ const Homepage = () => {
             { t: 'Zapier & webhooks', d: 'Push contacts from Shopify, WooCommerce, and other apps via Zapier Webhooks — create or update by email with tags and automation.', i: '⚡', isNew: true },
             { t: 'Automated email cycles', d: 'Trigger a welcome email and a full drip sequence the moment someone submits your form — with tags, custom delays, and your own templates.', i: '🔄', isNew: true },
             { t: 'Scheduled newsletters', d: 'Set up recurring newsletters that send themselves every week or month — pick the day, time, and timezone once, then let them run on autopilot.', i: '🗞️', isNew: true },
+            { t: 'RSS-to-email digests', d: 'Point a newsletter at your blog feed. New posts become a digest email on your schedule — with field mapping for custom XML tags, and skips when nothing is new.', i: '📡', isNew: true },
             { t: 'Pay-as-you-go overage', d: 'On paid plans, optionally keep sending past your monthly email quota. Extra emails are billed per send, with a spend cap you control — contacts and workspaces stay plan-capped.', i: '📈', isNew: true },
           ].map(f => (
             <div key={f.t} style={{ ...styles.featureCard, ...(f.isNew ? styles.featureCardNew : {}) }}>
@@ -428,13 +429,14 @@ const Homepage = () => {
             <span style={styles.newsletterEyebrow}>New · Recurring newsletters</span>
             <h2 style={styles.trackingH2}>Schedule a newsletter once — it sends itself, forever</h2>
             <p style={styles.trackingLead}>
-              Design your email, choose how often it goes out, and SwiftCampaign takes it from there.
-              Whether it's a weekly digest or a monthly update, your audience hears from you on time —
-              automatically, in their timezone.
+              Design your email or connect an RSS feed, choose how often it goes out, and SwiftCampaign
+              takes it from there. Whether it&apos;s a weekly blog digest or a monthly update, your
+              audience hears from you on time — automatically, in their timezone.
             </p>
             <ul style={styles.trackingList}>
               {[
                 { t: 'Weekly or monthly cadence', d: 'Pick a day of the week or day of the month and the exact send time — set it once and forget it.' },
+                { t: 'RSS-to-email digests', d: 'Paste your blog feed URL. New posts become a digest on schedule (up to 10). Remap custom tags like title_en, and skip weeks when nothing is new.' },
                 { t: 'Timezone-aware delivery', d: 'Newsletters go out at the right local time, so your 9am send really lands at 9am.' },
                 { t: 'Pause, resume, or send now', d: 'Stay in control. Pause a schedule, resume it later, or fire off an instant send between cycles.' },
                 { t: 'Targeted audiences', d: 'Send to everyone or to specific tagged segments — each newsletter reaches exactly the right contacts.' },
@@ -456,8 +458,11 @@ const Homepage = () => {
             <div style={styles.nlCard}>
               <div style={styles.nlCardHeader}>
                 <div>
-                  <div style={styles.nlCardTitle}>Weekly Digest</div>
-                  <div style={styles.nlCardSubject}>Your weekly roundup 🗞️</div>
+                  <div style={styles.nlCardTitleRow}>
+                    <div style={styles.nlCardTitle}>Weekly Digest</div>
+                    <span style={styles.nlRssBadge}>RSS</span>
+                  </div>
+                  <div style={styles.nlCardSubject}>Your weekly roundup</div>
                 </div>
                 <span style={styles.nlActiveBadge}>● Active</span>
               </div>
@@ -467,8 +472,8 @@ const Homepage = () => {
                   <div style={styles.nlMetaValue}>Weekly · Mon · 09:00</div>
                 </div>
                 <div style={styles.nlMetaCell}>
-                  <div style={styles.nlMetaLabel}>Timezone</div>
-                  <div style={styles.nlMetaValue}>Europe/London</div>
+                  <div style={styles.nlMetaLabel}>Feed</div>
+                  <div style={styles.nlMetaValue}>yoursite.com/feed.xml</div>
                 </div>
               </div>
               <div style={styles.nlMetaRow}>
@@ -483,19 +488,19 @@ const Homepage = () => {
               </div>
             </div>
             <div style={styles.nlScheduleCard}>
-              <div style={styles.trackingPreviewTitle}>Upcoming sends</div>
+              <div style={styles.trackingPreviewTitle}>This week&apos;s digest</div>
               {[
-                { date: 'Mon, Jun 30', label: 'This week', status: 'Scheduled' },
-                { date: 'Mon, Jul 7', label: 'Next week', status: 'Scheduled' },
-                { date: 'Mon, Jul 14', label: 'In 2 weeks', status: 'Scheduled' },
+                { title: 'How we cut email costs with SES', meta: 'New · today' },
+                { title: 'Designing newsletters people open', meta: 'New · yesterday' },
+                { title: 'From tags to behavioral segments', meta: 'New · Mon' },
               ].map((row) => (
-                <div key={row.date} style={styles.nlSendRow}>
+                <div key={row.title} style={styles.nlSendRow}>
                   <span style={styles.nlSendDot} />
                   <div style={styles.nlSendInfo}>
-                    <span style={styles.nlSendDate}>{row.date}</span>
-                    <span style={styles.nlSendLabel}>{row.label}</span>
+                    <span style={styles.nlSendDate}>{row.title}</span>
+                    <span style={styles.nlSendLabel}>{row.meta}</span>
                   </div>
-                  <span style={styles.nlSendStatus}>{row.status}</span>
+                  <span style={styles.nlSendStatus}>In digest</span>
                 </div>
               ))}
             </div>
@@ -920,6 +925,18 @@ const styles = {
   nlCard: { background: 'var(--pub-surface-solid)', backdropFilter: 'blur(12px)', border: '1px solid var(--pub-border-md)', borderRadius: 16, padding: 22, boxShadow: 'var(--pub-shadow-md)' },
   nlCardHeader: { display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 12, marginBottom: 18 },
   nlCardTitle: { fontSize: 17, fontWeight: 700, color: 'var(--pub-text)' },
+  nlCardTitleRow: { display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' },
+  nlRssBadge: {
+    display: 'inline-block',
+    fontSize: 11,
+    fontWeight: 700,
+    letterSpacing: 0.3,
+    color: '#0284c7',
+    background: 'rgba(14,165,233,0.12)',
+    border: '1px solid rgba(14,165,233,0.35)',
+    padding: '3px 8px',
+    borderRadius: 999,
+  },
   nlCardSubject: { fontSize: 13, color: 'var(--pub-text-subtle)', marginTop: 3 },
   nlActiveBadge: { fontSize: 11, fontWeight: 700, color: '#16a34a', background: 'rgba(22,163,74,0.1)', padding: '5px 11px', borderRadius: 999, whiteSpace: 'nowrap', flexShrink: 0 },
   nlMetaRow: { display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12, marginBottom: 12 },
