@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { API_BASE } from '../config';
 import axios from 'axios';
 import { useParams } from 'react-router-dom';
-import { FaPlus, FaEdit, FaTrash, FaCode, FaChevronDown } from 'react-icons/fa';
+import { FaPlus, FaEdit, FaTrash, FaCode, FaChevronDown, FaExchangeAlt } from 'react-icons/fa';
 import { FiX } from 'react-icons/fi';
 import Layout from '../components/Layout';
 import { isDemoMode } from '../utils/authToken';
@@ -10,7 +10,8 @@ import EasyEmailEditor from '../components/EasyEmailEditor';
 import ImportHtmlModal from '../components/ImportHtmlModal';
 import SavedTemplatePreview from '../components/SavedTemplatePreview';
 import { TEMPLATES } from '../email-editor/emailStarters';
-import { loadProTemplateManifest, loadProTemplateData } from '../email-editor/proTemplates';
+import { loadProTemplateManifest, loadProTemplateData, clearProTemplateCache } from '../email-editor/proTemplates';
+import { exportEmailFromValues } from '../email-editor/emailExport';
 
 const DEFAULT_SECTIONS_OPEN = {
   quickStart: true,
@@ -88,6 +89,16 @@ export default function EmailTemplates() {
   const [importHtmlOpen, setImportHtmlOpen] = useState(false);
   const [sectionsOpen, setSectionsOpen] = useState(loadSectionsOpen);
 
+  const [user, setUser] = useState(null);
+  const [moveTemplate, setMoveTemplate] = useState(null);
+  const [moveSource, setMoveSource] = useState(null); // 'saved' | 'pro'
+  const [tenantWorkspaces, setTenantWorkspaces] = useState([]);
+  const [tenantLoading, setTenantLoading] = useState(false);
+  const [targetWorkspaceId, setTargetWorkspaceId] = useState('');
+  const [moving, setMoving] = useState(false);
+
+  const isSuperAdmin = Boolean(user?.is_super_admin) && !demoMode;
+
   useEffect(() => {
     localStorage.setItem(SECTIONS_STORAGE_KEY, JSON.stringify(sectionsOpen));
   }, [sectionsOpen]);
@@ -100,6 +111,12 @@ export default function EmailTemplates() {
   const headers = () => ({ Authorization: `Bearer ${token()}` });
 
   useEffect(() => { loadTemplates(); }, [workspaceId]);
+
+  useEffect(() => {
+    axios.get(`${API_BASE}/auth/me`, { headers: headers() })
+      .then(r => setUser(r.data.user ?? r.data))
+      .catch(() => setUser(null));
+  }, []);
 
   useEffect(() => {
     let cancelled = false;
@@ -322,6 +339,84 @@ export default function EmailTemplates() {
     }
   };
 
+  const openMoveModal = async (template, source = 'saved') => {
+    setMoveTemplate(template);
+    setMoveSource(source);
+    setTargetWorkspaceId('');
+    setError(null);
+    setTenantLoading(true);
+    try {
+      const res = await axios.get(`${API_BASE}/admin/workspaces`, { headers: headers() });
+      setTenantWorkspaces(res.data || []);
+    } catch (err) {
+      setError(err.response?.data?.message || 'Failed to load workspaces');
+      setMoveTemplate(null);
+      setMoveSource(null);
+    } finally {
+      setTenantLoading(false);
+    }
+  };
+
+  const closeMoveModal = () => {
+    if (moving) return;
+    setMoveTemplate(null);
+    setMoveSource(null);
+    setTargetWorkspaceId('');
+  };
+
+  const confirmMoveTemplate = async () => {
+    if (!moveTemplate || !targetWorkspaceId || !moveSource) return;
+    const target = tenantWorkspaces.find(w => String(w.id) === String(targetWorkspaceId));
+    const leaveNote = moveSource === 'pro'
+      ? 'It will be removed from Professional templates for everyone.'
+      : 'It will be removed from this workspace.';
+    if (!window.confirm(
+      `Move "${moveTemplate.name}" to "${target?.name || 'selected workspace'}"?\n\n${leaveNote}`
+    )) return;
+
+    setMoving(true);
+    setError(null);
+    try {
+      if (moveSource === 'pro') {
+        const data = await loadProTemplateData(moveTemplate.id);
+        const values = {
+          subject: data.subject || moveTemplate.name,
+          subTitle: data.subTitle || moveTemplate.description || '',
+          content: data.content,
+        };
+        const exported = exportEmailFromValues(values);
+        await axios.post(
+          `${API_BASE}/admin/pro-templates/move`,
+          {
+            pro_template_id: moveTemplate.id,
+            target_workspace_id: Number(targetWorkspaceId),
+            name: moveTemplate.name,
+            description: moveTemplate.description || null,
+            content_html: exported.html,
+            content_json: JSON.parse(exported.json),
+          },
+          { headers: headers() }
+        );
+        clearProTemplateCache();
+        setProTemplates(prev => prev.filter(t => t.id !== moveTemplate.id));
+      } else {
+        await axios.post(
+          `${API_BASE}/workspaces/${workspaceId}/email-templates/${moveTemplate.id}/move`,
+          { target_workspace_id: Number(targetWorkspaceId) },
+          { headers: headers() }
+        );
+        setTemplates(prev => prev.filter(t => t.id !== moveTemplate.id));
+      }
+      setMoveTemplate(null);
+      setMoveSource(null);
+      setTargetWorkspaceId('');
+    } catch (err) {
+      setError(err.response?.data?.message || 'Failed to move template');
+    } finally {
+      setMoving(false);
+    }
+  };
+
   if (editing) {
     return (
       <>
@@ -461,10 +556,20 @@ export default function EmailTemplates() {
                   <div className="template-card__name">{t.name}</div>
                   <div className="template-card__desc">{t.description}</div>
                 </div>
-                <div style={{ padding: '0 12px 12px' }}>
-                  <span style={{ fontSize: 10, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.05em', color: 'var(--text-muted)' }}>
+                <div style={{ display: 'flex', gap: 8, padding: '0 12px 12px', flexWrap: 'wrap', alignItems: 'center' }}>
+                  <span style={{ fontSize: 10, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.05em', color: 'var(--text-muted)', flex: 1 }}>
                     {openingProId === t.id ? 'Opening…' : 'Click to customize & save'}
                   </span>
+                  {isSuperAdmin && (
+                    <button
+                      type="button"
+                      className="btn btn--secondary btn--sm"
+                      title="Move to tenant"
+                      onClick={(e) => { e.stopPropagation(); openMoveModal(t, 'pro'); }}
+                    >
+                      <FaExchangeAlt /> Move
+                    </button>
+                  )}
                 </div>
               </div>
             ))}
@@ -502,10 +607,20 @@ export default function EmailTemplates() {
                   <div className="template-card__name">{t.name}</div>
                   <div className="template-card__desc">{t.description || 'Custom template'}</div>
                 </div>
-                <div style={{ display: 'flex', gap: 8, padding: '0 12px 12px' }}>
+                <div style={{ display: 'flex', gap: 8, padding: '0 12px 12px', flexWrap: 'wrap' }}>
                   <button type="button" className="btn btn--secondary btn--sm" style={{ flex: 1 }} onClick={() => openEditorExisting(t)}>
                     <FaEdit /> {demoMode ? 'View design' : 'Edit design'}
                   </button>
+                  {isSuperAdmin && (
+                    <button
+                      type="button"
+                      className="btn btn--secondary btn--sm"
+                      title="Move to tenant"
+                      onClick={() => openMoveModal(t, 'saved')}
+                    >
+                      <FaExchangeAlt /> Move
+                    </button>
+                  )}
                   {!demoMode && (
                     <button type="button" className="row-action row-action--delete" title="Delete" onClick={() => deleteTemplate(t.id)}>
                       <FaTrash />
@@ -517,6 +632,60 @@ export default function EmailTemplates() {
           </div>
         )}
       </CollapsibleTemplateSection>
+
+      {moveTemplate && (
+        <div className="luxury-modal-overlay" style={{ zIndex: 1100 }} onClick={closeMoveModal}>
+          <div className="luxury-modal" style={{ maxWidth: 520 }} onClick={e => e.stopPropagation()}>
+            <div className="luxury-modal-header">
+              <h3 className="luxury-modal-title">Move to tenant</h3>
+              <button type="button" className="luxury-modal-close" onClick={closeMoveModal} disabled={moving}>
+                <FiX />
+              </button>
+            </div>
+            <div className="luxury-modal-form">
+              <p style={{ margin: '0 0 16px', color: 'var(--text-muted)', fontSize: 14, lineHeight: 1.5 }}>
+                Move <strong>{moveTemplate.name}</strong> to another workspace.
+                {moveSource === 'pro'
+                  ? ' It will leave Professional templates for everyone.'
+                  : ' It will leave this workspace.'}
+              </p>
+              {error && <div className="import-error-msg" style={{ marginBottom: 16 }}>{error}</div>}
+              <div className="luxury-modal-field">
+                <label className="luxury-modal-label">Target workspace (tenant)</label>
+                <select
+                  className="luxury-modal-input"
+                  value={targetWorkspaceId}
+                  onChange={e => setTargetWorkspaceId(e.target.value)}
+                  disabled={tenantLoading || moving}
+                  autoFocus
+                >
+                  <option value="">{tenantLoading ? 'Loading workspaces…' : 'Select tenant…'}</option>
+                  {tenantWorkspaces
+                    .filter(w => moveSource === 'pro' || String(w.id) !== String(workspaceId))
+                    .map(w => (
+                      <option key={w.id} value={String(w.id)}>
+                        {w.name} — {w.owner?.email || 'no owner'}
+                      </option>
+                    ))}
+                </select>
+              </div>
+              <div className="luxury-modal-actions">
+                <button type="button" className="luxury-modal-cancel" onClick={closeMoveModal} disabled={moving}>
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  className="luxury-modal-submit"
+                  disabled={moving || !targetWorkspaceId || tenantLoading}
+                  onClick={confirmMoveTemplate}
+                >
+                  {moving ? 'Moving…' : 'Move template'}
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
 
       {pickerOpen && (
         <div className="luxury-modal-overlay" onClick={() => setPickerOpen(false)}>

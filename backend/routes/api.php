@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\AdminProTemplateController;
 use App\Http\Controllers\AdminContactTransferController;
 use App\Http\Controllers\AdminController;
 use App\Http\Controllers\AdminDeliverabilityController;
@@ -100,6 +101,9 @@ Route::post('/contact-messages', [SiteContactMessageController::class, 'store'])
 Route::post('/demo/bootstrap', [\App\Http\Controllers\DemoController::class, 'bootstrap'])
     ->middleware('throttle:10,1');
 
+// Professional templates retired from the shared catalog (safe to expose — IDs only)
+Route::get('/pro-templates/retired', [AdminProTemplateController::class, 'retired']);
+
 // Public GDPR self-service
 Route::prefix('gdpr')->group(function () {
     Route::post('/access-request', [GdprController::class, 'initiateAccess']);
@@ -173,6 +177,8 @@ Route::middleware(['auth:sanctum', 'set.demo.context', 'demo.readonly'])->group(
         Route::post('/contact-transfers/preview', [AdminContactTransferController::class, 'preview']);
         Route::post('/contact-transfers', [AdminContactTransferController::class, 'store']);
         Route::get('/contact-transfers/{transfer}', [AdminContactTransferController::class, 'show']);
+
+        Route::post('/pro-templates/move', [AdminProTemplateController::class, 'move']);
 
         // Queue monitor (Horizon data for super admin dashboard)
         Route::prefix('queue')->group(function () {
@@ -332,6 +338,7 @@ Route::middleware(['auth:sanctum', 'set.demo.context', 'demo.readonly'])->group(
     Route::post('workspaces/{workspace}/email-templates', [EmailTemplateController::class, 'store']);
     Route::get('workspaces/{workspace}/email-templates/{emailTemplate}', [EmailTemplateController::class, 'show']);
     Route::put('workspaces/{workspace}/email-templates/{emailTemplate}', [EmailTemplateController::class, 'update']);
+    Route::post('workspaces/{workspace}/email-templates/{emailTemplate}/move', [EmailTemplateController::class, 'move']);
     Route::delete('workspaces/{workspace}/email-templates/{emailTemplate}', [EmailTemplateController::class, 'destroy']);
 
     Route::get('workspaces/{workspace}/email-assets', [EmailAssetController::class, 'index']);

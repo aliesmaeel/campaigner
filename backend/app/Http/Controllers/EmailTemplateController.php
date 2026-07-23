@@ -104,6 +104,41 @@ class EmailTemplateController extends Controller
         return response()->json(['message' => 'Template deleted successfully']);
     }
 
+    public function move(Request $request, Workspace $workspace, EmailTemplate $emailTemplate): JsonResponse
+    {
+        $this->authorizeWorkspace($workspace, 'templates.write');
+        $this->authorizeTemplate($workspace, $emailTemplate);
+
+        if (!$request->user()?->isSuperAdmin()) {
+            abort(403, 'Super admin access required');
+        }
+
+        $validator = Validator::make($request->all(), [
+            'target_workspace_id' => 'required|integer|exists:workspaces,id',
+        ]);
+
+        if ($validator->fails()) {
+            return response()->json(['message' => 'Validation failed', 'errors' => $validator->errors()], 422);
+        }
+
+        $target = Workspace::findOrFail($request->target_workspace_id);
+
+        if ($target->id === $workspace->id) {
+            return response()->json(['message' => 'Target workspace must be different from the current workspace'], 422);
+        }
+
+        $this->authorizeWorkspace($target, 'templates.write');
+
+        $contentHtml = EmailHtml::hostImagesInHtml($emailTemplate->content_html ?? '', $target->id);
+
+        $emailTemplate->update([
+            'workspace_id' => $target->id,
+            'content_html' => $contentHtml,
+        ]);
+
+        return response()->json($emailTemplate->fresh());
+    }
+
     private function authorizeTemplate(Workspace $workspace, EmailTemplate $emailTemplate): void
     {
         if ($emailTemplate->workspace_id !== $workspace->id) {
