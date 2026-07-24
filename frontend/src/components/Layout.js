@@ -6,7 +6,7 @@ import { SITE_NAME } from '../constants/site';
 import BrandLogo from './BrandLogo';
 import OnboardingHost, { resolveTourForHelp } from './OnboardingHost';
 import { OnboardingHelpButton } from './OnboardingTour';
-import { FaAddressBook, FaBuilding, FaBars, FaChevronRight, FaChevronDown, FaSun, FaMoon, FaEnvelope, FaPaperPlane, FaRegNewspaper, FaSignOutAlt, FaUserCircle, FaUserShield, FaUsers, FaCreditCard, FaWallet, FaChartBar, FaChartLine, FaFileInvoiceDollar, FaShieldAlt, FaPaintBrush, FaAt, FaHome, FaPlug, FaCog, FaServer, FaTag, FaFilter, FaVial, FaFileAlt, FaSearch, FaGlobe } from 'react-icons/fa';
+import { FaAddressBook, FaBuilding, FaBars, FaChevronRight, FaChevronDown, FaSun, FaMoon, FaEnvelope, FaPaperPlane, FaRegNewspaper, FaSignOutAlt, FaUserCircle, FaUserShield, FaUsers, FaCreditCard, FaWallet, FaChartBar, FaChartLine, FaFileInvoiceDollar, FaShieldAlt, FaPaintBrush, FaAt, FaHome, FaPlug, FaCog, FaServer, FaTag, FaFilter, FaVial, FaFileAlt, FaSearch, FaGlobe, FaHandshake } from 'react-icons/fa';
 import { useTheme } from '../hooks/useTheme';
 import { useWorkspacePermissions } from '../hooks/useWorkspacePermissions';
 import { getAuthToken, isDemoMode, exitDemoSession, getDemoWorkspace, getDemoSentCampaignId } from '../utils/authToken';
@@ -28,6 +28,8 @@ const Layout = ({ children, title }) => {
   const wsId = workspaceId || workspace?.id;
   const sentCampaignId = getDemoSentCampaignId();
   const { can, canAny } = useWorkspacePermissions(user, wsId, workspace);
+  const membershipCount = user?.memberships?.length ?? 0;
+  const isSalesOnly = !!(user?.is_sales && !user?.is_super_admin && membershipCount === 0);
 
   useEffect(() => {
     const token = getAuthToken();
@@ -37,6 +39,16 @@ const Layout = ({ children, title }) => {
     axios.get(`${API_BASE}/billing/status`)
       .then(r => setBilling(r.data)).catch(() => setBilling(null));
   }, [location.pathname, demoMode]);
+
+  // Sales-only accounts belong on /sales, not the product workspace UI
+  useEffect(() => {
+    if (!user || !isSalesOnly) return;
+    const path = location.pathname;
+    const allowed = path === '/sales' || path.startsWith('/profile');
+    if (!allowed) {
+      navigate('/sales', { replace: true });
+    }
+  }, [user, isSalesOnly, location.pathname, navigate]);
 
   useEffect(() => {
     const token = getAuthToken();
@@ -173,6 +185,8 @@ const Layout = ({ children, title }) => {
       icon: FaCog, label: 'Settings', path: settingsChildren[0].path, tourKey: NAV_TOUR['Email setup'],
       children: settingsChildren,
     },
+  ] : isSalesOnly ? [
+    { icon: FaHandshake, label: 'Sales', path: '/sales' },
   ] : [
     { icon: FaBuilding, label: 'Workspaces', path: '/workspaces' },
     ...(wsId ? [
@@ -216,6 +230,9 @@ const Layout = ({ children, title }) => {
         { icon: FaWallet,            label: 'Subscription',    path: '/billing/subscription' },
       ],
     }] : []),
+    ...(user?.is_sales ? [
+      { icon: FaHandshake, label: 'Sales', path: '/sales' },
+    ] : []),
     ...(settingsChildren.length > 0 ? [{
       icon: FaCog, label: 'Settings', path: settingsChildren[0].path, tourKey: NAV_TOUR['Email setup'],
       children: settingsChildren,
@@ -228,6 +245,7 @@ const Layout = ({ children, title }) => {
           { icon: FaEnvelope, label: 'Contact', path: '/admin/contacts/contact' },
           { icon: FaFileAlt, label: 'Proposal', path: '/admin/contacts/proposal' },
           { icon: FaSearch, label: 'SEO', path: '/admin/marketing/seo' },
+          { icon: FaHandshake, label: 'Sales', path: '/admin/sales' },
           { icon: FaFileInvoiceDollar, label: 'Billing & Finance', path: '/admin/billing' },
         ],
       },

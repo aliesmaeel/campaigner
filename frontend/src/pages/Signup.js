@@ -11,6 +11,8 @@ const Signup = () => {
   useEffect(() => {
     const plan = params.get('plan');
     if (plan) localStorage.setItem('pending_plan', plan);
+    const ref = params.get('ref');
+    if (ref) localStorage.setItem('referral_code', ref);
   }, [params]);
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
@@ -28,12 +30,15 @@ const Signup = () => {
     setError('');
     setSuccess('');
     try {
+      const ref = localStorage.getItem('referral_code');
       await axios.post(`${API}/auth/signup`, {
         name,
         email,
         password,
         password_confirmation: passwordConfirmation,
+        ...(ref ? { ref } : {}),
       });
+      localStorage.removeItem('referral_code');
       setSuccess(`Account created. We've sent a verification link to ${email}.`);
     } catch (err) {
       const msg = err?.response?.data?.message || 'Signup failed';
@@ -45,7 +50,11 @@ const Signup = () => {
 
   const handleGoogle = async () => {
     try {
-      const res = await axios.get(`${API}/auth/google/redirect`);
+      const ref = localStorage.getItem('referral_code') || params.get('ref');
+      const url = ref
+        ? `${API}/auth/google/redirect?ref=${encodeURIComponent(ref)}`
+        : `${API}/auth/google/redirect`;
+      const res = await axios.get(url);
       window.location.href = res.data.url;
     } catch {
       setError('Could not start Google sign-in.');

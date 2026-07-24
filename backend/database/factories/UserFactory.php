@@ -33,6 +33,14 @@ class UserFactory extends Factory
         ];
     }
 
+    public function salesPerson(): static
+    {
+        return $this->state(fn (array $attributes) => [
+            'is_sales' => true,
+            'referral_code' => fake()->unique()->slug(2),
+        ]);
+    }
+
     /**
      * Indicate that the model's email address should be unverified.
      */

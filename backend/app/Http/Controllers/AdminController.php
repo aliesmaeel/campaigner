@@ -59,8 +59,12 @@ class AdminController extends Controller
      */
     public function users(Request $request): JsonResponse
     {
-        $users = User::select(['id', 'name', 'email', 'is_super_admin', 'ses_domain', 'ses_configuration_set', 'created_at', 'last_active_at'])
+        $users = User::select([
+                'id', 'name', 'email', 'is_super_admin', 'is_sales', 'referral_code', 'sales_person_id',
+                'ses_domain', 'ses_configuration_set', 'created_at', 'last_active_at',
+            ])
             ->withCount('ownedWorkspaces')
+            ->with('salesPerson:id,name,email')
             ->orderBy('created_at', 'desc')
             ->get();
 

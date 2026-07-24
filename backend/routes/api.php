@@ -24,6 +24,8 @@ use App\Http\Controllers\SiteContactMessageController;
 use App\Http\Controllers\AdminSiteContactMessageController;
 use App\Http\Controllers\SiteSeoController;
 use App\Http\Controllers\AdminSiteSeoController;
+use App\Http\Controllers\AdminSalesController;
+use App\Http\Controllers\SalesController;
 use App\Http\Controllers\GdprController;
 use App\Http\Controllers\AdminFormIntegrationController;
 use App\Http\Controllers\WorkspaceGdprController;
@@ -127,6 +129,12 @@ Route::middleware(['auth:sanctum', 'set.demo.context', 'demo.readonly'])->group(
     Route::post('/presence/ping', [PresenceController::class, 'ping']);
     Route::post('/presence/offline', [PresenceController::class, 'offline']);
 
+    // Sales person dashboard
+    Route::middleware('sales')->prefix('sales')->group(function () {
+        Route::get('/dashboard', [SalesController::class, 'dashboard']);
+        Route::get('/commissions', [SalesController::class, 'commissions']);
+    });
+
     // Super admin platform routes
     Route::middleware('super.admin')->prefix('admin')->group(function () {
         Route::get('/workspaces', [AdminController::class, 'workspaces']);
@@ -138,6 +146,23 @@ Route::middleware(['auth:sanctum', 'set.demo.context', 'demo.readonly'])->group(
         Route::put('/users/{user}/password', [AdminController::class, 'updateUserPassword']);
         Route::post('/users/{user}/promote', [AdminController::class, 'promote']);
         Route::post('/users/{user}/demote', [AdminController::class, 'demote']);
+
+        // Sales commission management
+        Route::get('/sales-people', [AdminSalesController::class, 'salesPeople']);
+        Route::post('/sales-people', [AdminSalesController::class, 'store']);
+        Route::post('/sales-people/promote', [AdminSalesController::class, 'promote']);
+        Route::get('/sales-people/{user}/customers', [AdminSalesController::class, 'customers']);
+        Route::delete('/sales-people/{user}/customers/{customer}', [AdminSalesController::class, 'removeCustomer']);
+        Route::put('/sales-people/{user}', [AdminSalesController::class, 'update']);
+        Route::delete('/sales-people/{user}', [AdminSalesController::class, 'destroy']);
+        Route::post('/users/{user}/sales', [AdminSalesController::class, 'promoteSales']);
+        Route::delete('/users/{user}/sales', [AdminSalesController::class, 'demoteSales']);
+        Route::put('/users/{user}/referral-code', [AdminSalesController::class, 'updateReferralCode']);
+        Route::put('/users/{user}/sales-person', [AdminSalesController::class, 'assignSalesPerson']);
+        Route::get('/commissions', [AdminSalesController::class, 'commissions']);
+        Route::post('/commissions/mark-paid-bulk', [AdminSalesController::class, 'markPaidBulk']);
+        Route::post('/commissions/{commission}/mark-paid', [AdminSalesController::class, 'markPaid']);
+        Route::post('/commissions/{commission}/void', [AdminSalesController::class, 'voidCommission']);
 
         // Plan management (super admin)
         Route::get('/plans', [\App\Http\Controllers\PlanController::class, 'index']);

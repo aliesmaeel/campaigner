@@ -2419,10 +2419,24 @@ button.bg-green-600:hover {
   transition: border-color 0.2s, box-shadow 0.2s;
   font-family: inherit;
 }
-.luxury-modal-input option { background: var(--bg-surface)}  
+.luxury-modal-input option {
+  background: var(--bg-dropdown, var(--bg-surface));
+  color: var(--input-color, var(--text-primary));
+}
 .luxury-modal-input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--input-focus-glow); outline: none; }
 .luxury-modal-input::placeholder { color: var(--input-placeholder); }
 select.luxury-modal-input { appearance: none; cursor: pointer; }
+
+/* Theme-aware selects that still use luxury-input */
+select.luxury-input {
+  background: var(--input-bg, #ffffff);
+  color: var(--input-color, #111827);
+  border-color: var(--input-border, #e5e7eb);
+}
+select.luxury-input option {
+  background: var(--bg-dropdown, #ffffff);
+  color: var(--input-color, #111827);
+}
 
 .luxury-modal-help { color: var(--text-muted); font-size: 0.78rem; margin: 0; }
 
@@ -3656,8 +3670,8 @@ select.luxury-modal-input { appearance: none; cursor: pointer; }
   border-radius: 6px !important; padding: 4px 8px !important;
 }
 .data-surface option {
-  background: var(--bg-surface) !important;
-  color: var(--rdt-cell-color) !important;
+  background: var(--bg-dropdown, var(--bg-surface)) !important;
+  color: var(--rdt-cell-color, var(--input-color)) !important;
 }
 /* Light theme: override DataTable blue checkbox/selection accent */
 .app-shell.data-surface input[type="checkbox"] {

@@ -16,6 +16,7 @@ return Application::configure(basePath: dirname(__DIR__))
             'workspace.auth' => \App\Http\Middleware\WorkspaceAuth::class,
             'workspace.permission' => \App\Http\Middleware\WorkspacePermission::class,
             'super.admin' => \App\Http\Middleware\EnsureSuperAdmin::class,
+            'sales' => \App\Http\Middleware\EnsureSalesPerson::class,
             'rate.limit.forms' => \App\Http\Middleware\RateLimitFormSubmissions::class,
             'rate.limit.contact' => \App\Http\Middleware\RateLimitContactMessages::class,
             'set.demo.context' => \App\Http\Middleware\SetDemoContext::class,

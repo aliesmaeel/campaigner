@@ -28,6 +28,12 @@ class WorkspaceController extends Controller
     {
         $user = $request->user();
 
+        if ($user->isSales() && ! $user->isSuperAdmin()) {
+            return response()->json([
+                'message' => 'Sales accounts cannot create workspaces.',
+            ], 403);
+        }
+
         $request->validate([
             'name' => 'required|string|max:255',
             'slug' => [

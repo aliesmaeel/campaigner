@@ -9,6 +9,7 @@ use App\Support\DemoUsage;
 use App\Support\InvoiceBranding;
 use App\Support\Permissions;
 use App\Support\PlanLimits;
+use App\Services\CommissionService;
 use App\Services\StripeInvoiceBrandingService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
@@ -449,6 +450,20 @@ class SubscriptionController extends Controller
 
         $user->update($update);
 
+        if (! empty($session->subscription)) {
+            try {
+                app(CommissionService::class)->recordFromCheckout(
+                    $user->fresh(),
+                    (string) $session->subscription,
+                );
+            } catch (\Throwable $e) {
+                Log::warning('Commission record after confirmCheckout failed: '.$e->getMessage(), [
+                    'user_id' => $user->id,
+                    'subscription_id' => $session->subscription,
+                ]);
+            }
+        }
+
         return response()->json([
             'message' => 'Subscription confirmed',
             'plan' => $user->fresh()->load('plan')->plan,
@@ -704,6 +719,7 @@ class SubscriptionController extends Controller
         // Webhook (customer.subscription.deleted) will set subscription_status = 'canceled'.
         // Stamp it locally too so the change is reflected immediately for admin UI.
         $user->update(['subscription_status' => 'canceled']);
+        app(CommissionService::class)->voidPendingForCustomer($user);
 
         return response()->json(['message' => "Subscription canceled for {$user->email}"]);
     }
@@ -765,10 +781,15 @@ class SubscriptionController extends Controller
     private function handleInvoicePaymentSucceeded($invoice): void
     {
         $user = $this->userFromInvoice($invoice);
-        if (!$user || !$user->payg_overage_blocked) {
+        if (! $user) {
             return;
         }
-        $user->update(['payg_overage_blocked' => false]);
+
+        if ($user->payg_overage_blocked) {
+            $user->update(['payg_overage_blocked' => false]);
+        }
+
+        app(\App\Services\CommissionService::class)->recordFromInvoice($user, $invoice);
     }
 
     private function userFromInvoice($invoice): ?User
@@ -804,6 +825,20 @@ class SubscriptionController extends Controller
             $update['billing_interval'] = $interval;
         }
         $user->update($update);
+
+        if (! empty($session->subscription)) {
+            try {
+                app(CommissionService::class)->recordFromCheckout(
+                    $user->fresh(),
+                    (string) $session->subscription,
+                );
+            } catch (\Throwable $e) {
+                Log::warning('Commission record after checkout.session.completed failed: '.$e->getMessage(), [
+                    'user_id' => $user->id,
+                    'subscription_id' => $session->subscription,
+                ]);
+            }
+        }
     }
 
     private function handleSubscriptionUpdated($subscription): void
@@ -841,6 +876,7 @@ class SubscriptionController extends Controller
         $user->update([
             'subscription_status' => 'canceled',
         ]);
+        app(CommissionService::class)->voidPendingForCustomer($user);
     }
 
     private function handleInvoiceCreated($invoice): void

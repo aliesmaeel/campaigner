@@ -38,6 +38,7 @@ const About              = lazy(() => import('./pages/About'));
 const EmailCampaigns     = lazy(() => import('./pages/EmailCampaigns'));
 const Usage          = lazy(() => import('./pages/Usage'));
 const AdminPanel     = lazy(() => import('./pages/AdminPanel'));
+const SalesDashboard = lazy(() => import('./pages/SalesDashboard'));
 const WorkspaceMembers = lazy(() => import('./pages/WorkspaceMembers'));
 const WorkspaceIntegrations = lazy(() => import('./pages/WorkspaceIntegrations'));
 const LandingPages = lazy(() => import('./pages/LandingPages'));
@@ -95,6 +96,7 @@ function App() {
           <Route path="/email-setup" element={<RequireAuth><EmailSetup /></RequireAuth>} />
           <Route path="/workspaces/:workspaceId/email-setup" element={<Navigate to="/email-setup" replace />} />
           <Route path="/profile"  element={<RequireRegularAuth><Profile /></RequireRegularAuth>} />
+          <Route path="/sales" element={<RequireRegularAuth><SalesDashboard /></RequireRegularAuth>} />
           <Route path="/usage"    element={<RequireAuth><Usage /></RequireAuth>} />
           <Route path="/billing" element={<Navigate to="/billing/plans" replace />} />
           <Route path="/billing/plans" element={<RequireRegularAuth><Billing /></RequireRegularAuth>} />

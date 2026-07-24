@@ -1,5 +1,7 @@
 import React, { useEffect } from 'react';
 import { useSearchParams, useNavigate } from 'react-router-dom';
+import axios from 'axios';
+import { API_BASE as API } from '../config';
 
 const GoogleCallback = () => {
   const [params] = useSearchParams();
@@ -7,12 +9,23 @@ const GoogleCallback = () => {
 
   useEffect(() => {
     const token = params.get('token');
-    if (token) {
-      localStorage.setItem('token', token);
-      navigate('/workspaces', { replace: true });
-    } else {
+    if (!token) {
       navigate('/login?google=failed', { replace: true });
+      return;
     }
+
+    localStorage.setItem('token', token);
+
+    axios.get(`${API}/auth/me`, {
+      headers: { Authorization: `Bearer ${token}` },
+    })
+      .then((r) => {
+        const profile = r.data?.user ?? r.data;
+        navigate(profile?.is_sales ? '/sales' : '/workspaces', { replace: true });
+      })
+      .catch(() => {
+        navigate('/workspaces', { replace: true });
+      });
   }, [params, navigate]);
 
   return (

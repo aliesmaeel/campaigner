@@ -31,7 +31,8 @@ const Login = () => {
     try {
       const response = await axios.post(`${API}/auth/login`, { email, password });
       localStorage.setItem('token', response.data.token);
-      window.location.href = '/workspaces';
+      const loggedIn = response.data.user;
+      window.location.href = loggedIn?.is_sales ? '/sales' : '/workspaces';
     } catch (err) {
       if (err?.response?.status === 403 && err.response.data?.needs_verification) {
         setError('Email not verified. Check your inbox.');

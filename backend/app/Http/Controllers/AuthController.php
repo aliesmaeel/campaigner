@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\User;
+use App\Services\ReferralAttributionService;
 use Illuminate\Auth\Events\Registered;
 use Illuminate\Auth\Events\Verified;
 use Illuminate\Http\Request;
@@ -17,19 +18,27 @@ use Laravel\Socialite\Facades\Socialite;
 
 class AuthController extends Controller
 {
-    public function signup(Request $request)
+    public function signup(Request $request, ReferralAttributionService $referral)
     {
         $request->validate([
             'name' => 'required|string|max:255',
             'email' => 'required|string|email|max:255|unique:users',
             'password' => 'required|string|min:8|confirmed',
+            'ref' => 'nullable|string|max:64',
         ]);
 
-        $user = User::create([
+        $attrs = [
             'name' => $request->name,
             'email' => $request->email,
             'password' => Hash::make($request->password),
-        ]);
+        ];
+
+        $salesPersonId = $referral->resolveSalesPersonId($request->input('ref'));
+        if ($salesPersonId) {
+            $attrs['sales_person_id'] = $salesPersonId;
+        }
+
+        $user = User::create($attrs);
 
         event(new Registered($user));
 
@@ -92,16 +101,27 @@ class AuthController extends Controller
                 ];
             });
 
-        return response()->json([
+        $payload = [
             'id' => $user->id,
             'name' => $user->name,
             'email' => $user->email,
             'avatar_url' => $user->avatar_url,
             'is_super_admin' => (bool) $user->is_super_admin,
+            'is_sales' => (bool) $user->is_sales,
             'email_verified_at' => $user->email_verified_at,
             'created_at' => $user->created_at,
             'memberships' => $memberships,
-        ]);
+        ];
+
+        if ($user->is_sales) {
+            $frontend = rtrim(config('services.frontend.url'), '/');
+            $payload['referral_code'] = $user->referral_code;
+            $payload['referral_url'] = $user->referral_code
+                ? "{$frontend}/signup?ref=".urlencode($user->referral_code)
+                : null;
+        }
+
+        return response()->json($payload);
     }
 
     public function updateProfile(Request $request)
@@ -208,13 +228,21 @@ class AuthController extends Controller
         return response()->json(['message' => 'If the account exists, a verification email has been sent.']);
     }
 
-    public function redirectToGoogle()
+    public function redirectToGoogle(Request $request, ReferralAttributionService $referral)
     {
-        $url = Socialite::driver('google')->stateless()->redirect()->getTargetUrl();
+        $driver = Socialite::driver('google')->stateless();
+        $code = $referral->normalizeCode($request->query('ref'));
+        if ($code) {
+            $driver = $driver->with([
+                'state' => base64_encode(json_encode(['ref' => $code])),
+            ]);
+        }
+        $url = $driver->redirect()->getTargetUrl();
+
         return response()->json(['url' => $url]);
     }
 
-    public function googleCallback(Request $request)
+    public function googleCallback(Request $request, ReferralAttributionService $referral)
     {
         $frontend = rtrim(config('services.frontend.url'), '/');
 
@@ -224,19 +252,32 @@ class AuthController extends Controller
             return redirect("$frontend/login?google=failed");
         }
 
+        $salesPersonId = null;
+        $state = $request->query('state');
+        if (is_string($state) && $state !== '') {
+            $decoded = json_decode(base64_decode($state, true) ?: '', true);
+            if (is_array($decoded) && ! empty($decoded['ref'])) {
+                $salesPersonId = $referral->resolveSalesPersonId($decoded['ref']);
+            }
+        }
+
         $user = User::where('google_id', $googleUser->getId())
             ->orWhere('email', $googleUser->getEmail())
             ->first();
 
         if (!$user) {
-            $user = User::create([
+            $attrs = [
                 'name' => $googleUser->getName() ?: $googleUser->getNickname() ?: 'Google user',
                 'email' => $googleUser->getEmail(),
                 'password' => Hash::make(Str::random(40)),
                 'google_id' => $googleUser->getId(),
                 'avatar_url' => $googleUser->getAvatar(),
                 'email_verified_at' => Carbon::now(),
-            ]);
+            ];
+            if ($salesPersonId) {
+                $attrs['sales_person_id'] = $salesPersonId;
+            }
+            $user = User::create($attrs);
         } else {
             $update = [];
             if (!$user->google_id) $update['google_id'] = $googleUser->getId();

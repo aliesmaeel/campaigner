@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom';
 import { useParams, useNavigate } from 'react-router-dom';
 import { API_BASE as API } from '../config';
 import axios from 'axios';
-import { FaBuilding, FaUserShield, FaArrowLeft, FaPen, FaKey, FaCreditCard, FaTrash, FaSync, FaTasks, FaExternalLinkAlt, FaRedo, FaChartBar, FaFlask, FaEnvelopeOpenText, FaUndo, FaEllipsisV, FaFileInvoiceDollar, FaAws, FaExchangeAlt, FaFileAlt, FaEnvelope, FaSearch } from 'react-icons/fa';
+import { FaBuilding, FaUserShield, FaArrowLeft, FaPen, FaKey, FaCreditCard, FaTrash, FaSync, FaTasks, FaExternalLinkAlt, FaRedo, FaChartBar, FaFlask, FaEnvelopeOpenText, FaUndo, FaEllipsisV, FaFileInvoiceDollar, FaAws, FaExchangeAlt, FaFileAlt, FaEnvelope, FaSearch, FaUsers } from 'react-icons/fa';
 import Layout from '../components/Layout';
 import AdminDeliverabilityPanel from '../components/AdminDeliverabilityPanel';
 import AdminSimulatorContactsPanel from '../components/AdminSimulatorContactsPanel';
@@ -12,11 +12,14 @@ import AdminContactMessagesPanel from '../components/AdminContactMessagesPanel';
 import AdminUserInvoicesModal from '../components/AdminUserInvoicesModal';
 import AdminProposalPanel from '../components/AdminProposalPanel';
 import AdminSeoPanel from '../components/AdminSeoPanel';
+import AdminSalesPeoplePanel from '../components/AdminSalesPeoplePanel';
+import AdminSalesCommissionsPanel from '../components/AdminSalesCommissionsPanel';
 
 const SECTION_TABS = {
   operations: ['workspaces', 'admins', 'contact-transfer', 'queue', 'deliverability', 'email-usage', 'resubscribes', 'simulator'],
   contacts: ['contact', 'proposal'],
   billing: ['plans', 'subscriptions', 'overage', 'aws-costs'],
+  sales: ['people', 'commissions'],
   marketing: ['seo'],
 };
 
@@ -36,6 +39,8 @@ const TAB_META = {
   subscriptions: { label: 'Subscriptions', icon: FaFileInvoiceDollar },
   overage: { label: 'PAYG overage', icon: FaEnvelopeOpenText },
   'aws-costs': { label: 'AWS costs', icon: FaAws },
+  people: { label: 'Sales people', icon: FaUsers },
+  commissions: { label: 'Commissions', icon: FaFileInvoiceDollar },
 };
 
 const AdminPanel = () => {
@@ -47,7 +52,9 @@ const AdminPanel = () => {
       ? 'contacts'
       : sectionParam === 'marketing'
         ? 'marketing'
-        : 'operations';
+        : sectionParam === 'sales'
+          ? 'sales'
+          : 'operations';
   const [tab, setTab] = useState(() => (
     tabParam && SECTION_TABS[section]?.includes(tabParam)
       ? tabParam
@@ -311,6 +318,9 @@ const AdminPanel = () => {
     if (sectionParam === 'marketing' && !tabParam) {
       navigate('/admin/marketing/seo', { replace: true });
     }
+    if (sectionParam === 'sales' && !tabParam) {
+      navigate('/admin/sales/people', { replace: true });
+    }
   }, [sectionParam, tabParam, navigate]);
 
   const selectTab = (key) => {
@@ -323,6 +333,9 @@ const AdminPanel = () => {
     }
     if (section === 'billing') {
       navigate(`/admin/billing/${key}`);
+    }
+    if (section === 'sales') {
+      navigate(`/admin/sales/${key}`);
     }
   };
 
@@ -1285,6 +1298,14 @@ const AdminPanel = () => {
           onMonthChange={setAwsCostMonth}
           overageRevenue={financeData?.overage_revenue}
         />
+      )}
+
+      {tab === 'people' && section === 'sales' && (
+        <AdminSalesPeoplePanel />
+      )}
+
+      {tab === 'commissions' && section === 'sales' && (
+        <AdminSalesCommissionsPanel />
       )}
 
       {invoiceUser && (

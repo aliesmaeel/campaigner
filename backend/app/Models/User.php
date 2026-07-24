@@ -12,7 +12,8 @@ use Illuminate\Notifications\Notifiable;
 use Laravel\Sanctum\HasApiTokens;
 
 #[Fillable([
-    'name', 'email', 'password', 'is_super_admin', 'google_id', 'avatar_url', 'email_verified_at',
+    'name', 'email', 'password', 'is_super_admin', 'is_sales', 'referral_code', 'sales_person_id',
+    'google_id', 'avatar_url', 'email_verified_at',
     'plan_id', 'billing_interval', 'next_plan_id', 'stripe_customer_id', 'stripe_subscription_id', 'subscription_status',
     'current_period_end', 'last_plan_change_at', 'canceled_at',
     'payg_enabled', 'payg_spend_cap_cents', 'payg_overage_blocked',
@@ -31,9 +32,22 @@ class User extends Authenticatable implements MustVerifyEmail
      */
     public const PRESENCE_WINDOW_SECONDS = 45;
 
+    /** Subscription statuses counted as active referred customers for sales metrics. */
+    public const ACTIVE_SUBSCRIPTION_STATUSES = ['active', 'trialing', 'past_due'];
+
     public function isSuperAdmin(): bool
     {
         return (bool) $this->is_super_admin;
+    }
+
+    public function hasActiveSubscriptionStatus(): bool
+    {
+        return in_array($this->subscription_status, self::ACTIVE_SUBSCRIPTION_STATUSES, true);
+    }
+
+    public function isSales(): bool
+    {
+        return (bool) $this->is_sales;
     }
 
     /**
@@ -86,6 +100,26 @@ class User extends Authenticatable implements MustVerifyEmail
         return $this->hasMany(UserCredit::class);
     }
 
+    public function salesPerson()
+    {
+        return $this->belongsTo(User::class, 'sales_person_id');
+    }
+
+    public function referredCustomers()
+    {
+        return $this->hasMany(User::class, 'sales_person_id');
+    }
+
+    public function commissionsEarned()
+    {
+        return $this->hasMany(Commission::class, 'sales_person_id');
+    }
+
+    public function commissionsAsCustomer()
+    {
+        return $this->hasMany(Commission::class, 'customer_id');
+    }
+
     /**
      * Get the attributes that should be cast.
      *
@@ -97,6 +131,7 @@ class User extends Authenticatable implements MustVerifyEmail
             'email_verified_at' => 'datetime',
             'password' => 'hashed',
             'is_super_admin' => 'boolean',
+            'is_sales' => 'boolean',
             'ses_verified' => 'boolean',
             'current_period_end' => 'datetime',
             'last_plan_change_at' => 'datetime',

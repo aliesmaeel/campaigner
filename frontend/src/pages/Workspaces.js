@@ -160,9 +160,11 @@ const Workspaces = () => {
           </span>
         </div>
         <div className="page-toolbar__actions">
-          <button type="button" className="btn btn--primary btn--sm" data-tour="workspace-new" onClick={() => setShowCreate(true)}>
-            <FaPlus /> New Workspace
-          </button>
+          {!(currentUser?.is_sales && !currentUser?.is_super_admin) && (
+            <button type="button" className="btn btn--primary btn--sm" data-tour="workspace-new" onClick={() => setShowCreate(true)}>
+              <FaPlus /> New Workspace
+            </button>
+          )}
         </div>
       </div>
 
