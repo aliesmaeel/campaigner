@@ -46,10 +46,10 @@ class BounceBreakdownService
 
         $byType = (clone $base)
             ->select([
-                'bounce_type',
+                'email_sends.bounce_type',
                 DB::raw('COUNT(*) as count'),
             ])
-            ->groupBy('bounce_type')
+            ->groupBy('email_sends.bounce_type')
             ->orderByDesc('count')
             ->get()
             ->map(fn ($row) => [
@@ -61,11 +61,11 @@ class BounceBreakdownService
 
         $bySubtype = (clone $base)
             ->select([
-                'bounce_type',
-                'bounce_sub_type',
+                'email_sends.bounce_type',
+                'email_sends.bounce_sub_type',
                 DB::raw('COUNT(*) as count'),
             ])
-            ->groupBy('bounce_type', 'bounce_sub_type')
+            ->groupBy('email_sends.bounce_type', 'email_sends.bounce_sub_type')
             ->orderByDesc('count')
             ->get()
             ->map(fn ($row) => [
@@ -92,8 +92,14 @@ class BounceBreakdownService
         $recentTotal = (clone $recentQuery)->count();
 
         $recentRows = (clone $recentQuery)
-            ->select(['email', 'bounce_type', 'bounce_sub_type', 'error', 'created_at'])
-            ->orderByDesc('created_at')
+            ->select([
+                'email_sends.email',
+                'email_sends.bounce_type',
+                'email_sends.bounce_sub_type',
+                'email_sends.error',
+                'email_sends.created_at as created_at',
+            ])
+            ->orderByDesc('email_sends.created_at')
             ->limit($recentLimit)
             ->get();
 
@@ -182,7 +188,7 @@ class BounceBreakdownService
         Carbon $endAt,
     ): Builder {
         $query = EmailSend::query()
-            ->where('status', 'bounced')
+            ->where('email_sends.status', 'bounced')
             ->whereBetween('email_sends.created_at', [$startAt, $endAt]);
 
         if ($campaignId) {
