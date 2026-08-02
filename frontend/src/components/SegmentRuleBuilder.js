@@ -17,6 +17,11 @@ export function defaultRules() {
 
 function conditionSummary(c, campaigns, tags) {
   if (!c) return '';
+  if (c.type === 'campaign_received') {
+    const camp = campaigns.find(x => x.id === Number(c.campaign_id));
+    const name = camp?.name || (c.campaign_id ? `Campaign #${c.campaign_id}` : 'a campaign');
+    return `received “${name}”`;
+  }
   if (c.type === 'campaign_engagement') {
     const camp = campaigns.find(x => x.id === Number(c.campaign_id));
     const name = camp?.name || (c.campaign_id ? `Campaign #${c.campaign_id}` : 'a campaign');
@@ -115,6 +120,11 @@ export default function SegmentRuleBuilder({
         event: 'open',
         operator: 'did',
       });
+    } else if (type === 'campaign_received') {
+      replaceCondition(index, {
+        type: 'campaign_received',
+        campaign_id: campaigns[0]?.id || '',
+      });
     } else if (type === 'engagement_window') {
       replaceCondition(index, {
         type: 'engagement_window',
@@ -127,6 +137,22 @@ export default function SegmentRuleBuilder({
     } else if (type === 'tag') {
       replaceCondition(index, { type: 'tag', operator: 'has_any', tag_ids: [] });
     }
+  };
+
+  const applyNonOpenersPreset = () => {
+    const campaignId = campaigns.find(c => c.status === 'sent')?.id || campaigns[0]?.id || '';
+    onChange({
+      match: 'all',
+      conditions: [
+        { type: 'campaign_received', campaign_id: campaignId },
+        {
+          type: 'campaign_engagement',
+          campaign_id: campaignId,
+          event: 'open',
+          operator: 'did_not',
+        },
+      ],
+    });
   };
 
   const refreshPreview = useCallback(async () => {
@@ -166,6 +192,20 @@ export default function SegmentRuleBuilder({
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+      {!disabled && (
+        <div>
+          <button
+            type="button"
+            className="btn btn--secondary btn--sm"
+            onClick={applyNonOpenersPreset}
+            disabled={campaigns.length === 0}
+            title="Prefill rules for contacts who received a campaign but did not open it"
+          >
+            Preset: Non-openers of a campaign…
+          </button>
+        </div>
+      )}
+
       <div className="luxury-modal-field">
         <label className="luxury-modal-label">Match</label>
         <select
@@ -219,9 +259,27 @@ export default function SegmentRuleBuilder({
               <option value="subscribed">Subscribed recently</option>
               <option value="engagement_window">Engagement in a time window</option>
               <option value="campaign_engagement">Engagement with a campaign</option>
+              <option value="campaign_received">Received a campaign</option>
               <option value="tag">Has tags</option>
             </select>
           </div>
+
+          {c.type === 'campaign_received' && (
+            <div className="luxury-modal-field" style={{ marginBottom: 0 }}>
+              <label className="luxury-modal-label">Campaign</label>
+              <select
+                className="luxury-modal-input"
+                value={c.campaign_id || ''}
+                onChange={e => updateCondition(index, { campaign_id: Number(e.target.value) || '' })}
+                disabled={disabled}
+              >
+                <option value="">Select campaign…</option>
+                {campaigns.map(camp => (
+                  <option key={camp.id} value={camp.id}>{camp.name}</option>
+                ))}
+              </select>
+            </div>
+          )}
 
           {c.type === 'subscribed' && (
             <div className="luxury-modal-field" style={{ marginBottom: 0 }}>

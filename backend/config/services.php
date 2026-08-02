@@ -76,6 +76,13 @@ return [
         'pages_scheme' => env('PAGES_SCHEME', 'https'),
         // Explicit port for local artisan serve (e.g. 8000). Empty = derive from APP_URL when scheme is http.
         'pages_port' => env('PAGES_PORT'),
+        // Custom domain SSL via Certbot on the nginx host (disable locally).
+        'pages_ssl_enabled' => filter_var(env('PAGES_SSL_ENABLED', false), FILTER_VALIDATE_BOOLEAN),
+        'pages_certbot_bin' => env('PAGES_CERTBOT_BIN', 'certbot'),
+        'pages_nginx_snippet_path' => env('PAGES_NGINX_SNIPPET_PATH', '/etc/nginx/sites-enabled/pages-custom'),
+        'pages_nginx_reload_cmd' => env('PAGES_NGINX_RELOAD_CMD', 'nginx -s reload'),
+        'pages_webroot' => env('PAGES_WEBROOT', base_path('public')),
+        'pages_php_fpm_sock' => env('PAGES_PHP_FPM_SOCK', '/run/php/php8.3-fpm.sock'),
     ],
 
     'mxtoolbox' => [

@@ -14,29 +14,10 @@ class MxToolboxLookupService
     }
 
     /**
-     * @return list<array{level: string, name: string, info: string, url: string}>|null
-     */
-    public function lookupIssues(string $command, string $argument): ?array
-    {
-        if (!$this->isEnabled()) {
-            return null;
-        }
-
-        $cacheKey = 'mxtoolbox:' . strtolower($command) . ':' . strtolower($argument);
-        $seconds = (int) config('services.mxtoolbox.cache_seconds', 300);
-
-        return Cache::remember($cacheKey, $seconds, function () use ($command, $argument) {
-            $response = $this->fetchLookup($command, $argument);
-
-            return $response === null ? null : $this->parseIssues($response);
-        });
-    }
-
-    /**
      * @param  list<string>  $dkimTokens
      * @return array{enabled: bool, checked_at: ?string, available: bool, dmarc: array, spf: array, dkim: list<array>}
      */
-    public function emailAuthChecks(string $domain, array $dkimTokens): array
+    public function emailAuthChecks(string $domain, array $dkimTokens, bool $useCache = true): array
     {
         $domain = strtolower(rtrim($domain, '.'));
 
@@ -51,8 +32,8 @@ class MxToolboxLookupService
             ];
         }
 
-        $dmarcIssues = $this->lookupIssues('dmarc', $domain);
-        $spfIssues = $this->lookupIssues('spf', $domain);
+        $dmarcIssues = $this->lookupIssues('dmarc', $domain, $useCache);
+        $spfIssues = $this->lookupIssues('spf', $domain, $useCache);
 
         $dkim = [];
         foreach ($dkimTokens as $token) {
@@ -61,7 +42,7 @@ class MxToolboxLookupService
                 continue;
             }
 
-            $issues = $this->lookupIssues('dkim', $domain . ':' . $token);
+            $issues = $this->lookupIssues('dkim', $domain . ':' . $token, $useCache);
             $dkim[] = [
                 'selector' => $token,
                 'issues' => $issues ?? [],
@@ -85,6 +66,29 @@ class MxToolboxLookupService
             ],
             'dkim' => $dkim,
         ];
+    }
+
+    /**
+     * @return list<array{level: string, name: string, info: string, url: string}>|null
+     */
+    public function lookupIssues(string $command, string $argument, bool $useCache = true): ?array
+    {
+        if (!$this->isEnabled()) {
+            return null;
+        }
+
+        $cacheKey = 'mxtoolbox:' . strtolower($command) . ':' . strtolower($argument);
+        $seconds = (int) config('services.mxtoolbox.cache_seconds', 300);
+
+        if (!$useCache) {
+            Cache::forget($cacheKey);
+        }
+
+        return Cache::remember($cacheKey, $seconds, function () use ($command, $argument) {
+            $response = $this->fetchLookup($command, $argument);
+
+            return $response === null ? null : $this->parseIssues($response);
+        });
     }
 
     /**

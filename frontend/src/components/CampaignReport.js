@@ -42,6 +42,7 @@ export default function CampaignReport({
   const [exportingPdf, setExportingPdf] = useState(false);
   const [linkFilter, setLinkFilter] = useState('all');
   const [relaunching, setRelaunching] = useState(false);
+  const [relaunchingNonOpeners, setRelaunchingNonOpeners] = useState(false);
 
   const isMerged = Array.isArray(mergedCampaignIds) && mergedCampaignIds.length >= 2;
   const resource = resourcePath || `campaigns/${campaignId}`;
@@ -156,6 +157,50 @@ export default function CampaignReport({
     }
   };
 
+  const handleRelaunchNonOpeners = async () => {
+    let countLabel = 'contacts who received this campaign but didn\'t open it';
+    try {
+      const countRes = await axios.get(
+        `${API_BASE}/workspaces/${workspaceId}/campaigns/${campaignId}/non-openers-count`,
+        { headers: headers() }
+      );
+      const n = countRes.data?.recipients;
+      if (typeof n === 'number') {
+        if (n === 0) {
+          onError?.('Everyone who received this campaign has already opened it (or no recipients remain eligible).');
+          return;
+        }
+        countLabel = `${n.toLocaleString()} contact${n === 1 ? '' : 's'} who received this campaign but didn't open it`;
+      }
+    } catch {
+      // Fall through with generic confirm copy if count fails.
+    }
+
+    if (!window.confirm(`Resend this design to ${countLabel}? A new campaign will be created and queued for sending.`)) {
+      return;
+    }
+
+    setRelaunchingNonOpeners(true);
+    try {
+      const res = await axios.post(
+        `${API_BASE}/workspaces/${workspaceId}/campaigns/${campaignId}/relaunch`,
+        { audience_filter: { engagement: 'not_opened' } },
+        { headers: headers() }
+      );
+      const n = res.data?.recipients;
+      if (typeof n === 'number' && n === 0) {
+        onError?.('No non-openers remain eligible to receive this email.');
+        return;
+      }
+      // Stay on the report — do not open the 4-step editor.
+      window.alert(`Queued non-openers relaunch to ${(n ?? 0).toLocaleString()} recipient${n === 1 ? '' : 's'}.`);
+    } catch (e) {
+      onError?.(e.response?.data?.message || 'Failed to relaunch to non-openers');
+    } finally {
+      setRelaunchingNonOpeners(false);
+    }
+  };
+
   if (!hasTarget) {
     return (
       <p style={{ color: 'var(--text-muted)' }}>Select a sent campaign to view its report.</p>
@@ -237,15 +282,26 @@ export default function CampaignReport({
         </div>
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
           {showRelaunch && !isMerged && (
-            <button
-              type="button"
-              className="btn btn--primary btn--sm"
-              onClick={handleRelaunch}
-              disabled={relaunching || !sendingStatus?.verified}
-              title={!sendingStatus?.verified ? 'Verify your sending domain in Email setup first' : undefined}
-            >
-              {relaunching ? 'Relaunching…' : '↻ Relaunch'}
-            </button>
+            <>
+              <button
+                type="button"
+                className="btn btn--primary btn--sm"
+                onClick={handleRelaunch}
+                disabled={relaunching || relaunchingNonOpeners || !sendingStatus?.verified}
+                title={!sendingStatus?.verified ? 'Verify your sending domain in Email setup first' : undefined}
+              >
+                {relaunching ? 'Relaunching…' : '↻ Relaunch'}
+              </button>
+              <button
+                type="button"
+                className="btn btn--secondary btn--sm"
+                onClick={handleRelaunchNonOpeners}
+                disabled={relaunching || relaunchingNonOpeners || !sendingStatus?.verified}
+                title={!sendingStatus?.verified ? 'Verify your sending domain in Email setup first' : 'Resend to contacts who received this campaign but did not open it'}
+              >
+                {relaunchingNonOpeners ? 'Queuing…' : 'Relaunch to non-openers'}
+              </button>
+            </>
           )}
           {showPdfButton && (
             <button

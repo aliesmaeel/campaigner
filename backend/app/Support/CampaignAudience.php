@@ -35,6 +35,15 @@ class CampaignAudience
             }
         }
 
+        if ($blast->audience_type === 'rules') {
+            $rules = $blast->audience_rules ?? null;
+            if (!is_array($rules) || empty($rules['conditions'] ?? null)) {
+                $query->whereRaw('1 = 0');
+            } else {
+                SegmentRuleEvaluator::apply($query, $rules, (int) $blast->workspace_id);
+            }
+        }
+
         $query->whereNotExists(function ($sub) {
             $sub->select(DB::raw(1))
                 ->from('email_suppressions')
@@ -201,6 +210,11 @@ class CampaignAudience
 
             return 'No subscribed, active contacts match this segment\'s rules. '
                 . 'Adjust the segment or change the audience before sending.';
+        }
+
+        if ($blast->audience_type === 'rules') {
+            return 'No subscribed, active contacts match these audience rules. '
+                . 'Everyone may have already opened, or no recipients remain eligible.';
         }
 
         return 'No subscribed, active contacts in this workspace. Add contacts before sending.';

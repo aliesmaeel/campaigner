@@ -19,6 +19,31 @@ class SegmentRuleEvaluator
     public const OPERATOR_HAS_ANY = 'has_any';
 
     /**
+     * Built-in rules for contacts who received a campaign but did not open it.
+     * Recipient-scoped (requires an email_sends row), unlike bare did_not + open.
+     *
+     * @return array{match: string, conditions: list<array<string, mixed>>}
+     */
+    public static function nonOpenersRules(int $campaignId): array
+    {
+        return [
+            'match' => 'all',
+            'conditions' => [
+                [
+                    'type' => 'campaign_received',
+                    'campaign_id' => $campaignId,
+                ],
+                [
+                    'type' => 'campaign_engagement',
+                    'campaign_id' => $campaignId,
+                    'event' => self::EVENT_OPEN,
+                    'operator' => self::OPERATOR_DID_NOT,
+                ],
+            ],
+        ];
+    }
+
+    /**
      * Validate and normalize a rules tree. Throws ValidationException on failure.
      *
      * @param  array<string, mixed>  $rules
@@ -101,6 +126,7 @@ class SegmentRuleEvaluator
 
         return match ($type) {
             'campaign_engagement' => self::normalizeCampaignEngagement($condition, $workspaceId, $prefix),
+            'campaign_received' => self::normalizeCampaignReceived($condition, $workspaceId, $prefix),
             'engagement_window' => self::normalizeEngagementWindow($condition, $prefix),
             'subscribed' => self::normalizeSubscribed($condition, $prefix),
             'tag' => self::normalizeTag($condition, $workspaceId, $prefix),
@@ -108,6 +134,38 @@ class SegmentRuleEvaluator
                 "{$prefix}.type" => 'Unknown condition type.',
             ]),
         };
+    }
+
+    /**
+     * @param  array<string, mixed>  $condition
+     * @return array<string, mixed>
+     */
+    private static function normalizeCampaignReceived(array $condition, int $workspaceId, string $prefix): array
+    {
+        $campaignId = isset($condition['campaign_id']) ? (int) $condition['campaign_id'] : 0;
+
+        if ($campaignId <= 0) {
+            throw ValidationException::withMessages([
+                "{$prefix}.campaign_id" => 'A campaign is required.',
+            ]);
+        }
+
+        $exists = DB::table('campaigns')
+            ->where('id', $campaignId)
+            ->where('workspace_id', $workspaceId)
+            ->where('is_test', false)
+            ->exists();
+
+        if (!$exists) {
+            throw ValidationException::withMessages([
+                "{$prefix}.campaign_id" => 'Campaign not found in this workspace.',
+            ]);
+        }
+
+        return [
+            'type' => 'campaign_received',
+            'campaign_id' => $campaignId,
+        ];
     }
 
     /**
@@ -263,11 +321,30 @@ class SegmentRuleEvaluator
     {
         match ($condition['type'] ?? null) {
             'campaign_engagement' => self::applyCampaignEngagement($query, $condition, $workspaceId),
+            'campaign_received' => self::applyCampaignReceived($query, $condition),
             'engagement_window' => self::applyEngagementWindow($query, $condition, $workspaceId),
             'subscribed' => self::applySubscribed($query, $condition),
             'tag' => self::applyTag($query, $condition),
             default => $query->whereRaw('1 = 0'),
         };
+    }
+
+    /**
+     * Contacts who successfully received (status=sent) the given campaign.
+     *
+     * @param  array<string, mixed>  $condition
+     */
+    private static function applyCampaignReceived(Builder $query, array $condition): void
+    {
+        $campaignId = (int) ($condition['campaign_id'] ?? 0);
+        $query->whereExists(function ($sub) use ($campaignId) {
+            $sub->select(DB::raw(1))
+                ->from('email_sends')
+                ->whereColumn('email_sends.contact_id', 'contacts.id')
+                ->where('email_sends.sendable_type', 'campaign')
+                ->where('email_sends.sendable_id', $campaignId)
+                ->where('email_sends.status', 'sent');
+        });
     }
 
     /**

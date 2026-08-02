@@ -15,6 +15,11 @@ class Workspace extends Model
         'name',
         'slug',
         'pages_subdomain',
+        'custom_domain',
+        'custom_domain_status',
+        'custom_domain_error',
+        'custom_domain_verified_at',
+        'ssl_expires_at',
         'owner_id',
         'logo_url',
         'is_demo',
@@ -119,6 +124,8 @@ class Workspace extends Model
         return [
             'is_demo' => 'boolean',
             'require_gdpr_consent' => 'boolean',
+            'custom_domain_verified_at' => 'datetime',
+            'ssl_expires_at' => 'datetime',
         ];
     }
 }

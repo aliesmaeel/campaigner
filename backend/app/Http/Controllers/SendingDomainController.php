@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Services\DeliverabilityScoreService;
 use App\Services\SesDomainVerificationService;
 use App\Support\Demo;
 use App\Support\DemoUsage;
@@ -14,7 +15,10 @@ use Illuminate\Http\Request;
  */
 class SendingDomainController extends Controller
 {
-    public function __construct(private SesDomainVerificationService $ses) {}
+    public function __construct(
+        private SesDomainVerificationService $ses,
+        private DeliverabilityScoreService $deliverabilityScores,
+    ) {}
 
     public function show(Request $request): JsonResponse
     {
@@ -27,6 +31,24 @@ class SendingDomainController extends Controller
         $user = $request->user()->fresh();
 
         return response()->json($this->ses->statusForUser($user));
+    }
+
+    public function deliverability(Request $request): JsonResponse
+    {
+        if (Demo::isDemoUser($request->user())) {
+            return response()->json([
+                'latest' => null,
+                'history' => [],
+            ]);
+        }
+
+        $this->authorizeAccountPermission('sending.read');
+
+        $days = max(1, min(90, (int) $request->query('days', 30)));
+
+        return response()->json(
+            $this->deliverabilityScores->historyForUser($request->user(), $days)
+        );
     }
 
     public function store(Request $request): JsonResponse

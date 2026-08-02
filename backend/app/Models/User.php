@@ -65,6 +65,11 @@ class User extends Authenticatable implements MustVerifyEmail
         return $this->hasMany(Workspace::class, 'owner_id');
     }
 
+    public function deliverabilityScores()
+    {
+        return $this->hasMany(DeliverabilityScore::class);
+    }
+
     public function workspaceUsers()
     {
         return $this->hasMany(WorkspaceUser::class);

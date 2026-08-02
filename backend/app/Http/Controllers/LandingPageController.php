@@ -6,6 +6,7 @@ use App\Models\LandingPage;
 use App\Models\Workspace;
 use App\Support\LandingPageStarters;
 use App\Support\PagesSubdomain;
+use App\Services\PagesCustomDomainService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Str;
@@ -26,9 +27,12 @@ class LandingPageController extends Controller
         return response()->json([
             'data' => $pages,
             'pages_subdomain' => $workspace->pages_subdomain,
-            'pages_base_url' => PagesSubdomain::publicBaseUrl($workspace->pages_subdomain),
+            'pages_base_url' => app(PagesCustomDomainService::class)->publicBaseUrl($workspace)
+                ?? PagesSubdomain::publicBaseUrl($workspace->pages_subdomain),
             'pages_scheme' => config('services.campaigner.pages_scheme', 'https'),
             'pages_host_suffix' => PagesSubdomain::hostSuffix(),
+            'custom_domain' => $workspace->custom_domain,
+            'custom_domain_status' => $workspace->custom_domain_status ?: 'none',
             'starters' => collect(LandingPageStarters::all())->map(fn ($s, $key) => [
                 'key' => $key,
                 'name' => $s['name'],

@@ -159,6 +159,121 @@ function MxToolboxValidation({ mxtoolbox }) {
   );
 }
 
+const AUTH_STATUS_STYLES = {
+  ok: { label: 'OK', color: '#22c55e' },
+  warning: { label: 'Warning', color: '#f59e0b' },
+  problem: { label: 'Problem', color: '#ef4444' },
+  unknown: { label: 'Unknown', color: '#94a3b8' },
+};
+
+function scoreColor(score) {
+  if (score >= 80) return '#22c55e';
+  if (score >= 60) return '#f59e0b';
+  return '#ef4444';
+}
+
+function DeliverabilityScoreTrend({ history }) {
+  const points = Array.isArray(history) ? history : [];
+  if (points.length === 0) {
+    return <p style={{ margin: 0, fontSize: 13, color: 'var(--text-muted)' }}>No score history yet. Daily snapshots appear after the first scheduled check.</p>;
+  }
+
+  const max = Math.max(...points.map((p) => p.value ?? p.score ?? 0), 1);
+
+  return (
+    <div style={{ marginTop: 12 }}>
+      <div style={{ fontSize: 13, fontWeight: 600, marginBottom: 8 }}>Score trend (30 days)</div>
+      <div style={{ display: 'flex', alignItems: 'flex-end', gap: 4, height: 100, overflowX: 'auto', paddingBottom: 4 }}>
+        {points.map((p) => {
+          const value = p.value ?? p.score ?? 0;
+          const h = Math.max(4, Math.round((value / max) * 100));
+          const ts = p.timestamp || p.checked_at;
+          return (
+            <div
+              key={ts || value}
+              title={ts ? `${new Date(ts).toLocaleString()} — ${value}` : String(value)}
+              style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', minWidth: 28 }}
+            >
+              <div style={{
+                width: 20,
+                height: `${h}%`,
+                minHeight: 4,
+                background: 'var(--accent, #2563EB)',
+                borderRadius: 4,
+              }} />
+              <div style={{ fontSize: 9, color: 'var(--text-muted)', marginTop: 4, whiteSpace: 'nowrap' }}>
+                {ts ? new Date(ts).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }) : ''}
+              </div>
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
+function DeliverabilityScoreWidget({ data }) {
+  if (!data) return null;
+  const latest = data.latest;
+  if (!latest) {
+    return (
+      <div className="camp-card" style={{ marginBottom: 20 }}>
+        <h3 className="camp-card__title">Sender health</h3>
+        <p style={{ margin: 0, fontSize: 13, color: 'var(--text-muted)' }}>
+          No deliverability snapshots yet. Scores are computed daily from SPF/DKIM/DMARC checks and bounce/complaint rates.
+        </p>
+      </div>
+    );
+  }
+
+  const color = scoreColor(latest.score);
+  const chips = [
+    { key: 'SPF', status: latest.spf_status },
+    { key: 'DKIM', status: latest.dkim_status },
+    { key: 'DMARC', status: latest.dmarc_status },
+  ];
+
+  return (
+    <div className="camp-card" style={{ marginBottom: 20 }}>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 16, flexWrap: 'wrap' }}>
+        <div>
+          <h3 className="camp-card__title" style={{ margin: 0 }}>Sender health</h3>
+          <p style={{ margin: '8px 0 0', fontSize: 13, color: 'var(--text-muted)' }}>
+            Domain: <strong style={{ color: 'var(--text-primary)' }}>{latest.domain}</strong>
+            {latest.checked_at && (
+              <> · Updated {new Date(latest.checked_at).toLocaleString()}</>
+            )}
+          </p>
+        </div>
+        <div style={{ textAlign: 'right' }}>
+          <div style={{ fontSize: 36, fontWeight: 700, color, lineHeight: 1 }}>{latest.score}</div>
+          <div style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 4 }}>of 100</div>
+        </div>
+      </div>
+
+      <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 16 }}>
+        {chips.map((chip) => {
+          const style = AUTH_STATUS_STYLES[chip.status] || AUTH_STATUS_STYLES.unknown;
+          return (
+            <DnsCheckBadge
+              key={chip.key}
+              label={`${chip.key}: ${style.label}`}
+              color={style.color}
+            />
+          );
+        })}
+      </div>
+
+      <div style={{ display: 'flex', gap: 24, flexWrap: 'wrap', marginTop: 14, fontSize: 13, color: 'var(--text-muted)' }}>
+        <span>Bounce rate: <strong style={{ color: 'var(--text-primary)' }}>{((latest.bounce_rate || 0) * 100).toFixed(2)}%</strong></span>
+        <span>Complaint rate: <strong style={{ color: 'var(--text-primary)' }}>{((latest.complaint_rate || 0) * 100).toFixed(3)}%</strong></span>
+      </div>
+
+      <DeliverabilityScoreTrend history={data.history} />
+    </div>
+  );
+}
+
 function rowStatusTooltip(row) {
   const parts = [];
   if (row.check_message) parts.push(row.check_message);
@@ -180,9 +295,19 @@ export default function EmailSetup() {
   const [savingSender, setSavingSender] = useState(false);
   const [error, setError] = useState(null);
   const [msg, setMsg] = useState(null);
+  const [deliverability, setDeliverability] = useState(null);
 
   const token = () => localStorage.getItem('token');
   const headers = () => ({ Authorization: `Bearer ${token()}` });
+
+  const loadDeliverability = useCallback(async () => {
+    try {
+      const res = await axios.get(`${API_BASE}/sending-domain/deliverability`, { headers: headers() });
+      setDeliverability(res.data);
+    } catch {
+      setDeliverability(null);
+    }
+  }, []);
 
   const loadStatus = useCallback(async (showRefreshSpinner = false) => {
     if (showRefreshSpinner) setRefreshing(true);
@@ -196,18 +321,18 @@ export default function EmailSetup() {
       }
       setSenderName(res.data.ses_sender_name || '');
       setSenderEmail(res.data.ses_sender_email || '');
+      await loadDeliverability();
     } catch (err) {
       setError(err.response?.data?.message || 'Failed to load email setup status.');
     } finally {
       setLoading(false);
       setRefreshing(false);
     }
-  }, []);
+  }, [loadDeliverability]);
 
   useEffect(() => {
     loadStatus();
-  }, []);
-
+  }, [loadStatus]);
   const startVerification = async (e) => {
     e.preventDefault();
     setSubmitting(true);
@@ -416,6 +541,8 @@ export default function EmailSetup() {
                 </div>
               </div>
             )}
+
+            <DeliverabilityScoreWidget data={deliverability} />
 
             <MxToolboxValidation mxtoolbox={status?.mxtoolbox} />
 

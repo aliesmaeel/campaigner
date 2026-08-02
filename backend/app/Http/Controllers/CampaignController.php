@@ -10,6 +10,7 @@ use App\Models\Workspace;
 use App\Support\CampaignAudience;
 use App\Support\CampaignSendGuard;
 use App\Support\EmailHtml;
+use App\Support\SegmentRuleEvaluator;
 use App\Support\WorkspaceSending;
 use App\Services\CampaignEngagementService;
 use App\Services\EngagementReportPdfService;
@@ -594,7 +595,7 @@ class CampaignController extends Controller
         return response()->json($copy, 201);
     }
 
-    public function relaunch(Workspace $workspace, Campaign $campaign): JsonResponse
+    public function relaunch(Request $request, Workspace $workspace, Campaign $campaign): JsonResponse
     {
         $this->authorizeCampaignSend($workspace);
         $this->authorizeCampaign($workspace, $campaign);
@@ -617,7 +618,25 @@ class CampaignController extends Controller
             return response()->json(['message' => 'Campaign has no content.'], 422);
         }
 
-        $copy = $this->replicateCampaign($campaign, $campaign->name . ' (Relaunch)');
+        $engagement = data_get($request->input('audience_filter'), 'engagement');
+        $nonOpeners = $engagement === 'not_opened';
+
+        $copy = $this->replicateCampaign(
+            $campaign,
+            $nonOpeners
+                ? $campaign->name . ' (Non-openers relaunch)'
+                : $campaign->name . ' (Relaunch)'
+        );
+
+        if ($nonOpeners) {
+            $copy->update([
+                'audience_type'       => 'rules',
+                'audience_tag_ids'    => [],
+                'audience_segment_id' => null,
+                'audience_rules'      => SegmentRuleEvaluator::nonOpenersRules((int) $campaign->id),
+            ]);
+            $copy->refresh();
+        }
 
         $recipientError = $this->noRecipientsError($copy, $campaign);
         if ($recipientError) {
@@ -645,10 +664,38 @@ class CampaignController extends Controller
         SendBlast::dispatch($copy);
 
         return response()->json([
-            'message'    => 'Campaign relaunched and queued for sending',
+            'message'    => $nonOpeners
+                ? 'Non-openers relaunch queued for sending'
+                : 'Campaign relaunched and queued for sending',
             'recipients' => $recipients,
             'campaign'   => $copy->fresh(),
         ], 201);
+    }
+
+    public function nonOpenersCount(Workspace $workspace, Campaign $campaign): JsonResponse
+    {
+        $this->authorizeCampaignReports($workspace);
+        $this->authorizeCampaign($workspace, $campaign);
+
+        if ($this->isTestMode || $campaign->is_test) {
+            return response()->json(['message' => 'Test emails have no non-openers count'], 422);
+        }
+
+        if ($campaign->status !== 'sent') {
+            return response()->json(['message' => 'Only sent campaigns have a non-openers count'], 422);
+        }
+
+        $probe = new Campaign([
+            'workspace_id'        => $workspace->id,
+            'audience_type'       => 'rules',
+            'audience_tag_ids'    => [],
+            'audience_segment_id' => null,
+            'audience_rules'      => SegmentRuleEvaluator::nonOpenersRules((int) $campaign->id),
+        ]);
+
+        return response()->json([
+            'recipients' => CampaignAudience::count($probe),
+        ]);
     }
 
     private function replicateCampaign(Campaign $campaign, string $name): Campaign

@@ -2995,6 +2995,24 @@ select.luxury-input option {
   .topbar__home-link { padding: 8px 10px; }
 }
 
+.topbar__sender-health {
+  display: inline-flex; align-items: center; gap: 8px;
+  padding: 7px 12px; border-radius: 10px; border: 1px solid var(--border);
+  background: var(--toggle-bg); color: var(--text-muted);
+  font-size: 13px; font-weight: 500; cursor: pointer;
+  transition: background 0.15s, color 0.15s;
+}
+.topbar__sender-health:hover { background: var(--toggle-hover); color: var(--text-primary); }
+.topbar__sender-health-dot {
+  width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0;
+}
+.topbar__sender-health-label { white-space: nowrap; }
+.topbar__sender-health-score { font-weight: 700; font-variant-numeric: tabular-nums; }
+@media (max-width: 900px) {
+  .topbar__sender-health-label { display: none; }
+  .topbar__sender-health { padding: 8px 10px; gap: 6px; }
+}
+
 .topbar__user-menu { position: relative; }
 
 .topbar__user {

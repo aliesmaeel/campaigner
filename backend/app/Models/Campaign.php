@@ -21,7 +21,7 @@ class Campaign extends Model implements Sendable
         'workspace_id', 'user_id', 'is_test', 'name', 'subject', 'ab_enabled', 'ab_type', 'subject_b', 'ab_split_percent',
         'from_name', 'from_email',
         'reply_to', 'content_html', 'content_json', 'content_fingerprint', 'status', 'audience_type',
-        'audience_tag_ids', 'audience_segment_id', 'audience_emails', 'scheduled_at', 'scheduled_at_b', 'timezone', 'sent_at',
+        'audience_tag_ids', 'audience_segment_id', 'audience_rules', 'audience_emails', 'scheduled_at', 'scheduled_at_b', 'timezone', 'sent_at',
         'sending_started_at', 'total_recipients', 'sent_count', 'failed_count',
     ];
 
@@ -31,6 +31,7 @@ class Campaign extends Model implements Sendable
         'ab_split_percent'    => 'integer',
         'content_json'        => 'array',
         'audience_tag_ids'    => 'array',
+        'audience_rules'      => 'array',
         'audience_emails'     => 'array',
         'scheduled_at'        => 'datetime',
         'scheduled_at_b'      => 'datetime',

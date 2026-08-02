@@ -20,6 +20,7 @@ use Illuminate\Database\Eloquent\Relations\MorphMany;
  * @property string      $audience_type
  * @property array|null  $audience_tag_ids
  * @property int|null    $audience_segment_id
+ * @property array|null  $audience_rules
  * @property array|null  $audience_emails
  * @property int         $total_recipients
  * @property int         $sent_count

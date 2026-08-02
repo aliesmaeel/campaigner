@@ -47,7 +47,18 @@ class LandingPage extends Model
 
     public function publicUrl(): ?string
     {
-        $subdomain = $this->workspace?->pages_subdomain;
+        $workspace = $this->workspace;
+        if (! $workspace) {
+            return null;
+        }
+
+        if ($workspace->custom_domain && $workspace->custom_domain_status === 'active') {
+            $scheme = config('services.campaigner.pages_scheme', 'https');
+
+            return rtrim("{$scheme}://{$workspace->custom_domain}", '/').'/'.ltrim($this->slug, '/');
+        }
+
+        $subdomain = $workspace->pages_subdomain;
         if (! $subdomain) {
             return null;
         }

@@ -126,6 +126,16 @@ class SendingDomainDnsChecker
     }
 
     /**
+     * Public CNAME check (used by custom pages-domain verification).
+     *
+     * @return array{check_status: string, check_message: string}
+     */
+    public function verifyCname(string $host, string $expectedTarget): array
+    {
+        return $this->checkCnameMatch($host, $expectedTarget);
+    }
+
+    /**
      * @return array{check_status: string, check_message: string}
      */
     private function checkCnameMatch(string $host, string $expected): array

@@ -207,6 +207,30 @@ PUBLIC_API_URL=https://swiftcampaign.net   # form submit fetch target
 
 Local: set `PAGES_DOMAIN=pages.localhost` and `PAGES_SCHEME=http`, map `*.pages.localhost` to `127.0.0.1`. The React app stays on `localhost:3000` (editor only). Published page URLs use the Laravel host/port from `APP_URL` (or `PAGES_PORT`), e.g. `http://{workspace-subdomain}.pages.localhost:8000/join` while `php artisan serve` is running.
 
+### Custom domains for landing pages (CNAME + Certbot)
+
+Workspaces can attach one custom hostname (e.g. `pages.yourbrand.com`). Flow:
+
+1. Customer adds a **CNAME** → `{pages_subdomain}.pages.swiftcampaign.net`
+2. App verifies DNS (`POST .../pages-domain/check`)
+3. If `PAGES_SSL_ENABLED=true`, a queued job runs **Certbot** (`--nginx`), writes an nginx snippet under `PAGES_NGINX_SNIPPET_PATH`, and reloads nginx
+4. If SSL is disabled (local/dev), DNS verify marks the domain **active** without Certbot
+
+See [docs/nginx-pages-custom-domain.conf.example](docs/nginx-pages-custom-domain.conf.example).
+
+Production env extras:
+
+```
+PAGES_SSL_ENABLED=true
+PAGES_CERTBOT_BIN=certbot
+PAGES_NGINX_SNIPPET_PATH=/etc/nginx/sites-enabled/pages-custom
+PAGES_NGINX_RELOAD_CMD=sudo nginx -s reload
+PAGES_WEBROOT=/var/www/campaigner/backend/public
+PAGES_PHP_FPM_SOCK=/run/php/php8.3-fpm.sock
+```
+
+Grant the app deploy user permission to write the snippet directory and run Certbot + nginx reload (e.g. sudoers). Include the snippet directory from the main nginx config (`include /etc/nginx/sites-enabled/pages-custom/*.conf;`).
+
 ---
 
 ## Security — read before pushing public

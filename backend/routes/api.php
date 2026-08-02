@@ -34,6 +34,7 @@ use App\Http\Controllers\PresenceController;
 use App\Http\Controllers\PublicUnsubscribeController;
 use App\Http\Controllers\SendingDomainController;
 use App\Http\Controllers\LandingPageController;
+use App\Http\Controllers\PagesCustomDomainController;
 use App\Http\Controllers\PublicLandingPageController;
 use App\Http\Controllers\WorkspaceApiKeyController;
 use App\Http\Controllers\WorkspaceController;
@@ -267,6 +268,7 @@ Route::middleware(['auth:sanctum', 'set.demo.context', 'demo.readonly'])->group(
 
     // Sending domain (SES) — one per account, not per workspace
     Route::get('sending-domain', [SendingDomainController::class, 'show']);
+    Route::get('sending-domain/deliverability', [SendingDomainController::class, 'deliverability']);
     Route::post('sending-domain', [SendingDomainController::class, 'store']);
     Route::put('sending-domain/sender', [SendingDomainController::class, 'updateSender']);
 
@@ -314,6 +316,7 @@ Route::middleware(['auth:sanctum', 'set.demo.context', 'demo.readonly'])->group(
     Route::post('workspaces/{workspace}/campaigns/{campaign}/duplicate', [CampaignController::class, 'duplicate']);
     Route::post('workspaces/{workspace}/campaigns/{campaign}/relaunch', [CampaignController::class, 'relaunch'])
         ->middleware('workspace.permission:campaigns.send');
+    Route::get('workspaces/{workspace}/campaigns/{campaign}/non-openers-count', [CampaignController::class, 'nonOpenersCount']);
 
     // Test email routes (campaigns with is_test=true; excluded from Reports)
     Route::get('workspaces/{workspace}/test-emails', [TestEmailController::class, 'index']);
@@ -403,6 +406,10 @@ Route::middleware(['auth:sanctum', 'set.demo.context', 'demo.readonly'])->group(
     Route::post('workspaces/{workspace}/landing-pages/{landingPage}/publish', [LandingPageController::class, 'publish']);
     Route::post('workspaces/{workspace}/landing-pages/{landingPage}/unpublish', [LandingPageController::class, 'unpublish']);
     Route::put('workspaces/{workspace}/pages-subdomain', [LandingPageController::class, 'updateSubdomain']);
+    Route::get('workspaces/{workspace}/pages-domain', [PagesCustomDomainController::class, 'show']);
+    Route::post('workspaces/{workspace}/pages-domain', [PagesCustomDomainController::class, 'store']);
+    Route::post('workspaces/{workspace}/pages-domain/check', [PagesCustomDomainController::class, 'check']);
+    Route::delete('workspaces/{workspace}/pages-domain', [PagesCustomDomainController::class, 'destroy']);
 
     Route::prefix('workspaces/{workspace}/rate-limiting')->group(function () {
         Route::get('/stats', [WorkspaceRateLimitController::class, 'stats']);
