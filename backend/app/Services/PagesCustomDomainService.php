@@ -291,7 +291,7 @@ server {
 
     location ~ \\.php\$ {
         include fastcgi_params;
-        fastcgi_pass unix:{$sock};
+        fastcgi_pass {$sock};
         fastcgi_param SCRIPT_FILENAME \$realpath_root\$fastcgi_script_name;
     }
 }
@@ -325,7 +325,7 @@ server {
 
     location ~ \\.php\$ {
         include fastcgi_params;
-        fastcgi_pass unix:{$sock};
+        fastcgi_pass {$sock};
         fastcgi_param SCRIPT_FILENAME \$realpath_root\$fastcgi_script_name;
     }
 }

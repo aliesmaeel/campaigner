@@ -82,7 +82,8 @@ return [
         'pages_nginx_snippet_path' => env('PAGES_NGINX_SNIPPET_PATH', '/etc/nginx/sites-enabled/pages-custom'),
         'pages_nginx_reload_cmd' => env('PAGES_NGINX_RELOAD_CMD', 'nginx -s reload'),
         'pages_webroot' => env('PAGES_WEBROOT', base_path('public')),
-        'pages_php_fpm_sock' => env('PAGES_PHP_FPM_SOCK', '/run/php/php8.3-fpm.sock'),
+        // Full nginx upstream: unix:/run/php/php8.3-fpm.sock OR 127.0.0.1:20008
+        'pages_php_fpm_sock' => env('PAGES_PHP_FPM_SOCK', 'unix:/run/php/php8.3-fpm.sock'),
     ],
 
     'mxtoolbox' => [

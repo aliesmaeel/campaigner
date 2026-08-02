@@ -226,7 +226,8 @@ PAGES_CERTBOT_BIN=certbot
 PAGES_NGINX_SNIPPET_PATH=/etc/nginx/sites-enabled/pages-custom
 PAGES_NGINX_RELOAD_CMD=sudo nginx -s reload
 PAGES_WEBROOT=/var/www/campaigner/backend/public
-PAGES_PHP_FPM_SOCK=/run/php/php8.3-fpm.sock
+PAGES_PHP_FPM_SOCK=unix:/run/php/php8.3-fpm.sock
+# Or TCP (CloudPanel-style): PAGES_PHP_FPM_SOCK=127.0.0.1:20008
 ```
 
 Grant the app deploy user permission to write the snippet directory and run Certbot + nginx reload (e.g. sudoers). Include the snippet directory from the main nginx config (`include /etc/nginx/sites-enabled/pages-custom/*.conf;`).
