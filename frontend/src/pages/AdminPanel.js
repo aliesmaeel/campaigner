@@ -1323,11 +1323,26 @@ const currencySymbol = (c) => ({ usd: '$', gbp: '£', eur: '€' }[(c || 'usd').
 
 const formatCount = (n) => (typeof n === 'number' ? Math.round(n).toLocaleString() : '—');
 
+const CURRENCY_ORDER = ['usd', 'eur', 'gbp'];
+
 const formatMoneyMap = (map) => {
   if (!map || Object.keys(map).length === 0) return '—';
   return Object.entries(map)
     .map(([currency, cents]) => `${currencySymbol(currency)}${(cents / 100).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`)
     .join(' · ');
+};
+
+/** Prefer USD → EUR → GBP, then any other currencies Stripe returns. */
+const orderedCurrencies = (available = {}, pending = {}) => {
+  const keys = new Set([...Object.keys(available), ...Object.keys(pending)]);
+  const preferred = CURRENCY_ORDER.filter((c) => keys.has(c));
+  const rest = [...keys].filter((c) => !CURRENCY_ORDER.includes(c)).sort();
+  return [...preferred, ...rest];
+};
+
+const formatCents = (cents, currency) => {
+  if (cents == null) return '—';
+  return `${currencySymbol(currency)}${(cents / 100).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 };
 
 const EmailUsagePanel = ({ usage, loading }) => {
@@ -1531,6 +1546,67 @@ const SubscriptionsPanel = ({ data, loading, onOpenInvoices }) => {
         <Stat label="Expected next month" value={formatMoneyMap(data.expected_next_month)} />
         <Stat label="Overage revenue" value={formatMoneyMap(data.overage_revenue)} />
       </div>
+
+      {(data.stripe_balances || data.stripe_balances_error) && (
+        <div className="data-surface" style={{ padding: 16, marginBottom: 16 }}>
+          <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', gap: 12, marginBottom: 12, flexWrap: 'wrap' }}>
+            <div style={{ fontWeight: 600 }}>Stripe balances</div>
+            <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>
+              Available for payout · Pending clears into available
+            </div>
+          </div>
+          {data.stripe_balances_error ? (
+            <div style={{ color: 'var(--danger)', fontSize: 13 }}>{data.stripe_balances_error}</div>
+          ) : (() => {
+            const currencies = orderedCurrencies(
+              data.stripe_balances?.available,
+              data.stripe_balances?.pending,
+            );
+            if (currencies.length === 0) {
+              return (
+                <div style={{ color: 'var(--text-muted)', fontSize: 13 }}>
+                  No currency balances on this Stripe account yet.
+                </div>
+              );
+            }
+            return (
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(160px, 1fr))', gap: 12 }}>
+                {currencies.map((currency) => {
+                  const available = data.stripe_balances?.available?.[currency] ?? 0;
+                  const pending = data.stripe_balances?.pending?.[currency] ?? 0;
+                  return (
+                    <div
+                      key={currency}
+                      style={{
+                        background: 'var(--bg-surface)',
+                        border: '1px solid var(--glass-border)',
+                        borderRadius: 12,
+                        padding: 14,
+                      }}
+                    >
+                      <div style={{
+                        fontSize: 11, color: 'var(--text-muted)', textTransform: 'uppercase',
+                        letterSpacing: '0.06em', fontWeight: 600,
+                      }}>
+                        {currency}
+                      </div>
+                      <div style={{
+                        fontSize: 22, fontWeight: 700, marginTop: 4,
+                        fontVariantNumeric: 'tabular-nums', fontFamily: "'Poppins', sans-serif",
+                      }}>
+                        {formatCents(available, currency)}
+                      </div>
+                      <div style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 4 }}>
+                        Pending {formatCents(pending, currency)}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            );
+          })()}
+        </div>
+      )}
 
       {data.mrr && Object.keys(data.mrr).length > 0 && (
         <div style={{ marginBottom: 16, fontSize: 13, color: 'var(--text-muted)' }}>

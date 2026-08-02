@@ -55,6 +55,7 @@ class AdminFinanceController extends Controller
         }
 
         [$revenueToDate, $revenueError] = $this->revenueToDate();
+        [$stripeBalances, $stripeBalancesError] = $this->stripeBalances();
         $overageRevenue = $this->overageRevenueByCurrency();
 
         return response()->json([
@@ -64,6 +65,8 @@ class AdminFinanceController extends Controller
             'expected_next_month' => $this->sortByCurrency($expected),
             'revenue_to_date' => $revenueToDate,
             'revenue_error' => $revenueError,
+            'stripe_balances' => $stripeBalances,
+            'stripe_balances_error' => $stripeBalancesError,
             'overage_revenue' => $this->sortByCurrency($overageRevenue),
             'subscriptions' => $subscribers->map(fn (User $u) => [
                 'id' => $u->id,
@@ -82,6 +85,52 @@ class AdminFinanceController extends Controller
                 ] : null,
             ])->values(),
         ]);
+    }
+
+    /**
+     * Live Stripe account balances (available + pending) by currency.
+     * Cached briefly — balance is what you can payout, not historical revenue.
+     * Returns [data|null, errorMessage|null].
+     */
+    private function stripeBalances(): array
+    {
+        $secret = config('services.stripe.secret');
+        if (!$secret) {
+            return [null, 'Stripe is not connected'];
+        }
+
+        try {
+            $payload = Cache::remember('admin_finance_stripe_balances', 60, function () use ($secret) {
+                $stripe = new StripeClient($secret);
+                $balance = $stripe->balance->retrieve();
+
+                return [
+                    'available' => $this->balanceEntriesToMap($balance->available ?? []),
+                    'pending' => $this->balanceEntriesToMap($balance->pending ?? []),
+                ];
+            });
+
+            return [$payload, null];
+        } catch (\Throwable $e) {
+            Log::warning('Admin finance: failed to load Stripe balances', ['error' => $e->getMessage()]);
+
+            return [null, 'Could not load balances from Stripe'];
+        }
+    }
+
+    /**
+     * Collapse Stripe Balance amount objects into currency => cents.
+     * Multiple entries for the same currency (e.g. different source_types) are summed.
+     */
+    private function balanceEntriesToMap($entries): array
+    {
+        $byCurrency = [];
+        foreach ($entries as $entry) {
+            $currency = strtolower((string) ($entry->currency ?? 'usd'));
+            $byCurrency[$currency] = ($byCurrency[$currency] ?? 0) + (int) ($entry->amount ?? 0);
+        }
+
+        return $this->sortByCurrency($byCurrency);
     }
 
     /**
