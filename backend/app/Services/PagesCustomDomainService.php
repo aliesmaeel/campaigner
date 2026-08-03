@@ -72,6 +72,14 @@ class PagesCustomDomainService
             throw new InvalidArgumentException('That domain is already connected to another workspace.');
         }
 
+        // Re-saving the same domain while already live / provisioning — don't wipe status.
+        if (
+            $workspace->custom_domain === $domain
+            && in_array($workspace->custom_domain_status, ['active', 'pending_ssl'], true)
+        ) {
+            return $this->status($workspace);
+        }
+
         $workspace->update([
             'custom_domain' => $domain,
             'custom_domain_status' => 'pending_dns',
@@ -95,8 +103,40 @@ class PagesCustomDomainService
         PagesSubdomain::ensureForWorkspace($workspace);
         $target = $this->cnameTarget($workspace);
         $check = $this->dnsChecker->verifyCname($workspace->custom_domain, $target);
+        $cnameOk = ($check['check_status'] ?? '') === 'verified';
 
-        if (($check['check_status'] ?? '') !== 'verified') {
+        // Already live — re-check DNS but do not demote or re-run Certbot on success.
+        if ($workspace->custom_domain_status === 'active') {
+            if (! $cnameOk) {
+                $workspace->update([
+                    'custom_domain_status' => 'pending_dns',
+                    'custom_domain_error' => $check['check_message'] ?? 'CNAME not found yet.',
+                ]);
+
+                return array_merge($this->status($workspace->fresh()), [
+                    'dns_check' => $check,
+                ]);
+            }
+
+            $workspace->update([
+                'custom_domain_error' => null,
+            ]);
+
+            return array_merge($this->status($workspace->fresh()), [
+                'dns_check' => $check,
+                'already_active' => true,
+            ]);
+        }
+
+        // SSL job already queued — don't reset status or dispatch again.
+        if ($workspace->custom_domain_status === 'pending_ssl') {
+            return array_merge($this->status($workspace->fresh()), [
+                'dns_check' => $check,
+                'ssl_in_progress' => true,
+            ]);
+        }
+
+        if (! $cnameOk) {
             $workspace->update([
                 'custom_domain_status' => 'pending_dns',
                 'custom_domain_error' => $check['check_message'] ?? 'CNAME not found yet.',

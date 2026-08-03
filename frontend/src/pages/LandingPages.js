@@ -380,12 +380,16 @@ export default function LandingPages() {
       );
       setCustomDomain(r.data);
       if (r.data.status === 'active') {
-        setMessage(r.data.ssl_skipped
-          ? 'DNS verified. Domain is active (SSL skipped in this environment).'
-          : 'Custom domain is active.');
+        setMessage(r.data.already_active
+          ? 'Custom domain is already active — DNS looks good.'
+          : (r.data.ssl_skipped
+            ? 'DNS verified. Domain is active (SSL skipped in this environment).'
+            : 'Custom domain is active.'));
         await load();
       } else if (r.data.status === 'pending_ssl') {
-        setMessage('DNS verified. SSL is provisioning in the background — you can continue designing on your subdomain now.');
+        setMessage(r.data.ssl_in_progress
+          ? 'SSL is still provisioning — hang tight, or continue designing on your subdomain.'
+          : 'DNS verified. SSL is provisioning in the background — you can continue designing on your subdomain now.');
       } else {
         setMessage(r.data.dns_check?.check_message || r.data.error || 'CNAME not verified yet. Add the DNS record, wait a few minutes, then check again — or continue on your subdomain.');
       }
