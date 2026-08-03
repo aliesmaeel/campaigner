@@ -34,6 +34,8 @@ class AssistantIntents
 
     public const GET_TOP_LINKS = 'get_top_links';
 
+    public const LIST_CAMPAIGNS = 'list_campaigns';
+
     /** @return list<string> */
     public static function all(): array
     {
@@ -53,6 +55,7 @@ class AssistantIntents
             self::LIST_WORKSPACES,
             self::GET_TOP_OPENERS,
             self::GET_TOP_LINKS,
+            self::LIST_CAMPAIGNS,
         ];
     }
 
@@ -121,6 +124,10 @@ class AssistantIntents
                             'type' => 'boolean',
                             'description' => 'If true and a single campaign is implied, use the most recently sent campaign',
                         ],
+                        'list_index' => [
+                            'type' => 'integer',
+                            'description' => '1-based index from the last listed campaigns (“campaign number 1”)',
+                        ],
                         'scope' => [
                             'type' => 'string',
                             'description' => 'all_campaigns (default) ranks by distinct campaigns opened; single_campaign ranks open events on one campaign',
@@ -142,6 +149,10 @@ class AssistantIntents
                         'campaign_id' => ['type' => 'integer'],
                         'campaign_name' => ['type' => 'string'],
                         'use_latest' => ['type' => 'boolean'],
+                        'list_index' => [
+                            'type' => 'integer',
+                            'description' => '1-based index from the last listed campaigns (e.g. “campaign number 1”). Prefer this over campaign_id when the user refers to a numbered list item.',
+                        ],
                         'scope' => [
                             'type' => 'string',
                             'enum' => ['all_campaigns', 'single_campaign'],
@@ -149,6 +160,23 @@ class AssistantIntents
                         'limit' => [
                             'type' => 'integer',
                             'description' => 'How many top links to return (default 5, max 20)',
+                        ],
+                    ],
+                ],
+            ],
+            [
+                'name' => self::LIST_CAMPAIGNS,
+                'description' => 'List recent campaign names in the workspace. Use for “last 3 campaigns”, “list my campaigns”, “what campaigns do I have”, “names of recent campaigns”.',
+                'parameters' => [
+                    'type' => 'object',
+                    'properties' => [
+                        'limit' => [
+                            'type' => 'integer',
+                            'description' => 'How many campaigns to list (default 5, max 50)',
+                        ],
+                        'sent_only' => [
+                            'type' => 'boolean',
+                            'description' => 'If true, only include campaigns that have been sent',
                         ],
                     ],
                 ],
@@ -335,6 +363,8 @@ class AssistantIntents
             .'If the user says "last" or "latest" campaign, set use_latest=true. '
             .'For who opened the most / top openers / email of the person who opened the most campaigns, use get_top_openers (not get_campaign_engagement). '
             .'For most clickable / most clicked / top links in campaigns, use get_top_links (not get_campaign_engagement). '
+            .'For listing recent campaign names (e.g. last 3 campaigns), use list_campaigns. '
+            .'When the user says “campaign number 1” / “the first one” after a list, set list_index (1-based), not campaign_id. '
             .'For CSV/export of campaign recipients, opens, or non-openers, use export_campaign_recipients (not segment export). '
             .'Only use export_segment_engagement when the user names a segment. '
             .'To add/create a contact, use create_contact and fill any fields present in the message. '

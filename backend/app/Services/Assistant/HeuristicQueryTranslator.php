@@ -163,6 +163,39 @@ class HeuristicQueryTranslator implements QueryTranslationService
             ];
         }
 
+        if ((
+            $this->matches($q, [
+                'list campaign', 'list campaigns', 'my campaigns', 'campaign names',
+                'names of the', 'names of my', 'what campaigns', 'which campaigns',
+                'show campaign', 'show campaigns', 'campagin', 'campagins',
+            ])
+            || (
+                $this->matches($q, ['campaign', 'campaigns', 'campagin', 'campagins'])
+                && $this->matches($q, ['last', 'recent', 'latest', 'list', 'names', 'what are', 'give me', 'show'])
+            )
+        ) && ! $this->matches($q, [
+            'how did', 'perform', 'performance', 'open rate', 'click rate', 'engagement',
+            'export', 'csv', 'non-opener', 'non opener', 'who opened', 'opened the most',
+            "didn't open", 'did not open', 'didnt open', 'not open',
+            'most person', 'email for the', 'email of the', 'person opened',
+            'stats', 'statistics', 'report', 'clickable', 'top link', 'create campaign',
+            'how to', 'how do i', 'most opens', 'top opener',
+        ])) {
+            $limit = 5;
+            if (preg_match('/\b(?:last|recent|latest|top)\s+(\d+)\b/', $q, $m)
+                || preg_match('/\b(\d+)\s+(?:last|recent|latest)\b/', $q, $m)) {
+                $limit = (int) $m[1];
+            }
+
+            return [
+                'intent' => AssistantIntents::LIST_CAMPAIGNS,
+                'args' => [
+                    'limit' => $limit,
+                    'sent_only' => $this->matches($q, ['sent', 'that i sent', 'i sent']),
+                ],
+            ];
+        }
+
         if ($this->matches($q, [
             'who opened the most', 'opened the most', 'most opens', 'top opener', 'top openers',
             'most opened', 'person who opened', 'people who opened the most',
@@ -170,10 +203,13 @@ class HeuristicQueryTranslator implements QueryTranslationService
             'who opens the most', 'highest opens', 'most email opens',
         ]) && ! $this->matches($q, ['link', 'links', 'clickable', 'clicked link', 'url'])) {
             $scope = 'all_campaigns';
-            $campaignArgs = [];
-            if ($this->matches($q, ['this campaign', 'last campaign', 'latest campaign', 'campaign #'])) {
+            $campaignArgs = $this->campaignArgs($q);
+            if ($this->matches($q, ['this campaign', 'last campaign', 'latest campaign', 'campaign #', 'campaign number', 'campaign no', 'first campaign', 'second campaign', 'third campaign'])
+                || ! empty($campaignArgs['list_index'])
+                || ! empty($campaignArgs['campaign_id'])) {
                 $scope = 'single_campaign';
-                $campaignArgs = $this->campaignArgs($q);
+            } else {
+                $campaignArgs = [];
             }
 
             return [
@@ -195,10 +231,14 @@ class HeuristicQueryTranslator implements QueryTranslationService
             && $this->matches($q, ['most', 'top', 'best', 'click', 'clicks', 'clicked', 'clickable'])
         )) {
             $scope = 'all_campaigns';
-            $campaignArgs = [];
-            if ($this->matches($q, ['this campaign', 'last campaign', 'latest campaign', 'campaign #'])) {
+            $campaignArgs = $this->campaignArgs($q);
+            if ($this->matches($q, ['this campaign', 'last campaign', 'latest campaign', 'campaign #', 'campaign number', 'campaign no', 'first campaign', 'second campaign', 'third campaign'])
+                || ! empty($campaignArgs['list_index'])
+                || ! empty($campaignArgs['campaign_id'])
+                || ! empty($campaignArgs['campaign_name'])) {
                 $scope = 'single_campaign';
-                $campaignArgs = $this->campaignArgs($q);
+            } else {
+                $campaignArgs = [];
             }
 
             return [
@@ -295,7 +335,27 @@ class HeuristicQueryTranslator implements QueryTranslationService
     /** @return array<string, mixed> */
     private function campaignArgs(string $q): array
     {
-        if (preg_match('/\bcampaign\s+#?(\d+)\b/', $q, $m)) {
+        $ordinals = [
+            'first' => 1, 'second' => 2, 'third' => 3, 'fourth' => 4, 'fifth' => 5,
+            '1st' => 1, '2nd' => 2, '3rd' => 3, '4th' => 4, '5th' => 5,
+        ];
+
+        if (preg_match('/\bcampaign\s+(?:number|no\.?)\s*#?\s*(\d+)\b/', $q, $m)) {
+            return ['list_index' => (int) $m[1]];
+        }
+        if (preg_match('/\b(?:the\s+)?(\d+)(?:st|nd|rd|th)\s+campaign\b/', $q, $m)) {
+            return ['list_index' => (int) $m[1]];
+        }
+        if (preg_match('/\b(?:the\s+)?(first|second|third|fourth|fifth|1st|2nd|3rd|4th|5th)\s+(?:one|campaign)\b/', $q, $m)) {
+            return ['list_index' => $ordinals[mb_strtolower($m[1])] ?? 1];
+        }
+        if (preg_match('/\bnumber\s+(\d+)\b/', $q, $m) && $this->matches($q, ['campaign', 'campagin'])) {
+            return ['list_index' => (int) $m[1]];
+        }
+        if (preg_match('/\bcampaign\s+id\s*#?\s*(\d+)\b/', $q, $m)) {
+            return ['campaign_id' => (int) $m[1]];
+        }
+        if (preg_match('/\bcampaign\s+#(\d+)\b/', $q, $m)) {
             return ['campaign_id' => (int) $m[1]];
         }
         if ($this->matches($q, ['last', 'latest', 'most recent', 'recent'])) {

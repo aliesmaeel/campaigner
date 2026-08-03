@@ -13,6 +13,7 @@ use App\Models\Segment;
 use App\Models\User;
 use App\Models\Workspace;
 use App\Services\CampaignEngagementService;
+use App\Support\AssistantCampaignContext;
 use App\Support\AssistantHowToGuides;
 use App\Support\AssistantIntents;
 use App\Support\AssistantPendingAction;
@@ -44,11 +45,12 @@ class AssistantQueryExecutor
     public function execute(string $intent, array $args, Workspace $workspace, User $user): array
     {
         return match ($intent) {
-            AssistantIntents::GET_CAMPAIGN_ENGAGEMENT => $this->getCampaignEngagement($args, $workspace),
-            AssistantIntents::GET_NON_OPENERS => $this->getNonOpeners($args, $workspace),
-            AssistantIntents::GET_TOP_OPENERS => $this->getTopOpeners($args, $workspace),
-            AssistantIntents::GET_TOP_LINKS => $this->getTopLinks($args, $workspace),
-            AssistantIntents::COMPARE_CAMPAIGNS => $this->compareCampaigns($args, $workspace),
+            AssistantIntents::GET_CAMPAIGN_ENGAGEMENT => $this->getCampaignEngagement($args, $workspace, $user),
+            AssistantIntents::GET_NON_OPENERS => $this->getNonOpeners($args, $workspace, $user),
+            AssistantIntents::GET_TOP_OPENERS => $this->getTopOpeners($args, $workspace, $user),
+            AssistantIntents::GET_TOP_LINKS => $this->getTopLinks($args, $workspace, $user),
+            AssistantIntents::LIST_CAMPAIGNS => $this->listCampaigns($args, $workspace, $user),
+            AssistantIntents::COMPARE_CAMPAIGNS => $this->compareCampaigns($args, $workspace, $user),
             AssistantIntents::EXPORT_SEGMENT_ENGAGEMENT => $this->exportSegmentEngagement($args, $workspace, $user),
             AssistantIntents::EXPORT_CAMPAIGN_RECIPIENTS => $this->exportCampaignRecipients($args, $workspace, $user),
             AssistantIntents::CREATE_CONTACT => $this->createContact($args, $workspace, $user),
@@ -1237,7 +1239,7 @@ class AssistantQueryExecutor
      * @param  array<string, mixed>  $args
      * @return array<string, mixed>
      */
-    private function getTopOpeners(array $args, Workspace $workspace): array
+    private function getTopOpeners(array $args, Workspace $workspace, User $user): array
     {
         $limit = (int) ($args['limit'] ?? 5);
         $limit = max(1, min(20, $limit));
@@ -1247,13 +1249,15 @@ class AssistantQueryExecutor
         if ($scope === 'single_campaign'
             || ! empty($args['campaign_id'])
             || ! empty($args['campaign_name'])
+            || ! empty($args['list_index'])
             || (! empty($args['use_latest']) && $scope === 'single_campaign')) {
             try {
-                $campaign = $this->resolveCampaign($args, $workspace);
+                $campaign = $this->resolveCampaign($args, $workspace, $user);
                 $scope = 'single_campaign';
             } catch (AssistantTranslationException $e) {
                 if ($scope === 'single_campaign' && (
-                    ! empty($args['campaign_id']) || ! empty($args['campaign_name']) || ! empty($args['use_latest'])
+                    ! empty($args['campaign_id']) || ! empty($args['campaign_name'])
+                    || ! empty($args['list_index']) || ! empty($args['use_latest'])
                 )) {
                     throw $e;
                 }
@@ -1354,7 +1358,7 @@ class AssistantQueryExecutor
      * @param  array<string, mixed>  $args
      * @return array<string, mixed>
      */
-    private function getTopLinks(array $args, Workspace $workspace): array
+    private function getTopLinks(array $args, Workspace $workspace, User $user): array
     {
         $limit = max(1, min(20, (int) ($args['limit'] ?? 5)));
         $scope = (string) ($args['scope'] ?? 'all_campaigns');
@@ -1363,13 +1367,15 @@ class AssistantQueryExecutor
         if ($scope === 'single_campaign'
             || ! empty($args['campaign_id'])
             || ! empty($args['campaign_name'])
+            || ! empty($args['list_index'])
             || (! empty($args['use_latest']) && $scope === 'single_campaign')) {
             try {
-                $campaign = $this->resolveCampaign($args, $workspace);
+                $campaign = $this->resolveCampaign($args, $workspace, $user);
                 $scope = 'single_campaign';
             } catch (AssistantTranslationException $e) {
                 if ($scope === 'single_campaign' && (
-                    ! empty($args['campaign_id']) || ! empty($args['campaign_name']) || ! empty($args['use_latest'])
+                    ! empty($args['campaign_id']) || ! empty($args['campaign_name'])
+                    || ! empty($args['list_index']) || ! empty($args['use_latest'])
                 )) {
                     throw $e;
                 }
@@ -1456,9 +1462,79 @@ class AssistantQueryExecutor
      * @param  array<string, mixed>  $args
      * @return array<string, mixed>
      */
-    private function getCampaignEngagement(array $args, Workspace $workspace): array
+    private function listCampaigns(array $args, Workspace $workspace, User $user): array
     {
-        $campaign = $this->resolveCampaign($args, $workspace);
+        $limit = max(1, min(50, (int) ($args['limit'] ?? 5)));
+        $sentOnly = ! empty($args['sent_only']);
+
+        $query = Campaign::query()
+            ->where('workspace_id', $workspace->id)
+            ->orderByDesc('sent_at')
+            ->orderByDesc('id');
+
+        if ($sentOnly) {
+            $query->where(function ($q) {
+                $q->where('status', 'sent')
+                    ->orWhere(function ($q2) {
+                        $q2->where('status', 'sending')->where('sent_count', '>', 0);
+                    });
+            });
+        }
+
+        $campaigns = $query->limit($limit)->get(['id', 'name', 'status', 'sent_at', 'created_at']);
+
+        if ($campaigns->isEmpty()) {
+            return [
+                'type' => 'campaigns',
+                'answer' => $sentOnly
+                    ? 'No sent campaigns in this workspace yet.'
+                    : 'No campaigns in this workspace yet.',
+                'campaigns' => [],
+            ];
+        }
+
+        $lines = [$sentOnly
+            ? "Your last {$campaigns->count()} sent campaign(s):"
+            : "Your last {$campaigns->count()} campaign(s):"];
+
+        $items = [];
+        foreach ($campaigns as $i => $c) {
+            $when = $c->sent_at
+                ? Carbon::parse($c->sent_at)->toDayDateTimeString()
+                : ($c->created_at ? Carbon::parse($c->created_at)->toDayDateTimeString() : null);
+            $status = (string) ($c->status ?: 'unknown');
+            $suffix = $when ? " — {$status}, {$when}" : " — {$status}";
+            $lines[] = ($i + 1).'. '.$c->name.$suffix;
+            $items[] = [
+                'id' => $c->id,
+                'name' => $c->name,
+                'status' => $status,
+                'sent_at' => $c->sent_at?->toIso8601String(),
+            ];
+        }
+
+        AssistantCampaignContext::put($workspace, $user, $items);
+
+        $lines[] = '';
+        $lines[] = 'Tip: say “campaign number 1” to mean the first one in this list.';
+
+        return [
+            'type' => 'campaigns',
+            'answer' => implode("\n", $lines),
+            'campaigns' => $items,
+            'links' => [
+                ['label' => 'Open Campaigns', 'path' => '/workspaces/'.$workspace->id.'/campaigns'],
+            ],
+        ];
+    }
+
+    /**
+     * @param  array<string, mixed>  $args
+     * @return array<string, mixed>
+     */
+    private function getCampaignEngagement(array $args, Workspace $workspace, User $user): array
+    {
+        $campaign = $this->resolveCampaign($args, $workspace, $user);
         $data = $this->engagement->engagement($campaign);
 
         return [
@@ -1477,9 +1553,9 @@ class AssistantQueryExecutor
      * @param  array<string, mixed>  $args
      * @return array<string, mixed>
      */
-    private function getNonOpeners(array $args, Workspace $workspace): array
+    private function getNonOpeners(array $args, Workspace $workspace, User $user): array
     {
-        $campaign = $this->resolveCampaign($args, $workspace);
+        $campaign = $this->resolveCampaign($args, $workspace, $user);
 
         if ($campaign->status !== 'sent' && ! ((int) $campaign->sent_count > 0)) {
             throw new AssistantTranslationException(
@@ -1534,9 +1610,9 @@ class AssistantQueryExecutor
      * @param  array<string, mixed>  $args
      * @return array<string, mixed>
      */
-    private function compareCampaigns(array $args, Workspace $workspace): array
+    private function compareCampaigns(array $args, Workspace $workspace, User $user): array
     {
-        $campaigns = $this->resolveCampaignList($args, $workspace);
+        $campaigns = $this->resolveCampaignList($args, $workspace, $user);
 
         try {
             $data = $this->engagement->engagementForCampaigns($campaigns);
@@ -1575,8 +1651,8 @@ class AssistantQueryExecutor
 
         $segment = $this->resolveSegment($args, $workspace);
         $campaign = null;
-        if (! empty($args['campaign_id']) || ! empty($args['campaign_name'])) {
-            $campaign = $this->resolveCampaign($args, $workspace);
+        if (! empty($args['campaign_id']) || ! empty($args['campaign_name']) || ! empty($args['list_index'])) {
+            $campaign = $this->resolveCampaign($args, $workspace, $user);
         }
 
         $path = 'assistant-exports/'.$workspace->id.'/'.Str::uuid().'.csv';
@@ -1620,7 +1696,7 @@ class AssistantQueryExecutor
      */
     private function exportCampaignRecipients(array $args, Workspace $workspace, User $user): array
     {
-        $campaign = $this->resolveCampaign($args, $workspace);
+        $campaign = $this->resolveCampaign($args, $workspace, $user);
         $audience = strtolower((string) ($args['audience'] ?? 'all'));
         if (! in_array($audience, ['all', 'openers', 'non_openers', 'clickers'], true)) {
             $audience = 'all';
@@ -1672,16 +1748,49 @@ class AssistantQueryExecutor
     /**
      * @param  array<string, mixed>  $args
      */
-    private function resolveCampaign(array $args, Workspace $workspace): Campaign
+    private function resolveCampaign(array $args, Workspace $workspace, ?User $user = null): Campaign
     {
         $base = Campaign::query()
             ->where('workspace_id', $workspace->id)
             ->where('is_test', false);
 
+        if (! empty($args['list_index'])) {
+            $index = max(1, (int) $args['list_index']);
+            $campaign = null;
+
+            if ($user) {
+                $listed = AssistantCampaignContext::get($workspace, $user);
+                if (is_array($listed) && isset($listed[$index - 1]['id'])) {
+                    $campaign = (clone $base)->where('id', (int) $listed[$index - 1]['id'])->first();
+                }
+            }
+
+            if (! $campaign) {
+                // Fallback: Nth most recent campaign (same order as list_campaigns)
+                $campaign = (clone $base)
+                    ->orderByDesc('sent_at')
+                    ->orderByDesc('id')
+                    ->skip($index - 1)
+                    ->first();
+            }
+
+            if (! $campaign) {
+                throw new AssistantTranslationException(
+                    "I couldn’t find campaign number {$index} from the recent list.",
+                    'Ask for “last N campaigns” again, then say “campaign number 1”.',
+                );
+            }
+
+            return $campaign;
+        }
+
         if (! empty($args['campaign_id'])) {
             $campaign = (clone $base)->where('id', (int) $args['campaign_id'])->first();
             if (! $campaign) {
-                throw new AssistantTranslationException('Campaign not found in this workspace.');
+                throw new AssistantTranslationException(
+                    'Campaign not found in this workspace.',
+                    'If you meant an item from the list, say “campaign number 1” (not the database ID).',
+                );
             }
 
             return $campaign;
@@ -1697,7 +1806,7 @@ class AssistantQueryExecutor
             if (! $campaign) {
                 throw new AssistantTranslationException(
                     "No campaign matching “{$name}” in this workspace.",
-                    'Use the exact campaign name or ID.',
+                    'Use the exact campaign name, or “campaign number 1” from the last list.',
                 );
             }
 
@@ -1730,7 +1839,7 @@ class AssistantQueryExecutor
      * @param  array<string, mixed>  $args
      * @return \Illuminate\Support\Collection<int, Campaign>
      */
-    private function resolveCampaignList(array $args, Workspace $workspace)
+    private function resolveCampaignList(array $args, Workspace $workspace, ?User $user = null)
     {
         $ids = [];
         if (! empty($args['campaign_ids']) && is_array($args['campaign_ids'])) {
@@ -1739,7 +1848,7 @@ class AssistantQueryExecutor
 
         if ($ids === [] && ! empty($args['campaign_names']) && is_array($args['campaign_names'])) {
             foreach ($args['campaign_names'] as $name) {
-                $c = $this->resolveCampaign(['campaign_name' => $name], $workspace);
+                $c = $this->resolveCampaign(['campaign_name' => $name], $workspace, $user);
                 $ids[] = $c->id;
             }
         }
