@@ -11,6 +11,7 @@ import { FaAddressBook, FaBuilding, FaBars, FaChevronRight, FaChevronDown, FaSun
 import { useTheme } from '../hooks/useTheme';
 import { useWorkspacePermissions } from '../hooks/useWorkspacePermissions';
 import { getAuthToken, isDemoMode, exitDemoSession, getDemoWorkspace, getDemoSentCampaignId } from '../utils/authToken';
+import ReportsAssistant from './ReportsAssistant';
 
 const Layout = ({ children, title }) => {
   const navigate = useNavigate();
@@ -489,6 +490,10 @@ const Layout = ({ children, title }) => {
           {children}
         </main>
         <OnboardingHost workspaceCount={workspaceCount} />
+        <ReportsAssistant
+          workspaceId={wsId}
+          enabled={!isSalesOnly && (demoMode || can('assistant.use'))}
+        />
       </div>
     </div>
   );

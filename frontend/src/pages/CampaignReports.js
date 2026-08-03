@@ -4,6 +4,7 @@ import axios from 'axios';
 import { useParams, useNavigate } from 'react-router-dom';
 import Layout from '../components/Layout';
 import CampaignReport from '../components/CampaignReport';
+import { getAuthToken } from '../utils/authToken';
 
 export default function CampaignReports() {
   const { workspaceId, campaignId: campaignIdParam } = useParams();
@@ -18,7 +19,7 @@ export default function CampaignReports() {
   const [mergeLoading, setMergeLoading] = useState(false);
   const [viewingMerged, setViewingMerged] = useState(false);
 
-  const token = () => localStorage.getItem('token');
+  const token = () => getAuthToken() || localStorage.getItem('token');
   const headers = () => ({ Authorization: `Bearer ${token()}` });
 
   const sentCampaigns = campaigns
@@ -142,6 +143,7 @@ export default function CampaignReports() {
     ? `Merged report (${mergedEngagement.campaigns?.length || selectedMergeIds.length} campaigns)`
     : null;
 
+  // Assistant lives in Layout as a floating bottom-right widget.
   return (
     <Layout title="Reports">
       <div className="reports-toolbar">

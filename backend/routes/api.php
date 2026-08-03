@@ -8,6 +8,7 @@ use App\Http\Controllers\AdminFinanceController;
 use App\Http\Controllers\AdminHorizonController;
 use App\Http\Controllers\AdminSimulatorContactsController;
 use App\Http\Controllers\AuthController;
+use App\Http\Controllers\AssistantController;
 use App\Http\Controllers\CampaignController;
 use App\Http\Controllers\TestEmailController;
 use App\Http\Controllers\NewsletterController;
@@ -317,6 +318,16 @@ Route::middleware(['auth:sanctum', 'set.demo.context', 'demo.readonly'])->group(
     Route::post('workspaces/{workspace}/campaigns/{campaign}/relaunch', [CampaignController::class, 'relaunch'])
         ->middleware('workspace.permission:campaigns.send');
     Route::get('workspaces/{workspace}/campaigns/{campaign}/non-openers-count', [CampaignController::class, 'nonOpenersCount']);
+
+    // Statistics assistant (NL → structured report queries)
+    Route::post('workspaces/{workspace}/assistant/query', [AssistantController::class, 'query'])
+        ->middleware(['workspace.permission:assistant.use', 'rate.limit.assistant']);
+    Route::delete('workspaces/{workspace}/assistant/pending', [AssistantController::class, 'clearPending'])
+        ->middleware('workspace.permission:assistant.use');
+    Route::get('workspaces/{workspace}/assistant/exports/{export}', [AssistantController::class, 'showExport'])
+        ->middleware('workspace.permission:assistant.use');
+    Route::get('workspaces/{workspace}/assistant/exports/{export}/download', [AssistantController::class, 'downloadExport'])
+        ->middleware('workspace.permission:assistant.use');
 
     // Test email routes (campaigns with is_test=true; excluded from Reports)
     Route::get('workspaces/{workspace}/test-emails', [TestEmailController::class, 'index']);

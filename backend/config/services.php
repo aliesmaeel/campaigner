@@ -97,4 +97,20 @@ return [
         'resolver' => env('DNS_CHECK_RESOLVER', 'public'),
     ],
 
+    /*
+    | Statistics assistant — NL → structured report intents.
+    | Driver: gemini (Google AI) or heuristic (keyword matching, no API key).
+    | Default: gemini when GEMINI_API_KEY is set, otherwise heuristic.
+    */
+    'assistant' => [
+        'driver' => env('ASSISTANT_DRIVER') ?: (env('GEMINI_API_KEY') ? 'gemini' : 'heuristic'),
+        'rate_limit_per_hour' => (int) env('ASSISTANT_RATE_LIMIT_PER_HOUR', 30),
+        'gemini' => [
+            'api_key' => env('GEMINI_API_KEY'),
+            'model' => env('GEMINI_MODEL', 'gemini-flash-lite-latest'),
+            'base_url' => env('GEMINI_BASE_URL', 'https://generativelanguage.googleapis.com/v1beta'),
+            'timeout' => (int) env('GEMINI_TIMEOUT', 20),
+        ],
+    ],
+
 ];

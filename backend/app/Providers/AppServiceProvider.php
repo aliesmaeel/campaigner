@@ -2,6 +2,7 @@
 
 namespace App\Providers;
 
+use App\Contracts\QueryTranslationService;
 use App\Models\Campaign;
 use App\Models\Contact;
 use App\Models\ContactDataRequest;
@@ -12,11 +13,14 @@ use App\Models\EmailTemplate;
 use App\Models\GdprRetentionPolicy;
 use App\Models\Newsletter;
 use App\Models\NewsletterRun;
+use App\Models\AssistantExport;
 use App\Models\User;
 use App\Models\Workspace;
 use App\Models\WorkspaceApiKey;
 use App\Models\WorkspaceInvitation;
 use App\Models\WorkspaceUser;
+use App\Services\Assistant\GeminiQueryTranslator;
+use App\Services\Assistant\HeuristicQueryTranslator;
 use App\Support\Demo;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\Relation;
@@ -37,6 +41,19 @@ class AppServiceProvider extends ServiceProvider
             return new \App\Services\PublicDnsResolver(
                 $app->make(\App\Services\PhpDnsResolver::class),
             );
+        });
+
+        $this->app->singleton(QueryTranslationService::class, function ($app) {
+            $driver = strtolower(trim((string) config('services.assistant.driver', 'heuristic')));
+            if ($driver === '' || $driver === 'auto') {
+                $driver = (string) config('services.assistant.gemini.api_key') !== '' ? 'gemini' : 'heuristic';
+            }
+
+            if ($driver === 'gemini') {
+                return $app->make(GeminiQueryTranslator::class);
+            }
+
+            return $app->make(HeuristicQueryTranslator::class);
         });
     }
 
@@ -63,6 +80,7 @@ class AppServiceProvider extends ServiceProvider
             'policy' => GdprRetentionPolicy::class,
             'import' => ContactImport::class,
             'divide' => ContactDivide::class,
+            'export' => AssistantExport::class,
         ];
 
         foreach ($bindings as $parameter => $modelClass) {

@@ -46,6 +46,9 @@ class Permissions
     // Reports (engagement / analytics)
     public const REPORTS_READ = 'reports.read';
 
+    // Statistics assistant (NL → structured report queries)
+    public const ASSISTANT_USE = 'assistant.use';
+
     // Templates & assets
     public const TEMPLATES_READ   = 'templates.read';
     public const TEMPLATES_WRITE  = 'templates.write';
@@ -114,6 +117,7 @@ class Permissions
             self::TEST_EMAILS_DELETE,
             self::TEST_EMAILS_SEND,
             self::REPORTS_READ,
+            self::ASSISTANT_USE,
             self::TEMPLATES_READ,
             self::TEMPLATES_WRITE,
             self::TEMPLATES_DELETE,
@@ -176,7 +180,7 @@ class Permissions
             ],
             'reports' => [
                 'label' => 'Reports',
-                'permissions' => [self::REPORTS_READ],
+                'permissions' => [self::REPORTS_READ, self::ASSISTANT_USE],
             ],
             'templates' => [
                 'label' => 'Templates',
@@ -246,6 +250,7 @@ class Permissions
             self::TEST_EMAILS_DELETE => 'Delete test emails',
             self::TEST_EMAILS_SEND => 'Send test emails',
             self::REPORTS_READ => 'View reports & exports',
+            self::ASSISTANT_USE => 'Use statistics assistant',
             self::TEMPLATES_READ => 'View templates',
             self::TEMPLATES_WRITE => 'Create & edit templates',
             self::TEMPLATES_DELETE => 'Delete templates',
@@ -323,6 +328,7 @@ class Permissions
                 self::NEWSLETTERS_READ,
                 self::TEST_EMAILS_READ,
                 self::REPORTS_READ,
+                // assistant.use off for members (mirrors billing.write — opt-in via override)
                 self::TEMPLATES_READ,
                 self::PAGES_READ,
                 self::WORKSPACES_READ,
