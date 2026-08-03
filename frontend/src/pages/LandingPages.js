@@ -385,9 +385,9 @@ export default function LandingPages() {
           : 'Custom domain is active.');
         await load();
       } else if (r.data.status === 'pending_ssl') {
-        setMessage('DNS verified. SSL certificate is being provisioned…');
+        setMessage('DNS verified. SSL is provisioning in the background — you can continue designing on your subdomain now.');
       } else {
-        setMessage(r.data.dns_check?.check_message || r.data.error || 'CNAME not verified yet. DNS can take a few minutes.');
+        setMessage(r.data.dns_check?.check_message || r.data.error || 'CNAME not verified yet. Add the DNS record, wait a few minutes, then check again — or continue on your subdomain.');
       }
     } catch (err) {
       setError(err.response?.data?.message || 'Could not check custom domain.');
@@ -395,6 +395,25 @@ export default function LandingPages() {
       setCustomDomainBusy(false);
     }
   };
+
+  // Poll while SSL is provisioning so the badge flips to Active without a manual refresh.
+  useEffect(() => {
+    if (hostType !== 'custom' || customDomain?.status !== 'pending_ssl') return undefined;
+    const id = setInterval(async () => {
+      try {
+        const r = await axios.get(`${API_BASE}/workspaces/${workspaceId}/pages-domain`, { headers: headers() });
+        setCustomDomain(r.data);
+        if (r.data.status === 'active') {
+          setMessage('Custom domain is active.');
+        } else if (r.data.status === 'error') {
+          setError(r.data.error || 'SSL provisioning failed.');
+        }
+      } catch {
+        // ignore transient poll errors
+      }
+    }, 5000);
+    return () => clearInterval(id);
+  }, [hostType, customDomain?.status, workspaceId]);
 
   const removeCustomDomain = async () => {
     if (demoMode) return;
@@ -439,22 +458,51 @@ export default function LandingPages() {
       return;
     }
 
-    // Custom domain path
-    if (customDomain?.status !== 'active') {
-      setError('Verify your custom domain (status must be Active) before continuing — or switch to a subdomain.');
+    // Custom domain path — allow continuing while DNS/SSL is still pending.
+    // Pages publish on the platform subdomain until custom domain becomes active.
+    if (!subdomainDraft.trim()) {
+      setError('Set a platform subdomain first (used until your custom domain is active).');
       return;
     }
+
+    const ok = await saveSubdomain();
+    if (!ok) return;
+
+    const status = customDomain?.status;
+    if (status === 'active') {
+      markHostingConfirmed();
+      if (mode === 'hosting') {
+        setMessage('Custom domain hosting is active.');
+        backToList();
+        await load();
+        return;
+      }
+      setStep(3);
+      return;
+    }
+
+    if (!customDomain?.custom_domain) {
+      setError('Add your custom domain first, or switch to SwiftCampaign subdomain.');
+      return;
+    }
+
     markHostingConfirmed();
     if (mode === 'hosting') {
-      setMessage('Custom domain hosting is active.');
+      setMessage(
+        status === 'pending_ssl'
+          ? 'SSL is still provisioning. Your subdomain host is saved; custom domain will take over when Active.'
+          : 'Domain saved. Finish DNS/SSL when ready — subdomain hosting is saved for now.',
+      );
       backToList();
       await load();
       return;
     }
-    if (!subdomainDraft.trim()) {
-      setError('Workspace subdomain is missing. Switch to subdomain hosting briefly to set one, then return.');
-      return;
-    }
+
+    setMessage(
+      status === 'pending_ssl'
+        ? 'Continuing on your subdomain while SSL finishes. Custom domain will apply when Active.'
+        : 'Continuing on your subdomain. Complete DNS + Check status anytime under Change hosting.',
+    );
     setStep(3);
   };
 
@@ -625,11 +673,17 @@ export default function LandingPages() {
           <p style={{ margin: '10px 0 0', fontSize: 13, color: 'var(--text-muted)' }}>
             Live base URL: <code>{customDomain.public_base_url}</code>
           </p>
+        ) : customDomain?.custom_domain ? (
+          <p style={{ margin: '10px 0 0', fontSize: 13, color: 'var(--text-muted)' }}>
+            Until this domain is <strong>Active</strong>, published pages use your platform subdomain
+            {subdomainDraft ? <> (<code>{pagesScheme}://{subdomainDraft}.{hostSuffix}</code>)</> : null}.
+            You can continue to design now.
+          </p>
         ) : null}
-        {customDomain?.status !== 'active' ? (
+        {customDomain?.status && customDomain.status !== 'active' && customDomain.status !== 'none' ? (
           <div style={{ marginTop: 14 }}>
             <button type="button" className="btn btn-secondary btn--sm" disabled={demoMode || !subdomainDraft.trim()} onClick={useSubdomainForNow}>
-              Use subdomain for now
+              Skip custom domain — use subdomain
             </button>
           </div>
         ) : null}
@@ -675,7 +729,13 @@ export default function LandingPages() {
               disabled={demoMode || savingSubdomain || customDomainBusy}
               onClick={continueFromUrl}
             >
-              {savingSubdomain ? 'Saving…' : mode === 'hosting' ? 'Save hosting' : 'Continue'}
+              {savingSubdomain
+                ? 'Saving…'
+                : mode === 'hosting'
+                  ? 'Save hosting'
+                  : hostType === 'custom' && customDomain?.status && customDomain.status !== 'active'
+                    ? 'Continue to design'
+                    : 'Continue'}
             </button>
           </div>
         </>
