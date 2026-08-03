@@ -15,6 +15,31 @@ import SeoHead from '../components/SeoHead';
 import ContactUsModal from '../components/ContactUsModal';
 import { useTheme } from '../hooks/useTheme';
 
+/** Optional marketing screenshots — drop PNGs in frontend/public/marketing/ */
+const MARKETING_SHOTS = {
+  assistant: '/marketing/workspace-assistant.png',
+  customDomain: '/marketing/custom-domain.png',
+};
+
+function MarketingShot({ src, alt, fallback, style }) {
+  const [failed, setFailed] = useState(false);
+  if (!src || failed) return fallback;
+  return (
+    <img
+      src={src}
+      alt={alt}
+      loading="lazy"
+      decoding="async"
+      onError={() => setFailed(true)}
+      style={{
+        display: 'block',
+        width: '100%',
+        height: 'auto',
+        ...style,
+      }}
+    />
+  );
+}
 
 const Homepage = () => {
   const navigate = useNavigate();
@@ -159,7 +184,9 @@ const Homepage = () => {
             { t: 'Smart segments', d: 'Tag contacts and target the right audience for every campaign.', i: '🎯' },
             { t: 'Export engagement data', d: 'Download CSV lists of contacts who opened, clicked, unsubscribed, or reported spam.', i: '📥' },
             { t: 'Website form integration', d: 'Connect any website form with one embed snippet. Submissions flow straight into your contacts with smart field mapping, rate limiting, and GDPR consent tracking.', i: '🔗', isNew: true },
-            { t: 'Landing page builder', d: 'Host a branded signup page on your subdomain — headline, image, form, and thank-you — without Carrd or Framer. Leads land in your list instantly.', i: '🌐', isNew: true },
+            { t: 'Landing page builder', d: 'Host a branded signup page on a SwiftCampaign subdomain or your own custom domain — headline, image, form, and thank-you. Leads land in your list instantly.', i: '🌐', isNew: true },
+            { t: 'Custom page domains', d: 'Point pages.yourbrand.com (or any domain) at SwiftCampaign with DNS + SSL. Publish on a subdomain first, then go live on your own hostname when ready.', i: '🔐', isNew: true },
+            { t: 'Workspace assistant', d: 'Ask in plain English: plan & next payment, how to create a campaign, list campaigns, top openers, most-clicked links, create contacts, and more — right inside your workspace.', i: '💬', isNew: true },
             { t: 'Zapier & webhooks', d: 'Push contacts from Shopify, WooCommerce, and other apps via Zapier Webhooks — create or update by email with tags and automation.', i: '⚡', isNew: true },
             { t: 'Automated email cycles', d: 'Trigger a welcome email and a full drip sequence the moment someone submits your form — with tags, custom delays, and your own templates.', i: '🔄', isNew: true },
             { t: 'Scheduled newsletters', d: 'Set up recurring newsletters that send themselves every week or month — pick the day, time, and timezone once, then let them run on autopilot.', i: '🗞️', isNew: true },
@@ -248,6 +275,76 @@ const Homepage = () => {
               <span>·</span>
               <span>CSV export</span>
             </div>
+          </div>
+        </div>
+      </section>
+
+      <section id="assistant" style={styles.assistantSection}>
+        <div style={styles.assistantInner} className="tracking-inner">
+          <div style={styles.trackingCopy}>
+            <span style={styles.assistantEyebrow}>New · Workspace assistant</span>
+            <h2 style={styles.trackingH2}>Ask your workspace — get answers and actions</h2>
+            <p style={styles.trackingLead}>
+              A chat assistant built into SwiftCampaign. Ask about billing, campaign reports,
+              how-tos, and contacts — or have it create a contact in the right workspace for you.
+            </p>
+            <ul style={styles.trackingList}>
+              {[
+                { t: 'Billing at a glance', d: '“What is my current plan?” and “When is my next payment?” with amount, renewal date, and credit when available.' },
+                { t: 'Reports in plain English', d: 'Top openers, most-clicked links, last campaigns, engagement summaries, and CSV exports — without digging through menus.' },
+                { t: 'Guided how-tos', d: 'Step-by-step help for creating campaigns, importing contacts, tags, email setup, and more — with deep links into the app.' },
+                { t: 'Create contacts (with workspace choice)', d: 'Tell it the email and name; it asks which workspace when you have more than one, then saves the contact there.' },
+              ].map((item) => (
+                <li key={item.t} style={styles.trackingListItem}>
+                  <span style={styles.trackingCheck}>✓</span>
+                  <div>
+                    <div style={styles.trackingItemTitle}>{item.t}</div>
+                    <div style={styles.trackingItemDesc}>{item.d}</div>
+                  </div>
+                </li>
+              ))}
+            </ul>
+            <Link to="/demo" style={{ ...styles.btnPrimaryLg, display: 'inline-block', marginTop: 28 }}>
+              Try the live demo →
+            </Link>
+          </div>
+
+          <div style={styles.assistantShotWrap}>
+            <MarketingShot
+              src={MARKETING_SHOTS.assistant}
+              alt="Workspace assistant chat answering plan, campaigns, and report questions"
+              style={{ borderRadius: 16, border: '1px solid var(--pub-border-md)', boxShadow: '0 18px 50px rgba(15, 23, 42, 0.12)' }}
+              fallback={(
+                <div style={styles.shotFrame} className="assistant-shot-fallback">
+                  <div style={styles.shotBar}>
+                    <span style={{ ...styles.dot, background: '#ef4444' }} />
+                    <span style={{ ...styles.dot, background: '#f59e0b' }} />
+                    <span style={{ ...styles.dot, background: '#10b981' }} />
+                    <span style={styles.shotUrl}>Workspace assistant</span>
+                  </div>
+                  <div style={styles.assistantChatBody}>
+                    <div style={styles.assistantBubbleUser}>What is my current plan?</div>
+                    <div style={styles.assistantBubbleBot}>
+                      You&apos;re on Growth ($29 / month). Next renewal: Mon, Sep 1, 2026.
+                      <div style={styles.assistantChipRow}>
+                        <span style={styles.assistantChip}>Subscription</span>
+                        <span style={styles.assistantChip}>Plans</span>
+                      </div>
+                    </div>
+                    <div style={styles.assistantBubbleUser}>Most clickable link in campaign number 1</div>
+                    <div style={styles.assistantBubbleBot}>
+                      Most clicked link in “april (Non-openers relaunch)”:
+                      <br />
+                      yourbrand.com/shop — 48 unique clicks
+                    </div>
+                    <div style={styles.assistantInputRow}>
+                      <span style={styles.assistantInputPlaceholder}>Ask a question…</span>
+                      <span style={styles.assistantSend}>↑</span>
+                    </div>
+                  </div>
+                </div>
+              )}
+            />
           </div>
         </div>
       </section>
@@ -342,17 +439,18 @@ const Homepage = () => {
       <section id="landing-pages" style={styles.landingSection}>
         <div style={styles.landingInner} className="tracking-inner">
           <div style={styles.trackingCopy}>
-            <span style={styles.landingEyebrow}>New · Landing pages</span>
-            <h2 style={styles.trackingH2}>Grow your list without another website builder</h2>
+            <span style={styles.landingEyebrow}>New · Landing pages &amp; custom domains</span>
+            <h2 style={styles.trackingH2}>Grow your list on your subdomain — or your own domain</h2>
             <p style={styles.trackingLead}>
-              Publish a hosted signup page on your own SwiftCampaign subdomain — hero, copy, image,
-              and form in minutes. Every submit becomes a contact, with tags, GDPR consent, and
-              optional drip automation. No Carrd, Framer, or embed widgets required.
+              Publish a hosted signup page with hero, copy, image, and form in minutes. Start on a
+              SwiftCampaign subdomain, then connect a custom domain with DNS and automatic SSL when
+              you&apos;re ready. Every submit becomes a contact, with tags, GDPR consent, and optional drip automation.
             </p>
             <ul style={styles.trackingList}>
               {[
                 { t: 'Simple block editor', d: 'Stack hero, text, image, form, and button blocks. Live preview as you design — then publish when ready.' },
-                { t: 'Hosted on your subdomain', d: 'Share yourbrand.pages.swiftcampaign.net/join. One URL for ads, bio links, and QR codes.' },
+                { t: 'SwiftCampaign subdomain', d: 'Share yourbrand.pages.swiftcampaign.net/join while you set up branding and ads.' },
+                { t: 'Custom domain + SSL', d: 'Point pages.yourbrand.com (or any hostname) with a CNAME, verify DNS, and we provision HTTPS. Subdomain stays live until custom is Active.' },
                 { t: 'Form → list in one step', d: 'Collect email, name, phone, company, and notes. Apply tags and honor GDPR consent on submit.' },
                 { t: 'Thank-you that converts', d: 'Show a confirmation message or redirect after signup — then nurture with your existing automation.' },
               ].map((item) => (
@@ -371,54 +469,55 @@ const Homepage = () => {
           </div>
 
           <div style={styles.landingShots} className="landing-shots">
-            <div style={styles.shotFrame} className="landing-shot landing-shot--editor">
-              <div style={styles.shotBar}>
-                <span style={{ ...styles.dot, background: '#ef4444' }} />
-                <span style={{ ...styles.dot, background: '#f59e0b' }} />
-                <span style={{ ...styles.dot, background: '#10b981' }} />
-                <span style={styles.shotUrl}>app · Pages / Edit · Join the list</span>
-              </div>
-              <div style={styles.shotEditorBody} className="landing-shot-editor-body">
-                <div style={styles.shotCanvas}>
-                  <div style={styles.shotPageHero}>Join our newsletter</div>
-                  <div style={styles.shotPageSub}>Tips and updates — no spam.</div>
-                  <div style={styles.shotField}>you@company.com</div>
-                  <div style={styles.shotConsent}>☑ I agree to receive emails</div>
-                  <div style={styles.shotBtn}>Subscribe</div>
-                </div>
-                <div style={styles.shotSidebar}>
-                  <div style={styles.shotSideLabel}>Blocks</div>
-                  {['Hero', 'Form', 'Image'].map((b, i) => (
-                    <div key={b} style={{ ...styles.shotBlockRow, ...(i === 0 ? styles.shotBlockActive : {}) }}>
-                      {b}
+            <MarketingShot
+              src={MARKETING_SHOTS.customDomain}
+              alt="Custom domain setup for SwiftCampaign landing pages with DNS and SSL"
+              style={{ borderRadius: 16, border: '1px solid var(--pub-border-md)', boxShadow: '0 18px 50px rgba(15, 23, 42, 0.12)' }}
+              fallback={(
+                <>
+                  <div style={styles.shotFrame} className="landing-shot landing-shot--editor">
+                    <div style={styles.shotBar}>
+                      <span style={{ ...styles.dot, background: '#ef4444' }} />
+                      <span style={{ ...styles.dot, background: '#f59e0b' }} />
+                      <span style={{ ...styles.dot, background: '#10b981' }} />
+                      <span style={styles.shotUrl}>app · Pages · Hosting</span>
                     </div>
-                  ))}
-                  <div style={{ ...styles.shotSideLabel, marginTop: 14 }}>Form</div>
-                  <div style={styles.shotChip}>Button color</div>
-                  <div style={styles.shotChip}>Tags on submit</div>
-                </div>
-              </div>
-            </div>
+                    <div style={styles.domainMockBody}>
+                      <div style={styles.domainMockTitle}>Custom domain</div>
+                      <div style={styles.domainMockField}>pages.yourbrand.com</div>
+                      <div style={styles.domainMockRow}>
+                        <span style={styles.domainMockLabel}>CNAME</span>
+                        <span style={styles.domainMockValue}>yourbrand.pages.swiftcampaign.net</span>
+                      </div>
+                      <div style={styles.domainMockStatus}>
+                        <span style={styles.domainStatusDot} />
+                        SSL active · Serving live traffic
+                      </div>
+                    </div>
+                  </div>
 
-            <div style={{ ...styles.shotFrame, ...styles.shotLiveOffset }} className="landing-shot landing-shot--live">
-              <div style={styles.shotBar}>
-                <span style={{ ...styles.dot, background: '#ef4444' }} />
-                <span style={{ ...styles.dot, background: '#f59e0b' }} />
-                <span style={{ ...styles.dot, background: '#10b981' }} />
-                <span style={styles.shotUrl}>acme.pages.swiftcampaign.net/join</span>
-              </div>
-              <div style={styles.shotLiveBody}>
-                <div style={styles.shotLiveEyebrow}>Published · Live</div>
-                <h3 style={styles.shotLiveTitle}>Join our newsletter</h3>
-                <p style={styles.shotLiveLead}>Get practical tips in your inbox. Unsubscribe anytime.</p>
-                <div style={styles.shotLiveForm}>
-                  <div style={styles.shotField}>Email</div>
-                  <div style={styles.shotField}>First name</div>
-                  <div style={{ ...styles.shotBtn, background: '#0f6b5c' }}>Subscribe</div>
-                </div>
-                <div style={styles.shotLiveFoot}>Powered by SwiftCampaign</div>
-              </div>
-            </div>
+                  <div style={{ ...styles.shotFrame, ...styles.shotLiveOffset }} className="landing-shot landing-shot--live">
+                    <div style={styles.shotBar}>
+                      <span style={{ ...styles.dot, background: '#ef4444' }} />
+                      <span style={{ ...styles.dot, background: '#f59e0b' }} />
+                      <span style={{ ...styles.dot, background: '#10b981' }} />
+                      <span style={styles.shotUrl}>pages.yourbrand.com/join</span>
+                    </div>
+                    <div style={styles.shotLiveBody}>
+                      <div style={styles.shotLiveEyebrow}>Published · Custom domain</div>
+                      <h3 style={styles.shotLiveTitle}>Join our newsletter</h3>
+                      <p style={styles.shotLiveLead}>Get practical tips in your inbox. Unsubscribe anytime.</p>
+                      <div style={styles.shotLiveForm}>
+                        <div style={styles.shotField}>Email</div>
+                        <div style={styles.shotField}>First name</div>
+                        <div style={{ ...styles.shotBtn, background: '#0f6b5c' }}>Subscribe</div>
+                      </div>
+                      <div style={styles.shotLiveFoot}>Hosted on your domain · SwiftCampaign</div>
+                    </div>
+                  </div>
+                </>
+              )}
+            />
           </div>
         </div>
       </section>
@@ -788,6 +887,92 @@ const styles = {
   audienceBarTrack: { height: 8, borderRadius: 999, background: 'rgba(148,163,184,0.2)', overflow: 'hidden' },
   audienceBarFill: { height: '100%', borderRadius: 999 },
   trackingPreviewFooter: { display: 'flex', flexWrap: 'wrap', gap: 8, justifyContent: 'center', fontSize: 12, color: 'var(--pub-text-faint)', fontWeight: 500 },
+  assistantSection: { padding: '80px 24px', background: 'linear-gradient(180deg, var(--pub-section-a) 0%, rgba(37,99,235,0.06) 45%, var(--pub-section-b) 100%)' },
+  assistantInner: { maxWidth: 1100, margin: '0 auto', display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 48, alignItems: 'center' },
+  assistantEyebrow: { display: 'inline-block', padding: '6px 14px', borderRadius: 999, background: 'var(--pub-accent-soft-md)', color: '#2563EB', fontWeight: 700, fontSize: 12, letterSpacing: 0.3, marginBottom: 16 },
+  assistantShotWrap: { display: 'flex', flexDirection: 'column', gap: 10 },
+  assistantChatBody: { padding: 16, background: 'var(--pub-surface)', display: 'flex', flexDirection: 'column', gap: 10, minHeight: 320 },
+  assistantBubbleUser: {
+    alignSelf: 'flex-end',
+    maxWidth: '88%',
+    padding: '10px 12px',
+    borderRadius: 12,
+    background: 'color-mix(in srgb, #2563EB 14%, var(--pub-surface-solid))',
+    border: '1px solid var(--pub-border)',
+    fontSize: 13,
+    lineHeight: 1.45,
+    color: 'var(--pub-text)',
+  },
+  assistantBubbleBot: {
+    alignSelf: 'flex-start',
+    maxWidth: '92%',
+    padding: '10px 12px',
+    borderRadius: 12,
+    background: 'color-mix(in srgb, var(--pub-text-muted) 8%, var(--pub-surface-solid))',
+    border: '1px solid var(--pub-border)',
+    fontSize: 13,
+    lineHeight: 1.45,
+    color: 'var(--pub-text)',
+  },
+  assistantChipRow: { display: 'flex', flexWrap: 'wrap', gap: 6, marginTop: 8 },
+  assistantChip: {
+    fontSize: 11,
+    fontWeight: 600,
+    padding: '4px 8px',
+    borderRadius: 8,
+    border: '1px solid var(--pub-border)',
+    background: 'var(--pub-surface-solid)',
+    color: 'var(--pub-text-muted)',
+  },
+  assistantInputRow: {
+    marginTop: 4,
+    display: 'flex',
+    alignItems: 'center',
+    gap: 8,
+    padding: '10px 12px',
+    borderRadius: 12,
+    border: '1px solid var(--pub-border)',
+    background: 'var(--pub-surface-solid)',
+  },
+  assistantInputPlaceholder: { flex: 1, fontSize: 13, color: 'var(--pub-text-subtle)' },
+  assistantSend: {
+    width: 28,
+    height: 28,
+    borderRadius: '50%',
+    background: '#2563EB',
+    color: '#fff',
+    display: 'inline-flex',
+    alignItems: 'center',
+    justifyContent: 'center',
+    fontSize: 14,
+    fontWeight: 700,
+  },
+  domainMockBody: { padding: '20px 18px', background: 'var(--pub-surface)' },
+  domainMockTitle: { fontSize: 14, fontWeight: 700, marginBottom: 10, color: 'var(--pub-text)' },
+  domainMockField: {
+    fontSize: 13,
+    fontWeight: 600,
+    padding: '10px 12px',
+    borderRadius: 8,
+    border: '1px solid var(--pub-border)',
+    background: 'var(--pub-surface-solid)',
+    color: 'var(--pub-text)',
+    marginBottom: 12,
+  },
+  domainMockRow: { display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center', marginBottom: 14, fontSize: 12 },
+  domainMockLabel: {
+    fontWeight: 700,
+    fontSize: 10,
+    letterSpacing: '0.05em',
+    textTransform: 'uppercase',
+    color: 'var(--pub-text-subtle)',
+    background: 'var(--pub-surface-muted)',
+    padding: '4px 8px',
+    borderRadius: 6,
+  },
+  domainMockValue: { color: 'var(--pub-text-muted)', fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace', fontSize: 11 },
+  domainMockStatus: { display: 'inline-flex', alignItems: 'center', gap: 8, fontSize: 12, fontWeight: 600, color: '#0f6b5c' },
+  domainStatusDot: { width: 8, height: 8, borderRadius: '50%', background: '#16a34a', display: 'inline-block' },
   formsSection: { padding: '80px 24px', background: 'linear-gradient(180deg, var(--pub-section-b) 0%, var(--pub-section-a) 100%)' },
   formsInner: { maxWidth: 1100, margin: '0 auto', display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 48, alignItems: 'center' },
   formsEyebrow: { display: 'inline-block', padding: '6px 14px', borderRadius: 999, background: 'var(--pub-accent-soft-md)', color: '#2563EB', fontWeight: 700, fontSize: 12, letterSpacing: 0.3, marginBottom: 16 },
