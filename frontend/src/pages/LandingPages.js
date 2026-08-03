@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import axios from 'axios';
-import { FaPlus, FaExternalLinkAlt, FaCopy, FaEdit, FaTrash, FaArrowLeft, FaCheck } from 'react-icons/fa';
+import { FaPlus, FaExternalLinkAlt, FaCopy, FaEdit, FaTrash, FaArrowLeft, FaCheck, FaSpinner } from 'react-icons/fa';
 import Layout from '../components/Layout';
 import WorkspaceSelect from '../components/WorkspaceSelect';
 import { API_BASE } from '../config';
@@ -14,6 +14,15 @@ const DOMAIN_STATUS = {
   active: { text: 'Active', color: '#22c55e' },
   error: { text: 'Error', color: '#ef4444' },
 };
+
+function Spinner({ size = 14, label }) {
+  return (
+    <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
+      <FaSpinner className="animate-spin" size={size} aria-hidden />
+      {label ? <span>{label}</span> : null}
+    </span>
+  );
+}
 
 const CREATE_STEPS = [
   { id: 1, label: 'Host type' },
@@ -131,6 +140,7 @@ export default function LandingPages() {
   const [customDomainInput, setCustomDomainInput] = useState('');
   const [customDomainBusy, setCustomDomainBusy] = useState(false);
   const [savingSubdomain, setSavingSubdomain] = useState(false);
+  const [checkingStatus, setCheckingStatus] = useState(false);
 
   // list | create | hosting
   const [mode, setMode] = useState('list');
@@ -369,6 +379,7 @@ export default function LandingPages() {
 
   const checkCustomDomain = async () => {
     if (demoMode) return;
+    setCheckingStatus(true);
     setCustomDomainBusy(true);
     setError('');
     setMessage('');
@@ -397,6 +408,7 @@ export default function LandingPages() {
       setError(err.response?.data?.message || 'Could not check custom domain.');
     } finally {
       setCustomDomainBusy(false);
+      setCheckingStatus(false);
     }
   };
 
@@ -440,6 +452,8 @@ export default function LandingPages() {
 
   const domainBadge = DOMAIN_STATUS[customDomain?.status] || DOMAIN_STATUS.none;
   const wizardSteps = mode === 'hosting' ? HOSTING_STEPS : CREATE_STEPS;
+  const sslProvisioning = customDomain?.status === 'pending_ssl';
+  const isBusy = customDomainBusy || savingSubdomain || creating || checkingStatus;
 
   const continueFromHostType = () => {
     setError('');
@@ -585,9 +599,13 @@ export default function LandingPages() {
               borderRadius: 999,
               background: `${domainBadge.color}22`,
               color: domainBadge.color,
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: 6,
             }}
           >
-            {domainBadge.text}
+            {(sslProvisioning || checkingStatus) ? <FaSpinner className="animate-spin" size={11} aria-hidden /> : null}
+            {checkingStatus ? 'Checking…' : domainBadge.text}
           </span>
         </div>
         <p style={{ margin: '0 0 12px', fontSize: 13, color: 'var(--text-muted)' }}>
@@ -597,6 +615,25 @@ export default function LandingPages() {
           ) : null}
           , then verify. A platform subdomain is kept automatically as the CNAME target.
         </p>
+        {sslProvisioning ? (
+          <div
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              gap: 10,
+              marginBottom: 12,
+              padding: '10px 12px',
+              borderRadius: 10,
+              background: 'color-mix(in srgb, #f59e0b 12%, var(--surface))',
+              border: '1px solid color-mix(in srgb, #f59e0b 35%, var(--border))',
+              fontSize: 13,
+              color: 'var(--text-primary)',
+            }}
+          >
+            <FaSpinner className="animate-spin" size={16} style={{ color: '#f59e0b', flexShrink: 0 }} aria-hidden />
+            <span>Provisioning SSL certificate… This can take a minute. You can continue designing on your subdomain.</span>
+          </div>
+        ) : null}
         {!subdomainDraft.trim() ? (
           <div style={{ marginBottom: 12 }}>
             <div style={{ fontSize: 13, fontWeight: 600, marginBottom: 6 }}>Platform subdomain (CNAME target)</div>
@@ -626,15 +663,17 @@ export default function LandingPages() {
             placeholder="pages.yourbrand.com"
           />
           <button type="submit" className="btn btn-primary" disabled={demoMode || customDomainBusy || !customDomainInput.trim()}>
-            {customDomainBusy ? 'Saving…' : customDomain?.custom_domain ? 'Update domain' : 'Add domain'}
+            {customDomainBusy && !checkingStatus
+              ? <Spinner label={customDomain?.custom_domain ? 'Updating…' : 'Saving…'} />
+              : (customDomain?.custom_domain ? 'Update domain' : 'Add domain')}
           </button>
           {customDomain?.custom_domain ? (
             <>
               <button type="button" className="btn btn-secondary" disabled={demoMode || customDomainBusy} onClick={checkCustomDomain}>
-                Check status
+                {checkingStatus ? <Spinner label="Checking…" /> : 'Check status'}
               </button>
               <button type="button" className="btn btn-secondary" disabled={demoMode || customDomainBusy} onClick={removeCustomDomain}>
-                Remove
+                {customDomainBusy && !checkingStatus ? <Spinner label="Removing…" /> : 'Remove'}
               </button>
             </>
           ) : null}
@@ -730,11 +769,11 @@ export default function LandingPages() {
             <button
               type="button"
               className="btn btn-primary"
-              disabled={demoMode || savingSubdomain || customDomainBusy}
+              disabled={demoMode || isBusy}
               onClick={continueFromUrl}
             >
               {savingSubdomain
-                ? 'Saving…'
+                ? <Spinner label="Saving…" />
                 : mode === 'hosting'
                   ? 'Save hosting'
                   : hostType === 'custom' && customDomain?.status && customDomain.status !== 'active'
@@ -766,7 +805,7 @@ export default function LandingPages() {
                 onClick={() => createPage(s.key)}
                 style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}
               >
-                <FaPlus /> {creating ? 'Creating…' : s.name}
+                {creating ? <Spinner label="Creating…" /> : <><FaPlus /> {s.name}</>}
               </button>
             ))}
           </div>
@@ -837,7 +876,9 @@ export default function LandingPages() {
             </section>
 
             {loading ? (
-              <p style={{ color: 'var(--text-muted)' }}>Loading…</p>
+              <p style={{ color: 'var(--text-muted)', display: 'inline-flex', alignItems: 'center', gap: 8 }}>
+                <FaSpinner className="animate-spin" aria-hidden /> Loading pages…
+              </p>
             ) : pages.length === 0 ? (
               <p style={{ color: 'var(--text-muted)' }}>
                 No landing pages yet. Click <strong>Create page</strong> — you’ll pick subdomain or custom domain, then a starter design.
