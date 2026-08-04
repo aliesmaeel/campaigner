@@ -10,6 +10,7 @@ use App\Models\Workspace;
 use App\Support\AssistantIntents;
 use App\Support\AssistantPendingAction;
 use App\Support\ContactFieldExtractor;
+use App\Support\Demo;
 use App\Support\Permissions;
 
 class AssistantService
@@ -24,6 +25,14 @@ class AssistantService
      */
     public function query(string $question, Workspace $workspace, User $user): array
     {
+        if (Demo::isDemoUser($user)) {
+            throw new AssistantTranslationException(
+                'The workspace assistant isn’t available in demo mode.',
+                'Create a free account to ask about reports, segments, billing, and more.',
+                403,
+            );
+        }
+
         $question = trim($question);
         if (mb_strlen($question) > 2000) {
             throw new AssistantTranslationException('Question is too long (max 2000 characters).');
@@ -76,6 +85,7 @@ class AssistantService
         $intent = (string) ($translated['intent'] ?? '');
         $args = is_array($translated['args'] ?? null) ? $translated['args'] : [];
         [$intent, $args] = $this->normalizeCreateSegmentIntent($question, $intent, $args);
+        [$intent, $args] = $this->normalizeListWorkspacesIntent($question, $intent, $args);
         $args['_raw'] = $question;
 
         if (! AssistantIntents::isValid($intent)) {
@@ -87,6 +97,7 @@ class AssistantService
         }
 
         $this->assertIntentPermissions($intent, $args, $workspace, $user);
+        $this->assertDemoAllowsIntent($intent, $user);
 
         try {
             $result = $this->executor->execute($intent, $args, $workspace, $user);
@@ -113,6 +124,10 @@ class AssistantService
 
     public function clearPending(Workspace $workspace, User $user): void
     {
+        if (Demo::isDemoUser($user)) {
+            return;
+        }
+
         AssistantPendingAction::clear($workspace, $user);
     }
 
@@ -129,6 +144,7 @@ class AssistantService
         $incoming['_raw'] = $question;
 
         if ($type === 'create_contact') {
+            $this->assertDemoAllowsIntent(AssistantIntents::CREATE_CONTACT, $user);
             // Write permission is enforced on the target workspace inside the executor once resolved.
             try {
                 $translated = $this->translator->translate($question, $workspace);
@@ -145,6 +161,7 @@ class AssistantService
             $result = $this->executor->continueCreateContact($draft, $incoming, $workspace, $user, $awaiting);
             $intent = AssistantIntents::CREATE_CONTACT;
         } elseif ($type === 'create_tag') {
+            $this->assertDemoAllowsIntent(AssistantIntents::CREATE_TAG, $user);
             $this->assertPermission($workspace, $user, Permissions::TAGS_WRITE);
             if (preg_match('/\btag\s+(?:named|called|:)?\s*[“"\']?([^”"\',.;\n]+)[”"\']?/i', $question, $m)) {
                 $incoming['name'] = trim($m[1]);
@@ -152,6 +169,7 @@ class AssistantService
             $result = $this->executor->continueCreateTag($draft, $incoming, $workspace, $user, $awaiting);
             $intent = AssistantIntents::CREATE_TAG;
         } elseif ($type === 'attach_contact_tag') {
+            $this->assertDemoAllowsIntent(AssistantIntents::ATTACH_CONTACT_TAG, $user);
             $this->assertPermission($workspace, $user, Permissions::CONTACTS_WRITE);
             $this->assertPermission($workspace, $user, Permissions::TAGS_WRITE);
             if (preg_match('/\b(?:with|as)\s+[“"\']?([^”"\'@,.;\n]+)[”"\']?\s*$/iu', $question, $m)) {
@@ -200,7 +218,8 @@ class AssistantService
             $this->assertPermission($workspace, $user, Permissions::TAGS_WRITE);
         }
 
-        if ($intent === AssistantIntents::CREATE_SEGMENT_NON_OPENERS) {
+        if ($intent === AssistantIntents::CREATE_SEGMENT
+            || $intent === AssistantIntents::CREATE_SEGMENT_NON_OPENERS) {
             $this->assertPermission($workspace, $user, Permissions::SEGMENTS_WRITE);
         }
 
@@ -239,6 +258,31 @@ class AssistantService
         }
     }
 
+    private function assertDemoAllowsIntent(string $intent, User $user): void
+    {
+        if (! Demo::isDemoUser($user)) {
+            return;
+        }
+
+        $blocked = [
+            AssistantIntents::CREATE_CONTACT,
+            AssistantIntents::CREATE_TAG,
+            AssistantIntents::ATTACH_CONTACT_TAG,
+            AssistantIntents::CREATE_SEGMENT,
+            AssistantIntents::CREATE_SEGMENT_NON_OPENERS,
+            AssistantIntents::EXPORT_SEGMENT_ENGAGEMENT,
+            AssistantIntents::EXPORT_CAMPAIGN_RECIPIENTS,
+        ];
+
+        if (in_array($intent, $blocked, true)) {
+            throw new AssistantTranslationException(
+                'Demo mode is read-only — I can’t create segments, contacts, tags, or exports here.',
+                'Try “Who didn’t open the last campaign?”, “List my campaigns”, or “How do I create a segment?”.',
+                403,
+            );
+        }
+    }
+
     private function isCancelPending(string $lower): bool
     {
         return in_array($lower, ['cancel', 'nevermind', 'never mind', 'stop', 'abort'], true)
@@ -257,8 +301,8 @@ class AssistantService
     }
 
     /**
-     * Prefer create_segment_non_openers when the user clearly asked to create a segment
-     * (Gemini may still call get_non_openers).
+     * Prefer create_segment when the user clearly asked to create a segment
+     * (Gemini may still call get_non_openers or the old create_segment_non_openers).
      *
      * @param  array<string, mixed>  $args
      * @return array{0: string, 1: array<string, mixed>}
@@ -276,33 +320,97 @@ class AssistantService
             return [$intent, $args];
         }
 
-        $nonOpeners = str_contains($q, 'non-opener')
-            || str_contains($q, 'non opener')
-            || str_contains($q, 'nonopener')
-            || str_contains($q, 'did not open')
-            || str_contains($q, "didn't open")
-            || str_contains($q, 'didnt open')
-            || str_contains($q, 'not open')
-            || str_contains($q, 'never opened');
+        $audience = null;
+        if (str_contains($q, 'non-opener') || str_contains($q, 'non opener') || str_contains($q, 'nonopener')
+            || str_contains($q, 'did not open') || str_contains($q, "didn't open") || str_contains($q, 'didnt open')) {
+            $audience = 'non_openers';
+        } elseif (str_contains($q, 'non-clicker') || str_contains($q, 'non clicker')
+            || str_contains($q, 'did not click') || str_contains($q, "didn't click")) {
+            $audience = 'non_clickers';
+        } elseif (str_contains($q, 'clicker') || str_contains($q, 'clicked') || str_contains($q, 'link click')
+            || str_contains($q, 'links customer') || str_contains($q, 'click link')) {
+            $audience = 'clickers';
+        } elseif (str_contains($q, 'opener') || str_contains($q, 'who opened') || preg_match('/\bopened\b/', $q)) {
+            if (! str_contains($q, 'opened in the last') && ! str_contains($q, 'opened in last')) {
+                $audience = 'openers';
+            }
+        } elseif (str_contains($q, 'recipient') || str_contains($q, 'who received')) {
+            $audience = 'received';
+        }
 
         $refersToThem = (bool) preg_match('/\b(?:for|of)\s+(?:them|those)\b/', $q)
             || str_contains($q, 'those people')
             || str_contains($q, 'those contacts')
             || str_contains($q, 'that group');
 
-        if (! $nonOpeners && ! $refersToThem) {
+        $hasCondition = $audience !== null
+            || str_contains($q, 'subscribed')
+            || str_contains($q, 'never opened')
+            || str_contains($q, 'never clicked')
+            || str_contains($q, 'tag')
+            || $refersToThem;
+
+        if (! $hasCondition) {
             return [$intent, $args];
         }
 
-        if ($intent === AssistantIntents::GET_NON_OPENERS || $intent === '' || ! AssistantIntents::isValid($intent)) {
-            $intent = AssistantIntents::CREATE_SEGMENT_NON_OPENERS;
-        } elseif ($intent !== AssistantIntents::CREATE_SEGMENT_NON_OPENERS) {
+        if (in_array($intent, [
+            AssistantIntents::GET_NON_OPENERS,
+            AssistantIntents::CREATE_SEGMENT_NON_OPENERS,
+            '',
+        ], true) || ! AssistantIntents::isValid($intent)) {
+            $intent = AssistantIntents::CREATE_SEGMENT;
+        } elseif ($intent !== AssistantIntents::CREATE_SEGMENT) {
             return [$intent, $args];
         }
 
-        if ($refersToThem && ! $nonOpeners && empty($args['campaign_id']) && empty($args['campaign_name']) && empty($args['list_index'])) {
-            $args['use_last_non_openers'] = true;
+        if ($audience !== null && empty($args['audience'])) {
+            $args['audience'] = $audience;
+        }
+        if (! empty($args['use_last_non_openers'])) {
+            $args['use_last_audience'] = true;
+        }
+        if ($refersToThem && empty($args['audience']) && empty($args['condition_type'])
+            && empty($args['campaign_id']) && empty($args['campaign_name']) && empty($args['list_index'])) {
+            $args['use_last_audience'] = true;
             unset($args['use_latest']);
+        }
+
+        return [$intent, $args];
+    }
+
+    /**
+     * @param  array<string, mixed>  $args
+     * @return array{0: string, 1: array<string, mixed>}
+     */
+    private function normalizeListWorkspacesIntent(string $question, string $intent, array $args): array
+    {
+        $q = mb_strtolower($question);
+        $asksList = str_contains($q, 'workspaces') && (
+            str_contains($q, 'what')
+            || str_contains($q, 'which')
+            || str_contains($q, 'list')
+            || str_contains($q, 'show')
+            || str_contains($q, 'have')
+            || str_contains($q, 'own')
+            || str_contains($q, 'names')
+            || str_contains($q, 'all')
+        );
+
+        if (! $asksList) {
+            return [$intent, $args];
+        }
+
+        // “what workspace is this” is explain, not list
+        if (preg_match('/\bwhat(?:\'s| is)?\s+(?:the\s+)?(?:current\s+)?workspace\b/', $q)
+            || str_contains($q, 'this workspace')
+            || str_contains($q, 'which workspace is this')
+            || str_contains($q, 'current workspace')) {
+            return [$intent, $args];
+        }
+
+        if ($intent === AssistantIntents::EXPLAIN_WORKSPACE || $intent === '' || ! AssistantIntents::isValid($intent)) {
+            return [AssistantIntents::LIST_WORKSPACES, $args];
         }
 
         return [$intent, $args];

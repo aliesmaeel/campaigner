@@ -93,7 +93,12 @@ class AppServiceProvider extends ServiceProvider
     /** @param class-string<Model> $modelClass */
     private function resolveDemoModel(string $modelClass, mixed $value): Model
     {
-        if ($this->shouldUseDemoConnection()) {
+        // Resolve via bearer token if auth()->user() is not ready yet during binding.
+        // Demo workspace IDs exist only on the demo connection (not the default DB).
+        $user = Demo::resolveDemoUserFromRequest();
+        if ($user && Demo::isDemoUser($user)) {
+            Demo::activateContextIfDemoUser($user);
+
             return $modelClass::on(Demo::connectionName())
                 ->where((new $modelClass)->getRouteKeyName(), $value)
                 ->firstOrFail();
@@ -102,15 +107,5 @@ class AppServiceProvider extends ServiceProvider
         return $modelClass::query()
             ->where((new $modelClass)->getRouteKeyName(), $value)
             ->firstOrFail();
-    }
-
-    private function shouldUseDemoConnection(): bool
-    {
-        $user = Demo::resolveDemoUserFromRequest();
-        if (!$user) {
-            return false;
-        }
-
-        return Demo::activateContextIfDemoUser($user);
     }
 }

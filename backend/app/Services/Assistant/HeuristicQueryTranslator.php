@@ -22,10 +22,24 @@ class HeuristicQueryTranslator implements QueryTranslationService
     {
         $q = trim(mb_strtolower($question));
         if ($q === '') {
-            throw new AssistantTranslationException(
-                'Ask about reports, billing, how-tos, contacts, or tags.',
-                'Try: “What is my current plan?”, “When is my next payment?”, or “How do I create a campaign?”.',
-            );
+            return [
+                'intent' => AssistantIntents::ASSISTANT_HELP,
+                'args' => [],
+            ];
+        }
+
+        // Greetings / capability overview
+        if (
+            preg_match('/^(hi|hello|hey|howdy|yo|sup|good\s+(morning|afternoon|evening))[\s!.?]*$/u', $q)
+            || $this->matches($q, [
+                'what can you do', 'what do you do', 'how can you help', 'who are you',
+            ])
+            || in_array($q, ['help', 'help me', 'need help', 'i need help', '?', 'thanks', 'thank you', 'thx', 'ty'], true)
+        ) {
+            return [
+                'intent' => AssistantIntents::ASSISTANT_HELP,
+                'args' => [],
+            ];
         }
 
         if ($this->matches($q, [
@@ -33,10 +47,10 @@ class HeuristicQueryTranslator implements QueryTranslationService
             'list workspaces', 'list my workspaces', 'show workspaces', 'show my workspaces',
             'what workspaces', 'which workspaces', 'all workspaces', 'workspace names',
             'names of the workspace', 'names of my workspace', 'what are the workspace',
-            'what are my workspace',
+            'what are my workspace', 'the workspaces i have', 'what are the workspaces',
         ]) || (
             $this->matches($q, ['workspaces'])
-            && $this->matches($q, ['list', 'show', 'have', 'own', 'all', 'names', 'what are', 'which are'])
+            && $this->matches($q, ['list', 'show', 'have', 'own', 'all', 'names', 'what are', 'which are', 'what'])
         )) {
             return [
                 'intent' => AssistantIntents::LIST_WORKSPACES,
@@ -109,12 +123,17 @@ class HeuristicQueryTranslator implements QueryTranslationService
             ];
         }
 
+        // Create segment before tags/list-campaigns so “create a segment for clickers…” wins
+        if ($createSegment = $this->createSegmentArgs($q)) {
+            return $createSegment;
+        }
+
         if ($this->matches($q, [
             'tag contact', 'attach tag', 'attach to tag', 'add tag to', 'add to tag',
             'assign tag', 'tag with', 'apply tag',
         ]) || (
             $this->matches($q, ['tag']) && $this->matches($q, ['contact', '@', 'email'])
-            && ! $this->matches($q, ['create tag', 'new tag', 'add tag'])
+            && ! $this->matches($q, ['create tag', 'new tag', 'add tag', 'segment'])
         )) {
             return [
                 'intent' => AssistantIntents::ATTACH_CONTACT_TAG,
@@ -180,6 +199,7 @@ class HeuristicQueryTranslator implements QueryTranslationService
             'most person', 'email for the', 'email of the', 'person opened',
             'stats', 'statistics', 'report', 'clickable', 'top link', 'create campaign',
             'how to', 'how do i', 'most opens', 'top opener',
+            'segment', 'clicker', 'clickers', 'opener', 'openers',
         ])) {
             $limit = 5;
             if (preg_match('/\b(?:last|recent|latest|top)\s+(\d+)\b/', $q, $m)
@@ -250,11 +270,6 @@ class HeuristicQueryTranslator implements QueryTranslationService
             ];
         }
 
-        // Create segment before count — “create a segment for non-openers…” / “segment for them”
-        if ($createSegment = $this->createSegmentNonOpenersArgs($q)) {
-            return $createSegment;
-        }
-
         if ($this->matches($q, ['non-opener', 'non opener', 'nonopener', 'did not open', "didn't open", 'who didnt open', "who didn't open", 'not open'])) {
             return [
                 'intent' => AssistantIntents::GET_NON_OPENERS,
@@ -271,10 +286,11 @@ class HeuristicQueryTranslator implements QueryTranslationService
             ];
         }
 
-        throw new AssistantTranslationException(
-            'I can help with reports, billing, how-to guides, contacts, and tags.',
-            'Examples: “What is my current plan?”, “When is my next payment?”, “How do I create a campaign?”.',
-        );
+        // Unclear request → friendly help instead of a dead-end error
+        return [
+            'intent' => AssistantIntents::ASSISTANT_HELP,
+            'args' => [],
+        ];
     }
 
     private function howtoTopic(string $q): ?string
@@ -328,10 +344,10 @@ class HeuristicQueryTranslator implements QueryTranslationService
     /**
      * @return array{intent: string, args: array<string, mixed>}|null
      */
-    private function createSegmentNonOpenersArgs(string $q): ?array
+    private function createSegmentArgs(string $q): ?array
     {
         $wantsSegment = $this->matches($q, [
-            'create a segment', 'create segment', 'make a segment', 'make segment',
+            'create a segment', 'create segment', 'create me a segment', 'make a segment', 'make segment',
             'save a segment', 'save segment', 'build a segment', 'new segment',
             'segment for them', 'segment of them', 'segment those', 'segment for those',
         ]) || (
@@ -343,28 +359,101 @@ class HeuristicQueryTranslator implements QueryTranslationService
             return null;
         }
 
-        $nonOpeners = $this->matches($q, [
-            'non-opener', 'non opener', 'nonopener', 'did not open', "didn't open",
-            'who didnt open', "who didn't open", 'not open', 'non opens', 'never opened',
-        ]);
+        $args = [];
 
         $refersToThem = $this->matches($q, [
             'for them', 'of them', 'those people', 'those contacts', 'that group',
-            'those non', 'the non-opener', 'the non opener',
         ]) || preg_match('/\b(?:segment|audience)\s+(?:for|of)\s+(?:them|those)\b/', $q);
 
-        if (! $nonOpeners && ! $refersToThem) {
-            return null;
+        $hasCampaignRef = $this->matches($q, [
+            'last campaign', 'latest campaign', 'most recent campaign', 'my campaign',
+            'campaign #', 'campaign number', 'campaign id', 'campaign no',
+        ]) || preg_match('/\bcampaign\s+\d+/', $q) || $this->matches($q, ['campaign']);
+
+        $withinDays = null;
+        if (preg_match('/\b(?:last|past|within)\s+(\d+)\s+days?\b/', $q, $m)
+            || preg_match('/\bin\s+the\s+last\s+(\d+)\s+days?\b/', $q, $m)) {
+            $withinDays = max(1, min(3650, (int) $m[1]));
+        } elseif (preg_match('/\b(\d+)\s+days?\b/', $q, $m) && $this->matches($q, ['last', 'past', 'within', 'in the'])) {
+            $withinDays = max(1, min(3650, (int) $m[1]));
         }
 
-        $args = [];
-        if ($refersToThem && ! $this->matches($q, [
-            'last campaign', 'latest campaign', 'most recent campaign',
-            'campaign #', 'campaign number', 'campaign id', 'campaign no',
-        ]) && ! preg_match('/\bcampaign\s+\d+/', $q)) {
-            $args['use_last_non_openers'] = true;
-        } else {
-            $args = $this->campaignArgs($q);
+        $mentionsOpen = $this->matches($q, [
+            'opener', 'openers', 'who opened', 'opened the', 'did open', 'opened my', 'opened',
+        ]);
+        $mentionsClick = $this->matches($q, [
+            'clicker', 'clickers', 'clicked', 'click link', 'clicked link', 'link click',
+            'links customer', 'link customer', 'clicked a link', 'who clicked',
+        ]);
+
+        // Time window first — “opened … in the last 3 days”
+        if ($withinDays !== null && ($mentionsOpen || $mentionsClick) && ! $this->matches($q, [
+            'non-opener', 'non opener', 'did not open', "didn't open",
+            'non-clicker', 'did not click', "didn't click",
+        ])) {
+            $isClick = $mentionsClick && ! $this->matches($q, ['opened', 'opener', 'openers', 'who opened', 'did open']);
+            if ($hasCampaignRef) {
+                $args['audience'] = $isClick ? 'clickers' : 'openers';
+                $args['within_days'] = $withinDays;
+            } else {
+                $args['condition_type'] = 'engagement_window';
+                $args['event'] = $isClick ? 'click' : 'open';
+                $args['operator'] = 'did';
+                $args['within_days'] = $withinDays;
+            }
+        } elseif ($this->matches($q, [
+            'non-opener', 'non opener', 'nonopener', 'did not open', "didn't open",
+            'who didnt open', "who didn't open", 'not open', 'non opens',
+        ])) {
+            $args['audience'] = 'non_openers';
+        } elseif ($this->matches($q, [
+            'non-clicker', 'non clicker', 'nonclicker', 'did not click', "didn't click",
+            'who didnt click', "who didn't click", 'not click', 'never clicked that',
+        ])) {
+            $args['audience'] = 'non_clickers';
+        } elseif ($mentionsClick) {
+            $args['audience'] = 'clickers';
+        } elseif ($mentionsOpen) {
+            $args['audience'] = 'openers';
+        } elseif ($this->matches($q, [
+            'recipient', 'recipients', 'who received', 'received the', 'everyone who got',
+        ])) {
+            $args['audience'] = 'received';
+        }
+
+        // Time-window / subscribed / tag (when not a campaign audience)
+        if (empty($args['audience']) && empty($args['condition_type'])) {
+            if ($this->matches($q, ['never opened', 'never open'])) {
+                $args['condition_type'] = 'engagement_window';
+                $args['event'] = 'open';
+                $args['operator'] = 'never';
+            } elseif ($this->matches($q, ['never clicked', 'never click'])) {
+                $args['condition_type'] = 'engagement_window';
+                $args['event'] = 'click';
+                $args['operator'] = 'never';
+            } elseif ($this->matches($q, ['subscribed', 'new subscriber', 'recently subscribed', 'signed up'])) {
+                $args['condition_type'] = 'subscribed';
+                $args['within_days'] = $withinDays ?? $this->extractWithinDays($q, 7);
+            } elseif (
+                preg_match('/\b(?:with|has)\s+tag\s+[“"\']?([^”"\',.;\n]+)[”"\']?/iu', $q, $m)
+                || preg_match('/\btagged\s+[“"\']?([^”"\',.;\n]+)[”"\']?/iu', $q, $m)
+                || preg_match('/\btag\s+[“"\']([^”"\']+)[”"\']/u', $q, $m)
+            ) {
+                $args['condition_type'] = 'tag';
+                $args['tag_name'] = trim($m[1]);
+            }
+        }
+
+        if ($refersToThem && empty($args['audience']) && empty($args['condition_type']) && ! $hasCampaignRef) {
+            $args['use_last_audience'] = true;
+        } elseif ($refersToThem && empty($args['audience']) && empty($args['condition_type'])) {
+            $args['use_last_audience'] = true;
+        } elseif (! empty($args['audience']) || ($hasCampaignRef && empty($args['condition_type']))) {
+            // Campaign-scoped segment — resolve campaign (defaults to latest)
+            $args = array_merge($this->campaignArgs($q), $args);
+            if (empty($args['audience']) && $hasCampaignRef) {
+                // “create a segment for the last campaign” without audience → ask via empty audience
+            }
         }
 
         if (preg_match('/\bnamed\s+[“"\']([^”"\']+)[”"\']/u', $q, $m)
@@ -373,9 +462,19 @@ class HeuristicQueryTranslator implements QueryTranslationService
         }
 
         return [
-            'intent' => AssistantIntents::CREATE_SEGMENT_NON_OPENERS,
+            'intent' => AssistantIntents::CREATE_SEGMENT,
             'args' => $args,
         ];
+    }
+
+    private function extractWithinDays(string $q, int $default): int
+    {
+        if (preg_match('/\b(?:last|past|within)\s+(\d+)\s+days?\b/', $q, $m)
+            || preg_match('/\b(\d+)\s+days?\b/', $q, $m)) {
+            return max(1, min(3650, (int) $m[1]));
+        }
+
+        return $default;
     }
 
     /** @param  list<string>  $needles */

@@ -48,7 +48,15 @@ class AssistantQueryExecutor
         return match ($intent) {
             AssistantIntents::GET_CAMPAIGN_ENGAGEMENT => $this->getCampaignEngagement($args, $workspace, $user),
             AssistantIntents::GET_NON_OPENERS => $this->getNonOpeners($args, $workspace, $user),
-            AssistantIntents::CREATE_SEGMENT_NON_OPENERS => $this->createSegmentNonOpeners($args, $workspace, $user),
+            AssistantIntents::CREATE_SEGMENT => $this->createSegment($args, $workspace, $user),
+            AssistantIntents::CREATE_SEGMENT_NON_OPENERS => $this->createSegment(
+                array_merge($args, [
+                    'audience' => $args['audience'] ?? 'non_openers',
+                    'use_last_audience' => $args['use_last_audience'] ?? $args['use_last_non_openers'] ?? false,
+                ]),
+                $workspace,
+                $user,
+            ),
             AssistantIntents::GET_TOP_OPENERS => $this->getTopOpeners($args, $workspace, $user),
             AssistantIntents::GET_TOP_LINKS => $this->getTopLinks($args, $workspace, $user),
             AssistantIntents::LIST_CAMPAIGNS => $this->listCampaigns($args, $workspace, $user),
@@ -63,6 +71,8 @@ class AssistantQueryExecutor
             AssistantIntents::GUIDE_HOWTO => $this->guideHowto($args, $workspace),
             AssistantIntents::EXPLAIN_WORKSPACE => $this->explainWorkspace($workspace),
             AssistantIntents::LIST_WORKSPACES => $this->listWorkspaces($workspace, $user),
+            AssistantIntents::ASSISTANT_HELP => $this->assistantHelp($workspace),
+            AssistantIntents::ASSISTANT_REPLY => $this->assistantReply($args),
             default => throw new AssistantTranslationException(
                 'Unknown intent.',
                 'Supported: reports, billing, how-to guides, create contact/tag, or tag a contact.',
@@ -71,10 +81,74 @@ class AssistantQueryExecutor
     }
 
     /**
+     * @param  array<string, mixed>  $args
+     * @return array<string, mixed>
+     */
+    public function assistantReply(array $args): array
+    {
+        $message = trim((string) ($args['message'] ?? ''));
+        if ($message === '') {
+            $message = 'How can I help with your campaigns, segments, contacts, or billing?';
+        }
+
+        return [
+            'type' => 'reply',
+            'answer' => $message,
+        ];
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    public function assistantHelp(Workspace $workspace): array
+    {
+        $name = trim((string) ($workspace->name ?? ''));
+        $label = $name !== '' ? "“{$name}”" : 'this workspace';
+
+        return [
+            'type' => 'help',
+            'answer' => "Hi — I’m your workspace assistant for {$label}.\n\n"
+                ."I can help with:\n"
+                ."• Reports — open/click rates, non-openers, top openers, top links\n"
+                ."• Segments — create audiences (openers, clickers, last N days, tags, …)\n"
+                ."• Contacts & tags — add a contact, create a tag, attach a tag\n"
+                ."• Billing — current plan and next payment\n"
+                ."• How-tos — step-by-step guides (campaigns, imports, email setup, …)\n"
+                ."• Workspaces — list yours or explain which one this chat uses\n\n"
+                .'Try: “Who didn’t open my last campaign?”, “Create a clickers segment for the last campaign”, or “What is my current plan?”.',
+            'links' => [
+                ['label' => 'Open Contacts', 'path' => '/workspaces/'.$workspace->id.'/contacts'],
+                ['label' => 'Open Campaigns', 'path' => '/workspaces/'.$workspace->id.'/campaigns'],
+                ['label' => 'Open Segments', 'path' => '/workspaces/'.$workspace->id.'/segments'],
+            ],
+        ];
+    }
+
+    /**
      * @return array<string, mixed>
      */
     public function listWorkspaces(Workspace $current, User $user): array
     {
+        if (Demo::isDemoUser($user)) {
+            $demo = Demo::demoWorkspace() ?? $current;
+            $name = trim((string) ($demo->name ?? '')) !== '' ? $demo->name : ('#'.$demo->id);
+
+            return [
+                'type' => 'workspaces',
+                'answer' => "Demo mode uses a single sandbox workspace: {$name} (current).\n\n"
+                    .'Switching workspaces isn’t available in the demo.',
+                'workspaces' => [[
+                    'id' => $demo->id,
+                    'name' => $demo->name,
+                    'slug' => $demo->slug,
+                    'is_current' => true,
+                ]],
+                'links' => [
+                    ['label' => $name.' (current)', 'path' => '/workspaces/'.$demo->id.'/contacts'],
+                ],
+            ];
+        }
+
         $workspaces = $user->workspaces()
             ->orderBy('name')
             ->get(['workspaces.id', 'workspaces.name', 'workspaces.slug']);
@@ -103,7 +177,7 @@ class AssistantQueryExecutor
             ];
             $links[] = [
                 'label' => $name.$currentMark,
-                'path' => '/workspaces/'.$ws->id,
+                'path' => '/workspaces/'.$ws->id.'/contacts',
             ];
         }
 
@@ -125,7 +199,7 @@ class AssistantQueryExecutor
     {
         $name = trim((string) ($workspace->name ?? ''));
         $label = $name !== '' ? "“{$name}”" : '#'.$workspace->id;
-        $path = '/workspaces/'.$workspace->id;
+        $path = '/workspaces/'.$workspace->id.'/contacts';
 
         return [
             'type' => 'workspace',
@@ -1593,6 +1667,7 @@ class AssistantQueryExecutor
 
         AssistantReportContext::put($workspace, $user, [
             'type' => 'non_openers',
+            'audience' => 'non_openers',
             'campaign_id' => $campaign->id,
             'campaign_name' => $campaign->name,
             'count' => $count,
@@ -1620,61 +1695,236 @@ class AssistantQueryExecutor
      * @param  array<string, mixed>  $args
      * @return array<string, mixed>
      */
-    private function createSegmentNonOpeners(array $args, Workspace $workspace, User $user): array
+    private function createSegment(array $args, Workspace $workspace, User $user): array
     {
-        $campaign = null;
-
         if (! empty($args['use_last_non_openers'])) {
+            $args['use_last_audience'] = true;
+            $args['audience'] = $args['audience'] ?? 'non_openers';
+        }
+
+        $audience = strtolower(trim((string) ($args['audience'] ?? '')));
+        $conditionType = strtolower(trim((string) ($args['condition_type'] ?? '')));
+
+        if (! empty($args['use_last_audience'])) {
             $ctx = AssistantReportContext::get($workspace, $user);
-            if (($ctx['type'] ?? null) === 'non_openers' && ! empty($ctx['campaign_id'])) {
-                $campaign = Campaign::query()
-                    ->where('workspace_id', $workspace->id)
-                    ->where('id', (int) $ctx['campaign_id'])
-                    ->first();
+            if (is_array($ctx) && ! empty($ctx['audience'])) {
+                $audience = (string) $ctx['audience'];
+            } elseif (($ctx['type'] ?? null) === 'non_openers') {
+                $audience = 'non_openers';
             }
-            if (! $campaign) {
+            if (empty($args['campaign_id']) && ! empty($ctx['campaign_id'])) {
+                $args['campaign_id'] = (int) $ctx['campaign_id'];
+            }
+            if ($audience === '' && $conditionType === '') {
                 throw new AssistantTranslationException(
-                    'I don’t have a recent non-openers result to turn into a segment.',
-                    'Ask “who didn’t open my last campaign?” first, or say “create a non-openers segment for the last campaign”.',
+                    'I don’t have a recent audience result to turn into a segment.',
+                    'Ask about non-openers or clickers first, or say “create a clickers segment for the last campaign”.',
                 );
             }
-        } else {
+        }
+
+        $campaignAudiences = ['openers', 'non_openers', 'clickers', 'non_clickers', 'received'];
+        $rules = null;
+        $campaign = null;
+        $description = '';
+        $defaultName = 'Segment';
+        $summaryLabel = 'contacts';
+
+        if (in_array($audience, $campaignAudiences, true)) {
             $resolveArgs = $args;
             if (empty($args['campaign_id']) && empty($args['campaign_name']) && empty($args['list_index'])) {
                 $resolveArgs['use_latest'] = true;
             }
             $campaign = $this->resolveCampaign($resolveArgs, $workspace, $user);
-        }
 
-        if ($campaign->status !== 'sent' && ! ((int) $campaign->sent_count > 0)) {
-            throw new AssistantTranslationException(
-                'Only sent campaigns can be used for a non-openers segment.',
-                'Pick a campaign that has already been sent.',
-            );
-        }
+            if ($campaign->status !== 'sent' && ! ((int) $campaign->sent_count > 0)) {
+                throw new AssistantTranslationException(
+                    'Only sent campaigns can be used for that segment.',
+                    'Pick a campaign that has already been sent.',
+                );
+            }
 
-        try {
-            $rules = SegmentRuleEvaluator::validate(
-                SegmentRuleEvaluator::nonOpenersRules((int) $campaign->id),
-                (int) $workspace->id,
-            );
-        } catch (\Illuminate\Validation\ValidationException $e) {
+            try {
+                $withinDays = isset($args['within_days']) ? (int) $args['within_days'] : null;
+                if ($withinDays !== null) {
+                    $withinDays = max(1, min(3650, $withinDays));
+                }
+                // Time windows only apply to positive engagement (opened/clicked), not non-* audiences
+                if ($withinDays !== null && ! in_array($audience, ['openers', 'clickers'], true)) {
+                    $withinDays = null;
+                }
+
+                $rules = SegmentRuleEvaluator::validate(
+                    SegmentRuleEvaluator::campaignAudienceRules((int) $campaign->id, $audience, $withinDays),
+                    (int) $workspace->id,
+                );
+            } catch (\Illuminate\Validation\ValidationException $e) {
+                throw new AssistantTranslationException(
+                    'Could not build segment rules for that campaign.',
+                    collect($e->errors())->flatten()->first() ?: null,
+                );
+            }
+
+            $summaryLabel = match ($audience) {
+                'openers' => $withinDays ? "openers in the last {$withinDays} days" : 'openers',
+                'non_openers' => 'non-openers',
+                'clickers' => $withinDays ? "clickers in the last {$withinDays} days" : 'clickers (link clicks)',
+                'non_clickers' => 'non-clickers',
+                'received' => 'recipients',
+            };
+            $defaultName = match ($audience) {
+                'openers' => $withinDays
+                    ? "Opened last {$withinDays}d — ".$campaign->name
+                    : 'Openers — '.$campaign->name,
+                'non_openers' => 'Non-openers — '.$campaign->name,
+                'clickers' => $withinDays
+                    ? "Clicked last {$withinDays}d — ".$campaign->name
+                    : 'Clickers — '.$campaign->name,
+                'non_clickers' => 'Non-clickers — '.$campaign->name,
+                'received' => 'Recipients — '.$campaign->name,
+            };
+            $description = match ($audience) {
+                'openers' => $withinDays
+                    ? "Contacts who opened “{$campaign->name}” in the last {$withinDays} days."
+                    : 'Contacts who received “'.$campaign->name.'” and opened it.',
+                'non_openers' => 'Contacts who received “'.$campaign->name.'” but did not open it.',
+                'clickers' => $withinDays
+                    ? "Contacts who clicked a link in “{$campaign->name}” in the last {$withinDays} days."
+                    : 'Contacts who received “'.$campaign->name.'” and clicked a link.',
+                'non_clickers' => 'Contacts who received “'.$campaign->name.'” but did not click a link.',
+                'received' => 'Contacts who received “'.$campaign->name.'”.',
+            };
+        } elseif ($conditionType === 'engagement_window') {
+            $event = strtolower((string) ($args['event'] ?? 'open'));
+            $operator = strtolower((string) ($args['operator'] ?? 'did'));
+            $withinDays = isset($args['within_days']) ? (int) $args['within_days'] : 30;
+            if (! in_array($event, ['open', 'click'], true)) {
+                $event = 'open';
+            }
+            if (! in_array($operator, ['did', 'never'], true)) {
+                $operator = 'did';
+            }
+            $condition = [
+                'type' => 'engagement_window',
+                'event' => $event,
+                'operator' => $operator,
+            ];
+            if ($operator === 'did') {
+                $condition['within_days'] = max(1, min(3650, $withinDays));
+            }
+            try {
+                $rules = SegmentRuleEvaluator::validate([
+                    'match' => 'all',
+                    'conditions' => [$condition],
+                ], (int) $workspace->id);
+            } catch (\Illuminate\Validation\ValidationException $e) {
+                throw new AssistantTranslationException(
+                    'Could not build that engagement segment.',
+                    collect($e->errors())->flatten()->first() ?: null,
+                );
+            }
+            if ($operator === 'never') {
+                $summaryLabel = $event === 'click' ? 'never-clicked contacts' : 'never-opened contacts';
+                $defaultName = $event === 'click' ? 'Never clicked' : 'Never opened';
+                $description = $event === 'click'
+                    ? 'Contacts who have never clicked a link.'
+                    : 'Contacts who have never opened an email.';
+            } else {
+                $days = (int) $condition['within_days'];
+                $summaryLabel = $event === 'click'
+                    ? "contacts who clicked in the last {$days} days"
+                    : "contacts who opened in the last {$days} days";
+                $defaultName = $event === 'click'
+                    ? "Clicked last {$days} days"
+                    : "Opened last {$days} days";
+                $description = $event === 'click'
+                    ? "Contacts who clicked a link in the last {$days} days."
+                    : "Contacts who opened an email in the last {$days} days.";
+            }
+        } elseif ($conditionType === 'subscribed') {
+            $withinDays = isset($args['within_days']) ? (int) $args['within_days'] : 7;
+            $withinDays = max(1, min(3650, $withinDays));
+            try {
+                $rules = SegmentRuleEvaluator::validate([
+                    'match' => 'all',
+                    'conditions' => [[
+                        'type' => 'subscribed',
+                        'within_days' => $withinDays,
+                    ]],
+                ], (int) $workspace->id);
+            } catch (\Illuminate\Validation\ValidationException $e) {
+                throw new AssistantTranslationException(
+                    'Could not build that subscribed segment.',
+                    collect($e->errors())->flatten()->first() ?: null,
+                );
+            }
+            $summaryLabel = "contacts subscribed in the last {$withinDays} days";
+            $defaultName = "Subscribed last {$withinDays} days";
+            $description = "Contacts who subscribed in the last {$withinDays} days.";
+        } elseif ($conditionType === 'tag') {
+            $tagName = trim((string) ($args['tag_name'] ?? ''));
+            $tagIds = $args['tag_ids'] ?? null;
+            if ((! is_array($tagIds) || $tagIds === []) && $tagName === '') {
+                throw new AssistantTranslationException(
+                    'Which tag should this segment include?',
+                    'Example: “Create a segment for contacts with tag VIP”.',
+                );
+            }
+            if ((! is_array($tagIds) || $tagIds === []) && $tagName !== '') {
+                $tag = $workspace->contactTags()
+                    ->whereRaw('LOWER(name) = ?', [mb_strtolower($tagName)])
+                    ->first();
+                if (! $tag) {
+                    $tag = $workspace->contactTags()
+                        ->where('name', 'like', '%'.$tagName.'%')
+                        ->orderBy('name')
+                        ->first();
+                }
+                if (! $tag) {
+                    throw new AssistantTranslationException(
+                        "I couldn’t find a tag matching “{$tagName}”.",
+                        'Check the tag name in Tags, then try again.',
+                    );
+                }
+                $tagIds = [$tag->id];
+                $tagName = $tag->name;
+            }
+            try {
+                $rules = SegmentRuleEvaluator::validate([
+                    'match' => 'all',
+                    'conditions' => [[
+                        'type' => 'tag',
+                        'operator' => 'has_any',
+                        'tag_ids' => array_map('intval', (array) $tagIds),
+                    ]],
+                ], (int) $workspace->id);
+            } catch (\Illuminate\Validation\ValidationException $e) {
+                throw new AssistantTranslationException(
+                    'Could not build that tag segment.',
+                    collect($e->errors())->flatten()->first() ?: null,
+                );
+            }
+            $label = $tagName !== '' ? $tagName : 'selected tags';
+            $summaryLabel = "contacts with tag “{$label}”";
+            $defaultName = 'Tag — '.$label;
+            $description = "Contacts who have any of: {$label}.";
+        } else {
             throw new AssistantTranslationException(
-                'Could not build non-openers segment rules for that campaign.',
-                collect($e->errors())->flatten()->first() ?: null,
+                'What should this segment include?',
+                'Examples: “create a segment for clickers of the last campaign”, “non-openers for the last campaign”, “opened in the last 30 days”, “subscribed in the last 7 days”, or “contacts with tag VIP”.',
             );
         }
 
         $baseName = trim((string) ($args['name'] ?? ''));
         if ($baseName === '') {
-            $baseName = 'Non-openers — '.$campaign->name;
+            $baseName = $defaultName;
         }
         $baseName = mb_substr($baseName, 0, 255);
         $name = $this->uniqueSegmentName($workspace, $baseName);
 
         $segment = $workspace->segments()->create([
             'name' => $name,
-            'description' => 'Contacts who received “'.$campaign->name.'” but did not open it.',
+            'description' => mb_substr($description, 0, 500),
             'rules' => $rules,
         ]);
 
@@ -1687,36 +1937,47 @@ class AssistantQueryExecutor
         ]);
         $count = CampaignAudience::count($probe);
 
-        AssistantReportContext::put($workspace, $user, [
-            'type' => 'non_openers',
-            'campaign_id' => $campaign->id,
-            'campaign_name' => $campaign->name,
+        $ctx = [
+            'type' => 'segment_created',
+            'audience' => $audience !== '' ? $audience : $conditionType,
             'count' => $count,
             'segment_id' => $segment->id,
-        ]);
+        ];
+        if ($campaign) {
+            $ctx['campaign_id'] = $campaign->id;
+            $ctx['campaign_name'] = $campaign->name;
+        }
+        AssistantReportContext::put($workspace, $user, $ctx);
 
-        return [
+        $answer = sprintf(
+            'Created segment “%s” for %s (%s contact%s).',
+            $segment->name,
+            $summaryLabel.($campaign ? ' of “'.$campaign->name.'”' : ''),
+            number_format($count),
+            $count === 1 ? '' : 's',
+        );
+
+        $result = [
             'type' => 'segment_created',
             'segment' => [
                 'id' => $segment->id,
                 'name' => $segment->name,
             ],
-            'campaign' => [
-                'id' => $campaign->id,
-                'name' => $campaign->name,
-            ],
             'recipients' => $count,
-            'answer' => sprintf(
-                'Created segment “%s” for non-openers of “%s” (%s contact%s).',
-                $segment->name,
-                $campaign->name,
-                number_format($count),
-                $count === 1 ? '' : 's',
-            ),
+            'answer' => $answer,
             'links' => [
                 ['label' => 'Open Segments', 'path' => '/workspaces/'.$workspace->id.'/segments'],
             ],
         ];
+        if ($campaign) {
+            $result['campaign'] = [
+                'id' => $campaign->id,
+                'name' => $campaign->name,
+            ];
+            $result['audience'] = $audience;
+        }
+
+        return $result;
     }
 
     private function uniqueSegmentName(Workspace $workspace, string $baseName): string

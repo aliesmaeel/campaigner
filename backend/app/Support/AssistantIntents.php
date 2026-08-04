@@ -36,7 +36,15 @@ class AssistantIntents
 
     public const LIST_CAMPAIGNS = 'list_campaigns';
 
+    public const CREATE_SEGMENT = 'create_segment';
+
+    /** @deprecated Use CREATE_SEGMENT — kept for older model responses */
     public const CREATE_SEGMENT_NON_OPENERS = 'create_segment_non_openers';
+
+    public const ASSISTANT_HELP = 'assistant_help';
+
+    /** Free-form Gemini text when no workspace tool applies */
+    public const ASSISTANT_REPLY = 'assistant_reply';
 
     /** @return list<string> */
     public static function all(): array
@@ -58,7 +66,10 @@ class AssistantIntents
             self::GET_TOP_OPENERS,
             self::GET_TOP_LINKS,
             self::LIST_CAMPAIGNS,
+            self::CREATE_SEGMENT,
             self::CREATE_SEGMENT_NON_OPENERS,
+            self::ASSISTANT_HELP,
+            self::ASSISTANT_REPLY,
         ];
     }
 
@@ -114,22 +125,50 @@ class AssistantIntents
                 ],
             ],
             [
-                'name' => self::CREATE_SEGMENT_NON_OPENERS,
-                'description' => 'Create a saved segment of contacts who received a campaign but did not open it. Use for “create a segment for non-openers”, “segment of people who didn’t open”, or follow-ups like “create a segment for them” after a non-openers answer. Prefer this over get_non_openers when the user wants a segment created.',
+                'name' => self::CREATE_SEGMENT,
+                'description' => 'Create a saved segment using the same condition types as the Segments UI. Use whenever the user asks to create/make/save a segment — including openers, non-openers, clickers (link clickers), non-clickers, everyone who received a campaign, opened/clicked in the last N days, never opened/clicked, recently subscribed, or has a tag. Also use for “create a segment for them” after a report answer. Prefer this over get_non_openers when they want a segment created.',
                 'parameters' => [
                     'type' => 'object',
                     'properties' => [
+                        'audience' => [
+                            'type' => 'string',
+                            'description' => 'Campaign-scoped audience. Prefer for “clickers”, “openers”, “non-openers”, “who clicked”, “who didn’t open”, “recipients”.',
+                            'enum' => ['openers', 'non_openers', 'clickers', 'non_clickers', 'received'],
+                        ],
+                        'condition_type' => [
+                            'type' => 'string',
+                            'description' => 'Non-campaign-specific condition when audience is not used.',
+                            'enum' => ['engagement_window', 'subscribed', 'tag'],
+                        ],
+                        'event' => [
+                            'type' => 'string',
+                            'description' => 'For engagement_window: open or click',
+                            'enum' => ['open', 'click'],
+                        ],
+                        'operator' => [
+                            'type' => 'string',
+                            'description' => 'For engagement_window: did (within_days) or never',
+                            'enum' => ['did', 'never'],
+                        ],
+                        'within_days' => [
+                            'type' => 'integer',
+                            'description' => 'Days window for engagement_window (did), subscribed, or campaign openers/clickers (e.g. opened this campaign in the last 3 days)',
+                        ],
+                        'tag_name' => [
+                            'type' => 'string',
+                            'description' => 'Tag name for condition_type=tag',
+                        ],
                         'campaign_id' => ['type' => 'integer'],
                         'campaign_name' => ['type' => 'string'],
                         'use_latest' => ['type' => 'boolean'],
                         'list_index' => ['type' => 'integer'],
-                        'use_last_non_openers' => [
+                        'use_last_audience' => [
                             'type' => 'boolean',
-                            'description' => 'True when the user refers to the previous non-openers result (“them”, “those people”)',
+                            'description' => 'True when the user refers to the previous report result (“them”, “those people”)',
                         ],
                         'name' => [
                             'type' => 'string',
-                            'description' => 'Optional segment name; default is Non-openers — {campaign}',
+                            'description' => 'Optional segment name',
                         ],
                     ],
                 ],
@@ -378,31 +417,36 @@ class AssistantIntents
                     'properties' => (object) [],
                 ],
             ],
+            [
+                'name' => self::ASSISTANT_HELP,
+                'description' => 'Friendly welcome / capabilities overview. Prefer for “what can you do?” product capability lists. For casual greetings you may also reply in plain text instead of calling a function.',
+                'parameters' => [
+                    'type' => 'object',
+                    'properties' => (object) [],
+                ],
+            ],
         ];
     }
 
     public static function systemPrompt(): string
     {
-        return 'You translate workspace questions into exactly one function call. '
-            .'Only use the provided functions. Prefer campaign_id when known. '
-            .'If the user says "last" or "latest" campaign, set use_latest=true. '
-            .'For who opened the most / top openers / email of the person who opened the most campaigns, use get_top_openers (not get_campaign_engagement). '
-            .'To create a segment of non-openers (or “segment for them” after a non-openers answer), use create_segment_non_openers — not get_non_openers. '
-            .'For most clickable / most clicked / top links in campaigns, use get_top_links (not get_campaign_engagement). '
-            .'For listing recent campaign names (e.g. last 3 campaigns), use list_campaigns. '
-            .'When the user says “campaign number 1” / “the first one” after a list, set list_index (1-based), not campaign_id. '
-            .'For CSV/export of campaign recipients, opens, or non-openers, use export_campaign_recipients (not segment export). '
-            .'Only use export_segment_engagement when the user names a segment. '
-            .'To add/create a contact, use create_contact and fill any fields present in the message. '
-            .'If they name a workspace for the new contact, set workspace_name (or use_current_workspace=true for this/current). '
-            .'Do not set workspace_id or workspace_name from context — only when the user explicitly names a workspace. '
-            .'Never invent a workspace name. '
-            .'To create a tag, use create_tag. To tag a contact, use attach_contact_tag. '
-            .'For current plan / subscription details, use get_billing_plan. '
-            .'For next payment date or amount, use get_next_payment. '
-            .'When the user asks how to do something (create a campaign, import contacts, set up email, etc.), use guide_howto with the closest topic. '
-            .'When the user asks for a list of their workspaces or workspace names, use list_workspaces. '
-            .'When the user asks which workspace THIS chat is using, or why you did not ask for a workspace, use explain_workspace — never billing intents. '
-            .'Never invent IDs or email addresses. If the message is unrelated to supported intents, do not call a function.';
+        return 'You are the SwiftCampaign workspace assistant. '
+            .'When the user wants a product action (reports, segments, contacts, tags, billing, how-tos, workspaces), call exactly one of the provided functions. '
+            .'Prefer campaign_id when known. If they say "last" or "latest" campaign, set use_latest=true. '
+            .'For who opened the most / top openers, use get_top_openers. '
+            .'To create a segment, use create_segment — not get_non_openers. '
+            .'For most clicked links, use get_top_links. '
+            .'For listing campaigns, use list_campaigns. “Campaign number 1” → list_index (1-based). '
+            .'For CSV/export of campaign recipients, use export_campaign_recipients. '
+            .'Only use export_segment_engagement when they name a segment. '
+            .'For contacts/tags use create_contact, create_tag, attach_contact_tag. '
+            .'Do not invent workspace names or IDs from context. '
+            .'For plan/payment use get_billing_plan / get_next_payment. '
+            .'For how-to steps use guide_howto. '
+            .'For listing workspaces use list_workspaces; for which workspace this chat uses, explain_workspace. '
+            .'IMPORTANT: If no function fits (greetings, general knowledge, “what time is it?”, jokes, or anything outside workspace tools), '
+            .'do NOT force a function call. Reply in plain text, briefly and helpfully (a few sentences). '
+            .'Never claim you created/updated data, sent email, or changed billing unless you called a function that does that. '
+            .'You may gently steer back to product help when relevant.';
     }
 }

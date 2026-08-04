@@ -101,7 +101,7 @@ function formatHowtoSteps(howto) {
  * Floating statistics assistant — bottom-right launcher + chat panel.
  * Conversation is persisted per workspace so it survives Layout remounts on navigation.
  */
-export default function ReportsAssistant({ workspaceId, enabled }) {
+export default function ReportsAssistant({ workspaceId, workspaceName, enabled, readOnlyDemo = false }) {
   const initial = loadAssistantChat(workspaceId);
   const [open, setOpen] = useState(initial.open);
   const [question, setQuestion] = useState(initial.question);
@@ -217,6 +217,13 @@ export default function ReportsAssistant({ workspaceId, enabled }) {
     if (!q || busy || !enabled || !workspaceId) return;
     setQuestion('');
     push('user', q);
+    if (readOnlyDemo) {
+      push(
+        'assistant',
+        'The workspace assistant isn’t available in demo mode.\n\nCreate a free account to ask about reports, segments, billing, and more.',
+      );
+      return;
+    }
     setBusy(true);
     try {
       const res = await axios.post(
@@ -260,10 +267,12 @@ export default function ReportsAssistant({ workspaceId, enabled }) {
       clearInterval(pollRef.current);
       pollRef.current = null;
     }
-    try {
-      await axios.delete(`${API_BASE}/workspaces/${workspaceId}/assistant/pending`, { headers: headers() });
-    } catch {
-      /* ignore */
+    if (!readOnlyDemo) {
+      try {
+        await axios.delete(`${API_BASE}/workspaces/${workspaceId}/assistant/pending`, { headers: headers() });
+      } catch {
+        /* ignore */
+      }
     }
     clearAssistantChat(workspaceId, { keepOpen: true });
     setMessages([]);
@@ -319,7 +328,11 @@ export default function ReportsAssistant({ workspaceId, enabled }) {
             <div>
               <div style={{ fontWeight: 700, fontSize: 14 }}>Workspace assistant</div>
               <div style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 2 }}>
-                Uses this workspace · billing, how-tos, reports
+                {readOnlyDemo
+                  ? 'Demo preview · sign up to use the assistant'
+                  : workspaceName
+                    ? `Using “${workspaceName}” · billing, how-tos, reports`
+                    : 'Uses this workspace · billing, how-tos, reports'}
               </div>
             </div>
             <div style={{ display: 'inline-flex', gap: 6 }}>
@@ -360,8 +373,11 @@ export default function ReportsAssistant({ workspaceId, enabled }) {
             {messages.length === 0 ? (
               <>
                 <p style={{ margin: 0, fontSize: 13, color: 'var(--text-muted)', lineHeight: 1.45 }}>
-                  Ask about your plan, next payment, how to do something, or reports. Enter sends, Shift+Enter adds a new line.
+                  {readOnlyDemo
+                    ? 'This is a preview of the workspace assistant. Sign up for a free account to ask questions about reports, segments, billing, and more.'
+                    : 'Ask about your plan, next payment, how to do something, or reports. Enter sends, Shift+Enter adds a new line.'}
                 </p>
+                {!readOnlyDemo && (
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
                   {EXAMPLES.map((ex) => (
                     <button
@@ -376,6 +392,7 @@ export default function ReportsAssistant({ workspaceId, enabled }) {
                     </button>
                   ))}
                 </div>
+                )}
               </>
             ) : (
               messages.map((m) => (

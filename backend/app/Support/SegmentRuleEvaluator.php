@@ -26,20 +26,51 @@ class SegmentRuleEvaluator
      */
     public static function nonOpenersRules(int $campaignId): array
     {
+        return self::campaignAudienceRules($campaignId, 'non_openers');
+    }
+
+    /**
+     * Built-in campaign audience rules (received + optional open/click engagement).
+     *
+     * @param  'received'|'openers'|'non_openers'|'clickers'|'non_clickers'  $audience
+     * @return array{match: string, conditions: list<array<string, mixed>>}
+     */
+    public static function campaignAudienceRules(int $campaignId, string $audience, ?int $withinDays = null): array
+    {
+        $conditions = [
+            [
+                'type' => 'campaign_received',
+                'campaign_id' => $campaignId,
+            ],
+        ];
+
+        $engagement = match ($audience) {
+            'received' => null,
+            'openers' => ['event' => self::EVENT_OPEN, 'operator' => self::OPERATOR_DID],
+            'non_openers' => ['event' => self::EVENT_OPEN, 'operator' => self::OPERATOR_DID_NOT],
+            'clickers' => ['event' => self::EVENT_CLICK, 'operator' => self::OPERATOR_DID],
+            'non_clickers' => ['event' => self::EVENT_CLICK, 'operator' => self::OPERATOR_DID_NOT],
+            default => throw ValidationException::withMessages([
+                'audience' => 'Unknown campaign audience type.',
+            ]),
+        };
+
+        if ($engagement !== null) {
+            $condition = [
+                'type' => 'campaign_engagement',
+                'campaign_id' => $campaignId,
+                'event' => $engagement['event'],
+                'operator' => $engagement['operator'],
+            ];
+            if ($withinDays !== null && $engagement['operator'] === self::OPERATOR_DID) {
+                $condition['within_days'] = $withinDays;
+            }
+            $conditions[] = $condition;
+        }
+
         return [
             'match' => 'all',
-            'conditions' => [
-                [
-                    'type' => 'campaign_received',
-                    'campaign_id' => $campaignId,
-                ],
-                [
-                    'type' => 'campaign_engagement',
-                    'campaign_id' => $campaignId,
-                    'event' => self::EVENT_OPEN,
-                    'operator' => self::OPERATOR_DID_NOT,
-                ],
-            ],
+            'conditions' => $conditions,
         ];
     }
 
@@ -211,7 +242,22 @@ class SegmentRuleEvaluator
             'campaign_id' => $campaignId,
             'event' => $event,
             'operator' => $operator,
+            ...((isset($condition['within_days']) && $operator === self::OPERATOR_DID)
+                ? ['within_days' => self::normalizeWithinDays($condition['within_days'], $prefix)]
+                : []),
         ];
+    }
+
+    private static function normalizeWithinDays(mixed $value, string $prefix): int
+    {
+        $withinDays = is_numeric($value) ? (int) $value : 0;
+        if ($withinDays < 1 || $withinDays > 3650) {
+            throw ValidationException::withMessages([
+                "{$prefix}.within_days" => 'within_days must be between 1 and 3650.',
+            ]);
+        }
+
+        return $withinDays;
     }
 
     /**
@@ -236,11 +282,7 @@ class SegmentRuleEvaluator
         }
 
         if ($operator === self::OPERATOR_DID) {
-            if ($withinDays === null || $withinDays < 1 || $withinDays > 3650) {
-                throw ValidationException::withMessages([
-                    "{$prefix}.within_days" => 'within_days must be between 1 and 3650.',
-                ]);
-            }
+            $withinDays = self::normalizeWithinDays($withinDays, $prefix);
         }
 
         $normalized = [
@@ -353,8 +395,9 @@ class SegmentRuleEvaluator
     private static function applyCampaignEngagement(Builder $query, array $condition, int $workspaceId): void
     {
         $exists = ($condition['operator'] ?? '') === self::OPERATOR_DID;
+        $withinDays = isset($condition['within_days']) ? (int) $condition['within_days'] : null;
 
-        $callback = function ($sub) use ($condition, $workspaceId) {
+        $callback = function ($sub) use ($condition, $workspaceId, $withinDays) {
             $sub->select(DB::raw(1))
                 ->from('email_engagement_events')
                 ->whereColumn('email_engagement_events.contact_id', 'contacts.id')
@@ -362,6 +405,10 @@ class SegmentRuleEvaluator
                 ->where('email_engagement_events.event_type', $condition['event'])
                 ->where('email_engagement_events.sendable_type', 'campaign')
                 ->where('email_engagement_events.sendable_id', (int) $condition['campaign_id']);
+
+            if ($withinDays !== null && $withinDays > 0) {
+                $sub->where('email_engagement_events.occurred_at', '>=', now()->subDays($withinDays));
+            }
         };
 
         if ($exists) {

@@ -491,8 +491,10 @@ const Layout = ({ children, title }) => {
         </main>
         <OnboardingHost workspaceCount={workspaceCount} />
         <ReportsAssistant
-          workspaceId={wsId}
-          enabled={!isSalesOnly && (demoMode || can('assistant.use'))}
+          workspaceId={workspaceId}
+          workspaceName={workspaceId ? (workspace?.name || null) : null}
+          enabled={!isSalesOnly && Boolean(workspaceId) && (demoMode || can('assistant.use'))}
+          readOnlyDemo={demoMode}
         />
       </div>
     </div>

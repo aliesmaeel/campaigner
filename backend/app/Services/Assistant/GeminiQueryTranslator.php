@@ -24,17 +24,18 @@ class GeminiQueryTranslator implements QueryTranslationService
     {
         if (! $this->isAvailable()) {
             throw new AssistantTranslationException(
-                'The statistics assistant is not configured (missing Gemini API key).',
-                'Set GEMINI_API_KEY, or set ASSISTANT_DRIVER=heuristic for keyword matching.',
+                'The AI assistant isn’t configured right now.',
+                'Try again later, or ask a clearer question like “What is my current plan?”.',
                 503,
             );
         }
 
         $question = trim($question);
         if ($question === '') {
-            throw new AssistantTranslationException(
-                'Ask a question about campaign engagement, non-openers, comparisons, or segment exports.',
-            );
+            return [
+                'intent' => AssistantIntents::ASSISTANT_HELP,
+                'args' => [],
+            ];
         }
 
         $model = (string) config('services.assistant.gemini.model', 'gemini-flash-latest');
@@ -45,9 +46,12 @@ class GeminiQueryTranslator implements QueryTranslationService
         $url = "{$base}/models/{$model}:generateContent?key=".urlencode($key);
 
         $wsName = trim((string) ($workspace->name ?? ''));
+        $tz = (string) config('app.timezone', 'UTC');
+        $now = now()->timezone($tz);
         $context = 'Current workspace id: '.$workspace->id
             .($wsName !== '' ? "; name: {$wsName}" : '')
-            .'. All create/report actions apply only to this workspace.';
+            .'. All create/report actions apply only to this workspace. '
+            ."Server time now: {$now->toDayDateTimeString()} ({$tz}).";
 
         $payload = [
             'systemInstruction' => [
@@ -64,13 +68,13 @@ class GeminiQueryTranslator implements QueryTranslationService
             ],
             'toolConfig' => [
                 'functionCallingConfig' => [
-                    // AUTO: do not force a random intent for follow-ups like “which workspace?”
+                    // AUTO: tools for product actions; plain text when nothing fits
                     'mode' => 'AUTO',
                 ],
             ],
             'generationConfig' => [
-                'temperature' => 0.1,
-                'maxOutputTokens' => 512,
+                'temperature' => 0.4,
+                'maxOutputTokens' => 1024,
             ],
         ];
 
@@ -82,11 +86,7 @@ class GeminiQueryTranslator implements QueryTranslationService
         } catch (\Throwable $e) {
             Log::warning('assistant.gemini.http_error', ['message' => $e->getMessage()]);
 
-            return $this->fallbackHeuristic(
-                $question,
-                $workspace,
-                'The AI translator timed out or could not be reached.',
-            );
+            return $this->fallbackHeuristic($question, $workspace, 'http_error');
         }
 
         if ($response->status() === 429 || ! $response->successful()) {
@@ -98,14 +98,20 @@ class GeminiQueryTranslator implements QueryTranslationService
             return $this->fallbackHeuristic(
                 $question,
                 $workspace,
-                $response->status() === 429
-                    ? 'Gemini quota or rate limit hit.'
-                    : 'Gemini returned an error.',
+                $response->status() === 429 ? 'rate_limit' : 'bad_response',
             );
         }
 
         $parts = data_get($response->json(), 'candidates.0.content.parts', []);
+        if (! is_array($parts)) {
+            $parts = [];
+        }
+
+        // Prefer a tool/function call when present
         foreach ($parts as $part) {
+            if (! is_array($part)) {
+                continue;
+            }
             $fc = $part['functionCall'] ?? $part['function_call'] ?? null;
             if (! is_array($fc) || empty($fc['name'])) {
                 continue;
@@ -128,26 +134,60 @@ class GeminiQueryTranslator implements QueryTranslationService
             return ['intent' => $intent, 'args' => $args];
         }
 
-        return $this->fallbackHeuristic(
-            $question,
-            $workspace,
-            'Gemini did not return a supported function call.',
-        );
+        // No tool → use Gemini's plain-text reply
+        $text = $this->extractTextReply($parts);
+        if ($text !== '') {
+            return [
+                'intent' => AssistantIntents::ASSISTANT_REPLY,
+                'args' => ['message' => $text],
+            ];
+        }
+
+        return $this->fallbackHeuristic($question, $workspace, 'empty_response');
+    }
+
+    /**
+     * @param  list<mixed>  $parts
+     */
+    private function extractTextReply(array $parts): string
+    {
+        $chunks = [];
+        foreach ($parts as $part) {
+            if (! is_array($part)) {
+                continue;
+            }
+            $text = $part['text'] ?? null;
+            if (is_string($text) && trim($text) !== '') {
+                $chunks[] = trim($text);
+            }
+        }
+
+        $combined = trim(implode("\n\n", $chunks));
+        if ($combined === '') {
+            return '';
+        }
+
+        // Keep replies bounded for the chat UI
+        return mb_substr($combined, 0, 4000);
     }
 
     /**
      * @return array{intent: string, args: array<string, mixed>}
      */
-    private function fallbackHeuristic(string $question, Workspace $workspace, string $reason): array
+    private function fallbackHeuristic(string $question, Workspace $workspace, ?string $reason = null): array
     {
         try {
             return $this->heuristic->translate($question, $workspace);
         } catch (AssistantTranslationException $e) {
-            throw new AssistantTranslationException(
-                $reason.' Try a clearer report question, or set ASSISTANT_DRIVER=heuristic.',
-                $e->suggestion,
-                503,
-            );
+            Log::info('assistant.gemini.fallback_help', [
+                'reason' => $reason,
+                'heuristic' => $e->getMessage(),
+            ]);
+
+            return [
+                'intent' => AssistantIntents::ASSISTANT_HELP,
+                'args' => [],
+            ];
         }
     }
 }

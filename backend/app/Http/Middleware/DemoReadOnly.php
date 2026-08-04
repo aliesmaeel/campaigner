@@ -35,7 +35,7 @@ class DemoReadOnly
         }
 
         if (in_array($request->method(), ['POST', 'PUT', 'PATCH', 'DELETE'], true)) {
-            if (!in_array($path, self::ALLOWED_MUTATIONS, true)) {
+            if (! $this->isAllowedMutation($request, $path)) {
                 return response()->json(['message' => 'Demo mode is read-only'], 403);
             }
         }
@@ -55,5 +55,10 @@ class DemoReadOnly
     private function isAllowedBillingRead(Request $request, string $path): bool
     {
         return $request->isMethod('GET') && $path === 'api/billing/status';
+    }
+
+    private function isAllowedMutation(Request $request, string $path): bool
+    {
+        return in_array($path, self::ALLOWED_MUTATIONS, true);
     }
 }
