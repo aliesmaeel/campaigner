@@ -36,6 +36,8 @@ class AssistantIntents
 
     public const LIST_CAMPAIGNS = 'list_campaigns';
 
+    public const CREATE_SEGMENT_NON_OPENERS = 'create_segment_non_openers';
+
     /** @return list<string> */
     public static function all(): array
     {
@@ -56,6 +58,7 @@ class AssistantIntents
             self::GET_TOP_OPENERS,
             self::GET_TOP_LINKS,
             self::LIST_CAMPAIGNS,
+            self::CREATE_SEGMENT_NON_OPENERS,
         ];
     }
 
@@ -95,16 +98,38 @@ class AssistantIntents
             ],
             [
                 'name' => self::GET_NON_OPENERS,
-                'description' => 'Count contacts who received a campaign but did not open it.',
+                'description' => 'Count contacts who received a campaign but did not open it. Use only when the user wants a count or list — NOT when they ask to create a segment.',
                 'parameters' => [
                     'type' => 'object',
                     'properties' => [
                         'campaign_id' => ['type' => 'integer'],
                         'campaign_name' => ['type' => 'string'],
                         'use_latest' => ['type' => 'boolean'],
+                        'list_index' => ['type' => 'integer'],
                         'include_sample' => [
                             'type' => 'boolean',
                             'description' => 'If true, include a small sample of non-opener emails',
+                        ],
+                    ],
+                ],
+            ],
+            [
+                'name' => self::CREATE_SEGMENT_NON_OPENERS,
+                'description' => 'Create a saved segment of contacts who received a campaign but did not open it. Use for “create a segment for non-openers”, “segment of people who didn’t open”, or follow-ups like “create a segment for them” after a non-openers answer. Prefer this over get_non_openers when the user wants a segment created.',
+                'parameters' => [
+                    'type' => 'object',
+                    'properties' => [
+                        'campaign_id' => ['type' => 'integer'],
+                        'campaign_name' => ['type' => 'string'],
+                        'use_latest' => ['type' => 'boolean'],
+                        'list_index' => ['type' => 'integer'],
+                        'use_last_non_openers' => [
+                            'type' => 'boolean',
+                            'description' => 'True when the user refers to the previous non-openers result (“them”, “those people”)',
+                        ],
+                        'name' => [
+                            'type' => 'string',
+                            'description' => 'Optional segment name; default is Non-openers — {campaign}',
                         ],
                     ],
                 ],
@@ -362,6 +387,7 @@ class AssistantIntents
             .'Only use the provided functions. Prefer campaign_id when known. '
             .'If the user says "last" or "latest" campaign, set use_latest=true. '
             .'For who opened the most / top openers / email of the person who opened the most campaigns, use get_top_openers (not get_campaign_engagement). '
+            .'To create a segment of non-openers (or “segment for them” after a non-openers answer), use create_segment_non_openers — not get_non_openers. '
             .'For most clickable / most clicked / top links in campaigns, use get_top_links (not get_campaign_engagement). '
             .'For listing recent campaign names (e.g. last 3 campaigns), use list_campaigns. '
             .'When the user says “campaign number 1” / “the first one” after a list, set list_index (1-based), not campaign_id. '

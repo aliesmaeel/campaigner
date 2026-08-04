@@ -17,6 +17,7 @@ use App\Support\AssistantCampaignContext;
 use App\Support\AssistantHowToGuides;
 use App\Support\AssistantIntents;
 use App\Support\AssistantPendingAction;
+use App\Support\AssistantReportContext;
 use App\Support\AssistantWorkspaceResolver;
 use App\Support\CampaignAudience;
 use App\Support\ContactFieldExtractor;
@@ -47,6 +48,7 @@ class AssistantQueryExecutor
         return match ($intent) {
             AssistantIntents::GET_CAMPAIGN_ENGAGEMENT => $this->getCampaignEngagement($args, $workspace, $user),
             AssistantIntents::GET_NON_OPENERS => $this->getNonOpeners($args, $workspace, $user),
+            AssistantIntents::CREATE_SEGMENT_NON_OPENERS => $this->createSegmentNonOpeners($args, $workspace, $user),
             AssistantIntents::GET_TOP_OPENERS => $this->getTopOpeners($args, $workspace, $user),
             AssistantIntents::GET_TOP_LINKS => $this->getTopLinks($args, $workspace, $user),
             AssistantIntents::LIST_CAMPAIGNS => $this->listCampaigns($args, $workspace, $user),
@@ -1589,6 +1591,13 @@ class AssistantQueryExecutor
             $sample = $query->orderBy('id')->limit(10)->pluck('email')->all();
         }
 
+        AssistantReportContext::put($workspace, $user, [
+            'type' => 'non_openers',
+            'campaign_id' => $campaign->id,
+            'campaign_name' => $campaign->name,
+            'count' => $count,
+        ]);
+
         return [
             'type' => 'non_openers',
             'campaign' => [
@@ -1598,12 +1607,133 @@ class AssistantQueryExecutor
             'recipients' => $count,
             'sample_emails' => $sample,
             'answer' => sprintf(
-                '%s: %s contact%s received the email but did not open it.',
+                '%s: %s contact%s received the email but did not open it.%s',
+                $campaign->name,
+                number_format($count),
+                $count === 1 ? '' : 's',
+                $count > 0 ? ' Say “create a segment for them” if you want to save this audience.' : '',
+            ),
+        ];
+    }
+
+    /**
+     * @param  array<string, mixed>  $args
+     * @return array<string, mixed>
+     */
+    private function createSegmentNonOpeners(array $args, Workspace $workspace, User $user): array
+    {
+        $campaign = null;
+
+        if (! empty($args['use_last_non_openers'])) {
+            $ctx = AssistantReportContext::get($workspace, $user);
+            if (($ctx['type'] ?? null) === 'non_openers' && ! empty($ctx['campaign_id'])) {
+                $campaign = Campaign::query()
+                    ->where('workspace_id', $workspace->id)
+                    ->where('id', (int) $ctx['campaign_id'])
+                    ->first();
+            }
+            if (! $campaign) {
+                throw new AssistantTranslationException(
+                    'I don’t have a recent non-openers result to turn into a segment.',
+                    'Ask “who didn’t open my last campaign?” first, or say “create a non-openers segment for the last campaign”.',
+                );
+            }
+        } else {
+            $resolveArgs = $args;
+            if (empty($args['campaign_id']) && empty($args['campaign_name']) && empty($args['list_index'])) {
+                $resolveArgs['use_latest'] = true;
+            }
+            $campaign = $this->resolveCampaign($resolveArgs, $workspace, $user);
+        }
+
+        if ($campaign->status !== 'sent' && ! ((int) $campaign->sent_count > 0)) {
+            throw new AssistantTranslationException(
+                'Only sent campaigns can be used for a non-openers segment.',
+                'Pick a campaign that has already been sent.',
+            );
+        }
+
+        try {
+            $rules = SegmentRuleEvaluator::validate(
+                SegmentRuleEvaluator::nonOpenersRules((int) $campaign->id),
+                (int) $workspace->id,
+            );
+        } catch (\Illuminate\Validation\ValidationException $e) {
+            throw new AssistantTranslationException(
+                'Could not build non-openers segment rules for that campaign.',
+                collect($e->errors())->flatten()->first() ?: null,
+            );
+        }
+
+        $baseName = trim((string) ($args['name'] ?? ''));
+        if ($baseName === '') {
+            $baseName = 'Non-openers — '.$campaign->name;
+        }
+        $baseName = mb_substr($baseName, 0, 255);
+        $name = $this->uniqueSegmentName($workspace, $baseName);
+
+        $segment = $workspace->segments()->create([
+            'name' => $name,
+            'description' => 'Contacts who received “'.$campaign->name.'” but did not open it.',
+            'rules' => $rules,
+        ]);
+
+        $probe = new Campaign([
+            'workspace_id' => $workspace->id,
+            'audience_type' => 'rules',
+            'audience_tag_ids' => [],
+            'audience_segment_id' => null,
+            'audience_rules' => $rules,
+        ]);
+        $count = CampaignAudience::count($probe);
+
+        AssistantReportContext::put($workspace, $user, [
+            'type' => 'non_openers',
+            'campaign_id' => $campaign->id,
+            'campaign_name' => $campaign->name,
+            'count' => $count,
+            'segment_id' => $segment->id,
+        ]);
+
+        return [
+            'type' => 'segment_created',
+            'segment' => [
+                'id' => $segment->id,
+                'name' => $segment->name,
+            ],
+            'campaign' => [
+                'id' => $campaign->id,
+                'name' => $campaign->name,
+            ],
+            'recipients' => $count,
+            'answer' => sprintf(
+                'Created segment “%s” for non-openers of “%s” (%s contact%s).',
+                $segment->name,
                 $campaign->name,
                 number_format($count),
                 $count === 1 ? '' : 's',
             ),
+            'links' => [
+                ['label' => 'Open Segments', 'path' => '/workspaces/'.$workspace->id.'/segments'],
+            ],
         ];
+    }
+
+    private function uniqueSegmentName(Workspace $workspace, string $baseName): string
+    {
+        $name = $baseName;
+        $n = 2;
+        while ($workspace->segments()->whereRaw('LOWER(name) = ?', [mb_strtolower($name)])->exists()) {
+            $suffix = ' ('.$n.')';
+            $name = mb_substr($baseName, 0, 255 - mb_strlen($suffix)).$suffix;
+            $n++;
+            if ($n > 50) {
+                $name = mb_substr($baseName, 0, 200).' '.Str::lower(Str::random(6));
+                break;
+            }
+        }
+
+        return $name;
     }
 
     /**

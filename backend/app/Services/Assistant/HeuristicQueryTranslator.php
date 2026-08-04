@@ -250,6 +250,11 @@ class HeuristicQueryTranslator implements QueryTranslationService
             ];
         }
 
+        // Create segment before count — “create a segment for non-openers…” / “segment for them”
+        if ($createSegment = $this->createSegmentNonOpenersArgs($q)) {
+            return $createSegment;
+        }
+
         if ($this->matches($q, ['non-opener', 'non opener', 'nonopener', 'did not open', "didn't open", 'who didnt open', "who didn't open", 'not open'])) {
             return [
                 'intent' => AssistantIntents::GET_NON_OPENERS,
@@ -318,6 +323,59 @@ class HeuristicQueryTranslator implements QueryTranslationService
         }
 
         return null;
+    }
+
+    /**
+     * @return array{intent: string, args: array<string, mixed>}|null
+     */
+    private function createSegmentNonOpenersArgs(string $q): ?array
+    {
+        $wantsSegment = $this->matches($q, [
+            'create a segment', 'create segment', 'make a segment', 'make segment',
+            'save a segment', 'save segment', 'build a segment', 'new segment',
+            'segment for them', 'segment of them', 'segment those', 'segment for those',
+        ]) || (
+            $this->matches($q, ['segment'])
+            && $this->matches($q, ['create', 'make', 'save', 'build'])
+        );
+
+        if (! $wantsSegment) {
+            return null;
+        }
+
+        $nonOpeners = $this->matches($q, [
+            'non-opener', 'non opener', 'nonopener', 'did not open', "didn't open",
+            'who didnt open', "who didn't open", 'not open', 'non opens', 'never opened',
+        ]);
+
+        $refersToThem = $this->matches($q, [
+            'for them', 'of them', 'those people', 'those contacts', 'that group',
+            'those non', 'the non-opener', 'the non opener',
+        ]) || preg_match('/\b(?:segment|audience)\s+(?:for|of)\s+(?:them|those)\b/', $q);
+
+        if (! $nonOpeners && ! $refersToThem) {
+            return null;
+        }
+
+        $args = [];
+        if ($refersToThem && ! $this->matches($q, [
+            'last campaign', 'latest campaign', 'most recent campaign',
+            'campaign #', 'campaign number', 'campaign id', 'campaign no',
+        ]) && ! preg_match('/\bcampaign\s+\d+/', $q)) {
+            $args['use_last_non_openers'] = true;
+        } else {
+            $args = $this->campaignArgs($q);
+        }
+
+        if (preg_match('/\bnamed\s+[“"\']([^”"\']+)[”"\']/u', $q, $m)
+            || preg_match('/\bcalled\s+[“"\']([^”"\']+)[”"\']/u', $q, $m)) {
+            $args['name'] = trim($m[1]);
+        }
+
+        return [
+            'intent' => AssistantIntents::CREATE_SEGMENT_NON_OPENERS,
+            'args' => $args,
+        ];
     }
 
     /** @param  list<string>  $needles */

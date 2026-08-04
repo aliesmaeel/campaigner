@@ -75,6 +75,7 @@ class AssistantService
 
         $intent = (string) ($translated['intent'] ?? '');
         $args = is_array($translated['args'] ?? null) ? $translated['args'] : [];
+        [$intent, $args] = $this->normalizeCreateSegmentIntent($question, $intent, $args);
         $args['_raw'] = $question;
 
         if (! AssistantIntents::isValid($intent)) {
@@ -199,6 +200,10 @@ class AssistantService
             $this->assertPermission($workspace, $user, Permissions::TAGS_WRITE);
         }
 
+        if ($intent === AssistantIntents::CREATE_SEGMENT_NON_OPENERS) {
+            $this->assertPermission($workspace, $user, Permissions::SEGMENTS_WRITE);
+        }
+
         if ($intent === AssistantIntents::ATTACH_CONTACT_TAG) {
             $this->assertPermission($workspace, $user, Permissions::CONTACTS_WRITE);
             $this->assertPermission($workspace, $user, Permissions::TAGS_WRITE);
@@ -242,13 +247,65 @@ class AssistantService
 
     private function looksLikeReportQuestion(string $lower): bool
     {
-        foreach (['export', 'csv', 'open rate', 'click rate', 'non-opener', 'non opener', 'compare', 'engagement', 'how did'] as $n) {
+        foreach (['export', 'csv', 'open rate', 'click rate', 'non-opener', 'non opener', 'compare', 'engagement', 'how did', 'create a segment', 'segment for'] as $n) {
             if (str_contains($lower, $n)) {
                 return true;
             }
         }
 
         return false;
+    }
+
+    /**
+     * Prefer create_segment_non_openers when the user clearly asked to create a segment
+     * (Gemini may still call get_non_openers).
+     *
+     * @param  array<string, mixed>  $args
+     * @return array{0: string, 1: array<string, mixed>}
+     */
+    private function normalizeCreateSegmentIntent(string $question, string $intent, array $args): array
+    {
+        $q = mb_strtolower($question);
+        $wantsSegment = str_contains($q, 'segment') && (
+            str_contains($q, 'create')
+            || str_contains($q, 'make')
+            || str_contains($q, 'save')
+            || str_contains($q, 'build')
+        );
+        if (! $wantsSegment) {
+            return [$intent, $args];
+        }
+
+        $nonOpeners = str_contains($q, 'non-opener')
+            || str_contains($q, 'non opener')
+            || str_contains($q, 'nonopener')
+            || str_contains($q, 'did not open')
+            || str_contains($q, "didn't open")
+            || str_contains($q, 'didnt open')
+            || str_contains($q, 'not open')
+            || str_contains($q, 'never opened');
+
+        $refersToThem = (bool) preg_match('/\b(?:for|of)\s+(?:them|those)\b/', $q)
+            || str_contains($q, 'those people')
+            || str_contains($q, 'those contacts')
+            || str_contains($q, 'that group');
+
+        if (! $nonOpeners && ! $refersToThem) {
+            return [$intent, $args];
+        }
+
+        if ($intent === AssistantIntents::GET_NON_OPENERS || $intent === '' || ! AssistantIntents::isValid($intent)) {
+            $intent = AssistantIntents::CREATE_SEGMENT_NON_OPENERS;
+        } elseif ($intent !== AssistantIntents::CREATE_SEGMENT_NON_OPENERS) {
+            return [$intent, $args];
+        }
+
+        if ($refersToThem && ! $nonOpeners && empty($args['campaign_id']) && empty($args['campaign_name']) && empty($args['list_index'])) {
+            $args['use_last_non_openers'] = true;
+            unset($args['use_latest']);
+        }
+
+        return [$intent, $args];
     }
 
     private function looksLikeCreateContact(string $lower): bool
