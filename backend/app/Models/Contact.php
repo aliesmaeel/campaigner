@@ -25,6 +25,9 @@ class Contact extends Model
         'subscribed_at',
         'unsubscribed_at',
         'is_active',
+        'best_send_hour',
+        'best_send_hour_samples',
+        'best_send_hour_computed_at',
     ];
 
     protected $casts = [
@@ -33,6 +36,9 @@ class Contact extends Model
         'subscribed_at' => 'datetime',
         'unsubscribed_at' => 'datetime',
         'is_active' => 'boolean',
+        'best_send_hour' => 'integer',
+        'best_send_hour_samples' => 'integer',
+        'best_send_hour_computed_at' => 'datetime',
     ];
 
     public function workspace(): BelongsTo

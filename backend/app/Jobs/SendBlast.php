@@ -6,11 +6,13 @@ use App\Contracts\Sendable;
 use App\Models\Campaign;
 use App\Models\Contact;
 use App\Models\EmailSend;
+use App\Services\SendTimeOptimizationService;
 use App\Support\CampaignAudience;
 use App\Support\WorkspaceSending;
 use Illuminate\Bus\Batch;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Bus;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Log;
@@ -116,6 +118,10 @@ class SendBlast implements ShouldQueue
         $totalAudience = CampaignAudience::count($blast);
         $blast->update(['total_recipients' => $totalAudience]);
 
+        if ($blast instanceof Campaign && $blast->usesSendTimeOptimization()) {
+            return $this->optimizedContactChunkJobs($blast, $pendingQuery, $logCtx);
+        }
+
         $contactIds = $pendingQuery->orderBy('id')->pluck('id')->all();
         $contactIds = $this->filterContactIdsByVariant($blast, $contactIds);
 
@@ -131,6 +137,68 @@ class SendBlast implements ShouldQueue
             fn (array $ids) => new SendBlastChunk($blast, contactIds: $ids),
             $chunks,
         );
+    }
+
+    /**
+     * Group pending contacts by resolved send time and delay chunk jobs within a 24h window.
+     *
+     * @return list<SendBlastChunk>
+     */
+    private function optimizedContactChunkJobs(Campaign $blast, $pendingQuery, array $logCtx): array
+    {
+        $windowStart = ($blast->sending_started_at ?? now())->copy();
+        $now = now();
+
+        $rows = (clone $pendingQuery)
+            ->orderBy('id')
+            ->get(['id', 'email', 'best_send_hour']);
+
+        if ($this->onlyVariant !== null) {
+            $rows = $rows->filter(
+                fn (Contact $c) => $blast->abVariantForEmail((string) $c->email) === $this->onlyVariant
+            )->values();
+        }
+
+        if ($rows->isEmpty()) {
+            static::finalizeFromCounts($blast, $logCtx, $this->onlyVariant);
+
+            return [];
+        }
+
+        /** @var array<int, list<int>> $byTimestamp unix ts => contact ids */
+        $byTimestamp = [];
+
+        foreach ($rows as $contact) {
+            $sendAt = SendTimeOptimizationService::resolveSendAt(
+                $windowStart,
+                $contact->best_send_hour,
+                $now,
+            );
+            $ts = $sendAt->copy()->startOfMinute()->getTimestamp();
+            $byTimestamp[$ts][] = (int) $contact->id;
+        }
+
+        ksort($byTimestamp);
+
+        $jobs = [];
+        foreach ($byTimestamp as $ts => $ids) {
+            $delayUntil = Carbon::createFromTimestamp($ts);
+            foreach (array_chunk($ids, self::CHUNK_SIZE) as $chunk) {
+                $job = new SendBlastChunk($blast, contactIds: $chunk);
+                if ($delayUntil->isFuture()) {
+                    $job->delay($delayUntil);
+                }
+                $jobs[] = $job;
+            }
+        }
+
+        Log::info('Optimized send-time blast queued', $logCtx + [
+            'recipients' => $rows->count(),
+            'time_buckets' => count($byTimestamp),
+            'window_start' => $windowStart->toIso8601String(),
+        ]);
+
+        return $jobs;
     }
 
     /**

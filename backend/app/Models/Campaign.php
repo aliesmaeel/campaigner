@@ -21,7 +21,8 @@ class Campaign extends Model implements Sendable
         'workspace_id', 'user_id', 'is_test', 'name', 'subject', 'ab_enabled', 'ab_type', 'subject_b', 'ab_split_percent',
         'from_name', 'from_email',
         'reply_to', 'content_html', 'content_json', 'content_fingerprint', 'status', 'audience_type',
-        'audience_tag_ids', 'audience_segment_id', 'audience_rules', 'audience_emails', 'scheduled_at', 'scheduled_at_b', 'timezone', 'sent_at',
+        'audience_tag_ids', 'audience_segment_id', 'audience_rules', 'audience_emails', 'scheduled_at', 'scheduled_at_b', 'timezone',
+        'optimize_send_time', 'sent_at',
         'sending_started_at', 'total_recipients', 'sent_count', 'failed_count',
     ];
 
@@ -29,6 +30,7 @@ class Campaign extends Model implements Sendable
         'is_test'             => 'boolean',
         'ab_enabled'          => 'boolean',
         'ab_split_percent'    => 'integer',
+        'optimize_send_time'  => 'boolean',
         'content_json'        => 'array',
         'audience_tag_ids'    => 'array',
         'audience_rules'      => 'array',
@@ -38,6 +40,11 @@ class Campaign extends Model implements Sendable
         'sent_at'             => 'datetime',
         'sending_started_at'  => 'datetime',
     ];
+
+    public function usesSendTimeOptimization(): bool
+    {
+        return (bool) $this->optimize_send_time && !$this->isSendTimeAb() && !$this->is_test;
+    }
 
     protected static function booted(): void
     {

@@ -26,6 +26,8 @@ Schedule::command('gdpr:apply-retention-policies')->dailyAt('02:00');
 
 Schedule::command('deliverability:snapshot-scores')->dailyAt('04:00');
 
+Schedule::command('contacts:refresh-best-send-hours')->dailyAt('04:30');
+
 Schedule::command('demo:reset')->dailyAt('03:00');
 
 // Dispatch recurring newsletters whose next run time has arrived.

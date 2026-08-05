@@ -75,10 +75,14 @@ class DispatchScheduledCampaigns extends Command
             return false;
         }
 
+        // Keep the planned instant as the send-time optimization window start
+        // (and fallback time) before clearing scheduled_at.
+        $windowStart = $campaign->sending_started_at ?? $campaign->scheduled_at ?? now();
+
         $campaign->update([
             'content_html'       => EmailHtml::hostImagesInHtml($campaign->content_html, $workspace->id),
             'scheduled_at'       => null,
-            'sending_started_at' => $campaign->sending_started_at ?? now(),
+            'sending_started_at' => $windowStart,
         ]);
         $campaign->refresh();
 

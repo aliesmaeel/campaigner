@@ -101,6 +101,7 @@ export default function CampaignEditor() {
   const [scheduledAt, setScheduledAt] = useState('');
   const [scheduledAtB, setScheduledAtB] = useState('');
   const [scheduleTz, setScheduleTz]   = useState(guessTimezone());
+  const [optimizeSendTime, setOptimizeSendTime] = useState(false);
   const [audienceCount, setAudienceCount] = useState(null);
   const [audienceCountLoading, setAudienceCountLoading] = useState(false);
 
@@ -191,7 +192,13 @@ export default function CampaignEditor() {
         setAbType(type);
         setSubjectB(c.subject_b || '');
         setAbSplitPercent(c.ab_split_percent ?? 50);
-        if (type === 'send_time') setSendType('schedule');
+        if (type === 'send_time') {
+          setSendType('schedule');
+          setOptimizeSendTime(false);
+        } else {
+          setOptimizeSendTime(Boolean(c.optimize_send_time));
+        }
+        if (c.timezone) setScheduleTz(c.timezone);
       }
       setSavedHtml(c.content_html || '');
       setSavedJson(c.content_json ? JSON.stringify(c.content_json) : '');
@@ -405,8 +412,13 @@ export default function CampaignEditor() {
     setError(null);
     try {
       const effectiveSendType = abType === 'send_time' ? 'schedule' : sendType;
+      const useOptimize = !isTest && abType !== 'send_time' && optimizeSendTime;
       if (!isTest && effectiveSendType === 'schedule' && scheduledAt) {
-        const schedulePayload = { scheduled_at: scheduledAt, timezone: scheduleTz };
+        const schedulePayload = {
+          scheduled_at: scheduledAt,
+          timezone: scheduleTz,
+          optimize_send_time: useOptimize,
+        };
         if (abType === 'send_time') {
           schedulePayload.scheduled_at_b = scheduledAtB;
         }
@@ -417,9 +429,10 @@ export default function CampaignEditor() {
         );
         navigate(listPath);
       } else {
+        const sendPayload = isTest ? {} : { optimize_send_time: useOptimize };
         await axios.post(
           `${API_BASE}/workspaces/${workspaceId}/${resource}/${campaignId}/send`,
-          {},
+          sendPayload,
           { headers: headers() }
         );
         navigate(isTest ? reportPath : listPath);
@@ -590,7 +603,10 @@ export default function CampaignEditor() {
                   onChange={e => {
                     const next = e.target.value;
                     setAbType(next);
-                    if (next === 'send_time') setSendType('schedule');
+                    if (next === 'send_time') {
+                      setSendType('schedule');
+                      setOptimizeSendTime(false);
+                    }
                     if (next !== 'subject') setSubjectB('');
                   }}
                 >
@@ -1024,6 +1040,12 @@ export default function CampaignEditor() {
                 </span>
               </div>
             )}
+            {!isTest && optimizeSendTime && abType !== 'send_time' && (
+              <div className="camp-review-row">
+                <span className="camp-review-label">Send time</span>
+                <span className="camp-review-value">Optimized per contact (24h window)</span>
+              </div>
+            )}
             <div className="camp-review-row">
               <span className="camp-review-label">From</span>
               <span className="camp-review-value">{details.from_name} &lt;{details.from_email}&gt;</span>
@@ -1101,7 +1123,11 @@ export default function CampaignEditor() {
               <>
                 <div className="luxury-modal-field">
                   <label className="luxury-modal-label">
-                    {abType === 'send_time' ? 'Time A *' : 'Schedule Date & Time'}
+                    {abType === 'send_time'
+                      ? 'Time A *'
+                      : optimizeSendTime
+                        ? 'Window start / fallback time *'
+                        : 'Schedule Date & Time'}
                   </label>
                   <input
                     type="datetime-local"
@@ -1143,6 +1169,34 @@ export default function CampaignEditor() {
                   </select>
                 </div>
               </>
+            )}
+            {abType !== 'send_time' && (
+              <div className="luxury-modal-field" style={{ marginTop: 8 }}>
+                <label
+                  style={{
+                    display: 'flex',
+                    alignItems: 'flex-start',
+                    gap: 10,
+                    cursor: 'pointer',
+                    fontSize: 14,
+                    color: 'var(--text, #111827)',
+                  }}
+                >
+                  <input
+                    type="checkbox"
+                    checked={optimizeSendTime}
+                    onChange={e => setOptimizeSendTime(e.target.checked)}
+                    style={{ marginTop: 3 }}
+                  />
+                  <span>
+                    <strong style={{ fontWeight: 600 }}>Optimize send time</strong>
+                    <span style={{ display: 'block', fontSize: 12, color: 'var(--text-muted)', marginTop: 4, lineHeight: 1.4 }}>
+                      Send each contact at their usual open hour (from past opens). Contacts without enough history
+                      get the {sendType === 'schedule' ? 'scheduled' : 'start'} time. Delivery may span up to 24 hours.
+                    </span>
+                  </span>
+                </label>
+              </div>
             )}
           </div>
           )}

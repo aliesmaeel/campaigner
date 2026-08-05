@@ -59,6 +59,7 @@ class CampaignController extends Controller
                 'scheduled_at',
                 'scheduled_at_b',
                 'timezone',
+                'optimize_send_time',
                 'sent_at',
                 'sending_started_at',
                 'total_recipients',
@@ -141,14 +142,16 @@ class CampaignController extends Controller
             $rules['audience_emails']   = 'sometimes|array|min:1|max:' . Campaign::MAX_TEST_RECIPIENTS;
             $rules['audience_emails.*'] = 'email|max:255';
         } else {
-            $rules['ab_enabled']        = 'sometimes|boolean';
-            $rules['ab_type']           = 'nullable|in:subject,send_time|required_if:ab_enabled,true';
-            $rules['subject_b']         = 'nullable|string|max:255|required_if:ab_type,subject';
-            $rules['ab_split_percent']  = 'nullable|integer|min:10|max:90';
-            $rules['audience_type']         = 'sometimes|in:all,tags,segment';
-            $rules['audience_tag_ids']      = 'nullable|array';
-            $rules['audience_tag_ids.*']    = 'exists:contact_tags,id';
-            $rules['audience_segment_id']   = [
+            $rules['ab_enabled']           = 'sometimes|boolean';
+            $rules['ab_type']              = 'nullable|in:subject,send_time|required_if:ab_enabled,true';
+            $rules['subject_b']            = 'nullable|string|max:255|required_if:ab_type,subject';
+            $rules['ab_split_percent']     = 'nullable|integer|min:10|max:90';
+            $rules['optimize_send_time']   = 'sometimes|boolean';
+            $rules['timezone']             = 'nullable|timezone';
+            $rules['audience_type']        = 'sometimes|in:all,tags,segment';
+            $rules['audience_tag_ids']     = 'nullable|array';
+            $rules['audience_tag_ids.*']   = 'exists:contact_tags,id';
+            $rules['audience_segment_id']  = [
                 'nullable',
                 'integer',
                 Rule::exists('segments', 'id')->where('workspace_id', $workspace->id),
@@ -193,6 +196,27 @@ class CampaignController extends Controller
             if (!$abEnabled || $abType !== 'send_time') {
                 $data['scheduled_at_b'] = null;
             }
+            if ($abEnabled && $abType === 'send_time') {
+                $data['optimize_send_time'] = false;
+            }
+        }
+
+        if (!$this->isTestMode && $request->has('optimize_send_time')) {
+            $optimize = (bool) $request->boolean('optimize_send_time');
+            $abType = $data['ab_type'] ?? $campaign->ab_type;
+            $abEnabled = array_key_exists('ab_enabled', $data)
+                ? (bool) $data['ab_enabled']
+                : (bool) $campaign->ab_enabled;
+            if ($optimize && $abEnabled && $abType === 'send_time') {
+                return response()->json([
+                    'message' => 'Send-time optimization cannot be combined with send-time A/B testing.',
+                ], 422);
+            }
+            $data['optimize_send_time'] = $optimize;
+        }
+
+        if (!$this->isTestMode && $request->filled('timezone')) {
+            $data['timezone'] = $request->input('timezone');
         }
 
         if ($this->isTestMode) {
@@ -309,7 +333,7 @@ class CampaignController extends Controller
         ]);
     }
 
-    public function send(Workspace $workspace, Campaign $campaign): JsonResponse
+    public function send(Request $request, Workspace $workspace, Campaign $campaign): JsonResponse
     {
         $this->authorizeCampaignSend($workspace);
         $this->authorizeCampaign($workspace, $campaign);
@@ -352,10 +376,29 @@ class CampaignController extends Controller
             ], 422);
         }
 
+        if (!$this->isTestMode) {
+            $validator = Validator::make($request->all(), [
+                'optimize_send_time' => 'sometimes|boolean',
+                'timezone'           => 'nullable|timezone',
+            ]);
+            if ($validator->fails()) {
+                return response()->json(['message' => 'Validation failed', 'errors' => $validator->errors()], 422);
+            }
+
+            if ($request->has('optimize_send_time')) {
+                $campaign->optimize_send_time = (bool) $request->boolean('optimize_send_time');
+            }
+            if ($request->filled('timezone')) {
+                $campaign->timezone = $request->input('timezone');
+            }
+        }
+
         $recipients = CampaignAudience::count($campaign);
         $campaign->update([
             'scheduled_at'        => null,
             'scheduled_at_b'      => null,
+            'optimize_send_time'  => (bool) $campaign->optimize_send_time,
+            'timezone'            => $campaign->timezone,
             'sending_started_at'  => now(),
         ]);
         SendBlast::dispatch($campaign);
@@ -414,8 +457,9 @@ class CampaignController extends Controller
         }
 
         $rules = [
-            'scheduled_at' => 'required|date',
-            'timezone'     => 'required|timezone',
+            'scheduled_at'         => 'required|date',
+            'timezone'             => 'required|timezone',
+            'optimize_send_time'   => 'sometimes|boolean',
         ];
         if ($campaign->isSendTimeAb()) {
             $rules['scheduled_at_b'] = 'required|date';
@@ -429,6 +473,16 @@ class CampaignController extends Controller
 
         if (empty($campaign->content_html)) {
             return response()->json(['message' => 'Campaign has no content. Please design your email first.'], 422);
+        }
+
+        $optimize = $request->has('optimize_send_time')
+            ? (bool) $request->boolean('optimize_send_time')
+            : (bool) $campaign->optimize_send_time;
+
+        if ($optimize && $campaign->isSendTimeAb()) {
+            return response()->json([
+                'message' => 'Send-time optimization cannot be combined with send-time A/B testing.',
+            ], 422);
         }
 
         $when = Carbon::parse($request->scheduled_at, $request->timezone)->utc();
@@ -452,10 +506,11 @@ class CampaignController extends Controller
         }
 
         $campaign->update([
-            'status'         => 'scheduled',
-            'scheduled_at'   => $when,
-            'scheduled_at_b' => $whenB,
-            'timezone'       => $request->timezone,
+            'status'              => 'scheduled',
+            'scheduled_at'        => $when,
+            'scheduled_at_b'      => $whenB,
+            'timezone'            => $request->timezone,
+            'optimize_send_time'  => $optimize,
         ]);
 
         return response()->json(['message' => 'Campaign scheduled successfully', 'campaign' => $campaign->fresh()]);
