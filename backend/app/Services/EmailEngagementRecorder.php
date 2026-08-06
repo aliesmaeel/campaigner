@@ -10,6 +10,10 @@ use Illuminate\Support\Carbon;
 
 class EmailEngagementRecorder
 {
+    public function __construct(
+        private WorkflowTriggerService $workflows,
+    ) {}
+
     public function record(
         string $eventType,
         ?string $sesMessageId,
@@ -39,7 +43,7 @@ class EmailEngagementRecorder
         $contactId    = $send?->contact_id ?? ($attrs['contact_id'] ?? null);
         unset($attrs['sendable_type'], $attrs['sendable_id'], $attrs['workspace_id'], $attrs['contact_id']);
 
-        return EmailEngagementEvent::create([
+        $event = EmailEngagementEvent::create([
             'email_send_id'  => $send?->id,
             'sendable_type'  => $sendableType,
             'sendable_id'    => $sendableId,
@@ -54,6 +58,26 @@ class EmailEngagementRecorder
             'meta'           => $attrs['meta'] ?? null,
             'occurred_at'    => $occurredAt,
         ]);
+
+        if (
+            $contactId
+            && $workspaceId
+            && $sendableType === 'campaign'
+            && in_array($eventType, ['open', 'click'], true)
+        ) {
+            $this->workflows->dispatch(
+                (int) $workspaceId,
+                'campaign_engagement',
+                (int) $contactId,
+                [
+                    'campaign_id' => (int) $sendableId,
+                    'event' => $eventType,
+                    'email_engagement_event_id' => $event->id,
+                ],
+            );
+        }
+
+        return $event;
     }
 
     public function primaryRecipient(array $payload): ?string

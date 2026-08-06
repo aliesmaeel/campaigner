@@ -13,6 +13,7 @@ use App\Models\Segment;
 use App\Models\User;
 use App\Models\Workspace;
 use App\Services\CampaignEngagementService;
+use App\Services\ContactTaggingService;
 use App\Support\AssistantCampaignContext;
 use App\Support\AssistantHowToGuides;
 use App\Support\AssistantIntents;
@@ -37,6 +38,7 @@ class AssistantQueryExecutor
 {
     public function __construct(
         private CampaignEngagementService $engagement,
+        private ContactTaggingService $tagging,
     ) {}
 
     /**
@@ -929,7 +931,7 @@ class AssistantQueryExecutor
         $tagNote = '';
         if (! empty($draft['tag_name'])) {
             $tag = $this->findOrCreateTag($workspace, (string) $draft['tag_name'], true);
-            $contact->tags()->syncWithoutDetaching([$tag->id]);
+            $this->tagging->attach($contact, [(int) $tag->id]);
             $tagNote = " Tagged with “{$tag->name}”.";
         }
 
@@ -1107,7 +1109,7 @@ class AssistantQueryExecutor
             }
         }
 
-        $contact->tags()->syncWithoutDetaching([$tag->id]);
+        $this->tagging->attach($contact, [(int) $tag->id]);
         AssistantPendingAction::clear($workspace, $user);
 
         return [

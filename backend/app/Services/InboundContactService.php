@@ -14,6 +14,8 @@ class InboundContactService
         private GdprService $gdprService,
         private ContactNormalizationService $normalizer,
         private FormLifecycleService $lifecycle,
+        private ContactTaggingService $tagging,
+        private WorkflowTriggerService $workflows,
     ) {}
 
     /**
@@ -153,6 +155,16 @@ class InboundContactService
         $this->lifecycle->handleFormSubmission($contact, $apiKey, $submission);
         $this->attachTagNames($contact, $workspace->id, $tagNames);
 
+        $this->workflows->dispatch(
+            (int) $workspace->id,
+            'form_submission',
+            (int) $contact->id,
+            [
+                'form_submission_id' => $submission->id,
+                'form_type' => $formType,
+            ],
+        );
+
         $apiKey->update(['last_used_at' => now()]);
 
         return [
@@ -280,7 +292,7 @@ class InboundContactService
             );
         }
 
-        FormSubmission::create([
+        $submission = FormSubmission::create([
             'workspace_id' => $workspace->id,
             'contact_id' => $contact->id,
             'workspace_api_key_id' => null,
@@ -298,8 +310,18 @@ class InboundContactService
             ->all();
 
         if ($validTagIds !== []) {
-            $contact->tags()->syncWithoutDetaching($validTagIds);
+            $this->tagging->attach($contact, $validTagIds);
         }
+
+        $this->workflows->dispatch(
+            (int) $workspace->id,
+            'form_submission',
+            (int) $contact->id,
+            [
+                'form_submission_id' => $submission->id,
+                'form_type' => $formType,
+            ],
+        );
 
         return [
             'ok' => true,
@@ -385,7 +407,7 @@ class InboundContactService
         }
 
         if ($tagIds !== []) {
-            $contact->tags()->syncWithoutDetaching($tagIds);
+            $this->tagging->attach($contact, $tagIds);
         }
     }
 

@@ -359,6 +359,38 @@
         </table>
     </div>
 
+    @if (($s['purchases'] ?? 0) > 0)
+        @php
+            $revBy = $s['revenue_by_currency'] ?? [];
+            $revLabel = null;
+            if (!empty($s['revenue_currency']) && isset($s['revenue_cents'])) {
+                $revLabel = number_format(((int) $s['revenue_cents']) / 100, 2).' '.strtoupper((string) $s['revenue_currency']);
+            } elseif (is_array($revBy) && count($revBy) > 0) {
+                $parts = [];
+                foreach ($revBy as $cur => $cents) {
+                    $parts[] = number_format(((int) $cents) / 100, 2).' '.strtoupper((string) $cur);
+                }
+                $revLabel = implode(' · ', $parts);
+            }
+        @endphp
+        <div class="section">
+            <h2 class="section__title"><span>Revenue</span></h2>
+            <table class="stat-grid">
+                <tr>
+                    <td class="accent-blue" style="width: 50%;">
+                        <p class="stat-card__label">Attributed purchases</p>
+                        <p class="stat-card__value c-blue">{{ $n($s['purchases'] ?? 0) }}</p>
+                        <p class="stat-card__sub">Last-click within 7 days</p>
+                    </td>
+                    <td class="accent-purple" style="width: 50%;">
+                        <p class="stat-card__label">Attributed revenue</p>
+                        <p class="stat-card__value c-purple">{{ $revLabel ?? '—' }}</p>
+                    </td>
+                </tr>
+            </table>
+        </div>
+    @endif
+
     @if (!empty($links))
         <div class="section">
             <h2 class="section__title"><span>Link performance</span></h2>

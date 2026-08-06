@@ -21,6 +21,7 @@ use App\Http\Controllers\ContactTagController;
 use App\Http\Controllers\SegmentController;
 use App\Http\Controllers\FormSubmissionController;
 use App\Http\Controllers\ApiContactController;
+use App\Http\Controllers\PurchaseEventController;
 use App\Http\Controllers\SiteContactMessageController;
 use App\Http\Controllers\AdminSiteContactMessageController;
 use App\Http\Controllers\SiteSeoController;
@@ -38,6 +39,7 @@ use App\Http\Controllers\LandingPageController;
 use App\Http\Controllers\PagesCustomDomainController;
 use App\Http\Controllers\PublicLandingPageController;
 use App\Http\Controllers\WorkspaceApiKeyController;
+use App\Http\Controllers\WorkflowController;
 use App\Http\Controllers\WorkspaceController;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
@@ -95,6 +97,10 @@ Route::post('/public/pages/{publicId}/submit', [PublicLandingPageController::cla
 
 // Public Zapier / webhook contact upsert (API key auth inside controller)
 Route::post('/contacts', [ApiContactController::class, 'store'])
+    ->middleware('rate.limit.forms');
+
+// Public Zapier / webhook purchase ingest (API key auth inside controller)
+Route::post('/purchases', [PurchaseEventController::class, 'store'])
     ->middleware('rate.limit.forms');
 
 // Public website contact form (footer)
@@ -407,6 +413,21 @@ Route::middleware(['auth:sanctum', 'set.demo.context', 'demo.readonly'])->group(
         ->middleware('workspace.permission:integrations.read');
     Route::get('workspaces/{workspace}/form-submissions/recent', [WorkspaceApiKeyController::class, 'recentSubmissions']);
     Route::get('workspaces/{workspace}/integrations/public-endpoint', [WorkspaceApiKeyController::class, 'publicEndpoint']);
+
+    // Workspace workflows (behavior automation)
+    Route::get('workspaces/{workspace}/workflows', [WorkflowController::class, 'index']);
+    Route::post('workspaces/{workspace}/workflows', [WorkflowController::class, 'store'])
+        ->middleware('workspace.permission:integrations.write');
+    Route::get('workspaces/{workspace}/workflows/{workflow}', [WorkflowController::class, 'show']);
+    Route::put('workspaces/{workspace}/workflows/{workflow}', [WorkflowController::class, 'update'])
+        ->middleware('workspace.permission:integrations.write');
+    Route::delete('workspaces/{workspace}/workflows/{workflow}', [WorkflowController::class, 'destroy'])
+        ->middleware('workspace.permission:integrations.write');
+    Route::post('workspaces/{workspace}/workflows/{workflow}/activate', [WorkflowController::class, 'activate'])
+        ->middleware('workspace.permission:integrations.write');
+    Route::post('workspaces/{workspace}/workflows/{workflow}/pause', [WorkflowController::class, 'pause'])
+        ->middleware('workspace.permission:integrations.write');
+    Route::get('workspaces/{workspace}/workflows/{workflow}/enrollments', [WorkflowController::class, 'enrollments']);
 
     // Landing pages
     Route::get('workspaces/{workspace}/landing-pages', [LandingPageController::class, 'index']);

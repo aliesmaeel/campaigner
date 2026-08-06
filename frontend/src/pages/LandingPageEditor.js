@@ -642,7 +642,7 @@ export default function LandingPageEditor() {
                   </div>
                 )}
                 <p style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 8, marginBottom: 0 }}>
-                  Tip: use Integrations automation with these tags for post-signup emails.
+                  Tip: use Automations → Workflows with these tags for post-signup emails.
                 </p>
               </div>
             </div>

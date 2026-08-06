@@ -5,6 +5,7 @@ namespace App\Jobs;
 use App\Models\Contact;
 use App\Models\ContactTag;
 use App\Models\ContactTransfer;
+use App\Services\ContactTaggingService;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
 use Illuminate\Support\Collection;
@@ -22,7 +23,7 @@ class ProcessContactTransfer implements ShouldQueue
     {
     }
 
-    public function handle(): void
+    public function handle(ContactTaggingService $tagging): void
     {
         try {
             $this->transfer->update([
@@ -185,20 +186,8 @@ class ProcessContactTransfer implements ShouldQueue
      */
     private function attachTags(Contact $contact, int $workspaceId, Collection $tags): void
     {
-        $tagIds = [];
-
-        foreach ($tags as $tag) {
-            $newTag = ContactTag::firstOrCreate(
-                [
-                    'workspace_id' => $workspaceId,
-                    'name' => $tag->name,
-                ],
-                ['color' => $tag->color ?? '#6366f1']
-            );
-            $tagIds[] = $newTag->id;
-        }
-
-        $contact->tags()->syncWithoutDetaching($tagIds);
+        $names = $tags->pluck('name')->all();
+        app(ContactTaggingService::class)->attachByNames($contact, $workspaceId, $names);
     }
 
     private function updateProgress(

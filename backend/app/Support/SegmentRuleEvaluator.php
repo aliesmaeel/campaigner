@@ -2,6 +2,7 @@
 
 namespace App\Support;
 
+use App\Models\Contact;
 use App\Models\ContactTag;
 use App\Models\Segment;
 use Illuminate\Database\Eloquent\Builder;
@@ -116,6 +117,22 @@ class SegmentRuleEvaluator
             'match' => $match,
             'conditions' => $normalized,
         ];
+    }
+
+    /**
+     * Whether a single contact matches the given rules tree.
+     *
+     * @param  array{match: string, conditions: list<array<string, mixed>>}|array<string, mixed>  $rules
+     */
+    public static function contactMatches(Contact $contact, array $rules, ?int $workspaceId = null): bool
+    {
+        $workspaceId = $workspaceId ?? (int) $contact->workspace_id;
+
+        return Contact::query()
+            ->whereKey($contact->id)
+            ->where('workspace_id', $workspaceId)
+            ->tap(fn (Builder $q) => self::apply($q, $rules, $workspaceId))
+            ->exists();
     }
 
     /**

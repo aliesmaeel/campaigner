@@ -7,7 +7,7 @@ import BrandLogo from './BrandLogo';
 import OnboardingHost, { resolveTourForHelp } from './OnboardingHost';
 import { OnboardingHelpButton } from './OnboardingTour';
 import SenderHealthBadge from './SenderHealthBadge';
-import { FaAddressBook, FaBuilding, FaBars, FaChevronRight, FaChevronDown, FaSun, FaMoon, FaEnvelope, FaPaperPlane, FaRegNewspaper, FaSignOutAlt, FaUserCircle, FaUserShield, FaUsers, FaCreditCard, FaWallet, FaChartBar, FaChartLine, FaFileInvoiceDollar, FaShieldAlt, FaPaintBrush, FaAt, FaHome, FaPlug, FaCog, FaServer, FaTag, FaFilter, FaVial, FaFileAlt, FaSearch, FaGlobe, FaHandshake } from 'react-icons/fa';
+import { FaAddressBook, FaBuilding, FaBars, FaChevronRight, FaChevronDown, FaSun, FaMoon, FaEnvelope, FaPaperPlane, FaRegNewspaper, FaSignOutAlt, FaUserCircle, FaUserShield, FaUsers, FaCreditCard, FaWallet, FaChartBar, FaChartLine, FaFileInvoiceDollar, FaShieldAlt, FaPaintBrush, FaAt, FaHome, FaPlug, FaCog, FaServer, FaTag, FaFilter, FaVial, FaFileAlt, FaSearch, FaGlobe, FaHandshake, FaProjectDiagram } from 'react-icons/fa';
 import { useTheme } from '../hooks/useTheme';
 import { useWorkspacePermissions } from '../hooks/useWorkspacePermissions';
 import { getAuthToken, isDemoMode, exitDemoSession, getDemoWorkspace, getDemoSentCampaignId } from '../utils/authToken';
@@ -141,14 +141,38 @@ const Layout = ({ children, title }) => {
     Campaigns: 'nav-campaigns',
   };
 
+  const integrationsBase = wsId ? `/workspaces/${wsId}/integrations` : null;
   const settingsChildren = [
     ...(demoMode || canAny('sending.read', 'sending.write') ? [
       { icon: FaAt, label: 'Email setup', path: '/email-setup' },
     ] : []),
-    ...(wsId && (demoMode || canAny('integrations.read', 'integrations.write', 'integrations.delete')) ? [
-      { icon: FaPlug, label: 'Integrations', path: `/workspaces/${wsId}/integrations` },
+    ...(integrationsBase && (demoMode || canAny('integrations.read', 'integrations.write', 'integrations.delete')) ? [
+      { icon: FaPlug, label: 'Integrations', path: integrationsBase },
+      { icon: FaProjectDiagram, label: 'Automations', path: `${integrationsBase}?section=automate` },
+      { icon: FaShieldAlt, label: 'Privacy', path: `${integrationsBase}?section=privacy` },
     ] : []),
   ];
+
+  const navPathMatches = (targetPath) => {
+    const [pathPart, queryPart = ''] = targetPath.split('?');
+    if (location.pathname !== pathPart && !location.pathname.startsWith(`${pathPart}/`)) {
+      return false;
+    }
+    if (location.pathname !== pathPart) {
+      return !queryPart; // nested routes only match bare paths
+    }
+    const want = new URLSearchParams(queryPart);
+    const have = new URLSearchParams(location.search);
+    if (pathPart.includes('/integrations')) {
+      const wantSection = want.get('section') || 'connect';
+      const haveSection = have.get('section') || 'connect';
+      return wantSection === haveSection;
+    }
+    for (const [key, value] of want.entries()) {
+      if (have.get(key) !== value) return false;
+    }
+    return true;
+  };
 
   const sendChildren = wsId ? [
     ...(demoMode || canAny('campaigns.read', 'campaigns.write', 'campaigns.delete', 'campaigns.send') ? [
@@ -343,8 +367,7 @@ const Layout = ({ children, title }) => {
                     )}
                   </button>
                   {!collapsed && open && item.children.map(child => {
-                    const childActive = location.pathname === child.path
-                      || location.pathname.startsWith(child.path + '/');
+                    const childActive = navPathMatches(child.path);
                     return (
                       <button
                         key={child.path}

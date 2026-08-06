@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\Contact;
 use App\Models\EmailSuppression;
 use App\Models\Workspace;
+use App\Services\ContactTaggingService;
 use App\Support\ContactReactivationGuard;
 use App\Support\PlanLimits;
 use Illuminate\Http\Request;
@@ -14,6 +15,10 @@ use Illuminate\Validation\Rule;
 
 class ContactController extends Controller
 {
+    public function __construct(
+        private ContactTaggingService $tagging,
+    ) {}
+
     /**
      * Display a listing of contacts for a workspace.
      */
@@ -125,7 +130,7 @@ class ContactController extends Controller
         ]);
 
         if ($request->has('tag_ids') && !empty($request->tag_ids)) {
-            $contact->tags()->attach($request->tag_ids);
+            $this->tagging->attach($contact, $request->tag_ids);
         }
 
         $contact->load('tags');
@@ -202,7 +207,7 @@ class ContactController extends Controller
         ]));
 
         if ($request->has('tag_ids')) {
-            $contact->tags()->sync($request->tag_ids ?? []);
+            $this->tagging->sync($contact, $request->tag_ids ?? []);
         }
 
         $contact->load('tags');
@@ -278,9 +283,9 @@ class ContactController extends Controller
 
         foreach ($contacts as $contact) {
             if ($request->action === 'add') {
-                $contact->tags()->syncWithoutDetaching($request->tag_ids);
+                $this->tagging->attach($contact, $request->tag_ids);
             } else {
-                $contact->tags()->detach($request->tag_ids);
+                $this->tagging->detach($contact, $request->tag_ids);
             }
         }
 

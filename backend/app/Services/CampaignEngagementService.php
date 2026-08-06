@@ -7,6 +7,7 @@ use App\Models\Campaign;
 use App\Models\Contact;
 use App\Models\EmailEngagementEvent;
 use App\Models\EmailSend;
+use App\Models\PurchaseEvent;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -97,12 +98,17 @@ class CampaignEngagementService
         $base  = EmailEngagementEvent::where('sendable_type', $blast->getMorphClass())->where('sendable_id', $blast->getKey());
         $sends = EmailSend::where('sendable_type', $blast->getMorphClass())->where('sendable_id', $blast->getKey());
 
+        $campaignIds = $blast instanceof Campaign && ! $blast->is_test
+            ? [(int) $blast->getKey()]
+            : [];
+
         return $this->buildSummary(
             $sends,
             $base,
             (int) $blast->total_recipients,
             (int) $blast->sent_count,
             $blast->sent_at?->toIso8601String(),
+            $campaignIds,
         );
     }
 
@@ -124,6 +130,7 @@ class CampaignEngagementService
             (int) $campaigns->sum('total_recipients'),
             (int) $campaigns->sum('sent_count'),
             $sentAt,
+            array_map('intval', $ids),
         );
 
         $summary['campaign_count'] = $campaigns->count();
@@ -134,7 +141,10 @@ class CampaignEngagementService
         return $summary;
     }
 
-    private function buildSummary($sends, $base, int $recipients, int $sent, ?string $sentAt): array
+    /**
+     * @param  list<int>  $campaignIds
+     */
+    private function buildSummary($sends, $base, int $recipients, int $sent, ?string $sentAt, array $campaignIds = []): array
     {
         $bounced    = (clone $sends)->where('status', 'bounced')->count();
         $complained = (clone $sends)->where('status', 'complained')->count();
@@ -152,6 +162,8 @@ class CampaignEngagementService
         $rate = static fn (int|float $num, int|float $den): float => $den > 0
             ? round(100 * $num / $den, 2)
             : 0.0;
+
+        $revenue = $this->revenueSummary($campaignIds);
 
         return [
             'recipients'         => $recipients,
@@ -174,6 +186,54 @@ class CampaignEngagementService
             'complaint_rate'     => $attempted > 0 ? round(100 * $complained / $attempted, 3) : 0.0,
             'unsubscribe_rate'   => $rate($unsubscribes, $delivered),
             'sent_at'            => $sentAt,
+            'purchases'          => $revenue['purchases'],
+            'revenue_cents'      => $revenue['revenue_cents'],
+            'revenue_currency'   => $revenue['revenue_currency'],
+            'revenue_by_currency'=> $revenue['revenue_by_currency'],
+        ];
+    }
+
+    /**
+     * @param  list<int>  $campaignIds
+     * @return array{purchases: int, revenue_cents: ?int, revenue_currency: ?string, revenue_by_currency: array<string, int>}
+     */
+    private function revenueSummary(array $campaignIds): array
+    {
+        if ($campaignIds === []) {
+            return [
+                'purchases'            => 0,
+                'revenue_cents'        => null,
+                'revenue_currency'     => null,
+                'revenue_by_currency'  => [],
+            ];
+        }
+
+        $rows = PurchaseEvent::query()
+            ->whereIn('attributed_campaign_id', $campaignIds)
+            ->selectRaw('currency, COUNT(*) as purchases, SUM(amount_cents) as revenue_cents')
+            ->groupBy('currency')
+            ->get();
+
+        $byCurrency = [];
+        $totalPurchases = 0;
+        foreach ($rows as $row) {
+            $currency = strtoupper((string) $row->currency);
+            $cents = (int) $row->revenue_cents;
+            $byCurrency[$currency] = $cents;
+            $totalPurchases += (int) $row->purchases;
+        }
+
+        ksort($byCurrency);
+
+        $singleCurrency = count($byCurrency) === 1;
+        $currency = $singleCurrency ? array_key_first($byCurrency) : null;
+        $revenueCents = $singleCurrency ? (int) $byCurrency[$currency] : null;
+
+        return [
+            'purchases'            => $totalPurchases,
+            'revenue_cents'        => $totalPurchases === 0 ? null : $revenueCents,
+            'revenue_currency'     => $totalPurchases === 0 ? null : $currency,
+            'revenue_by_currency'  => $byCurrency,
         ];
     }
 

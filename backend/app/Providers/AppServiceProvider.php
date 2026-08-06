@@ -16,6 +16,7 @@ use App\Models\NewsletterRun;
 use App\Models\AssistantExport;
 use App\Models\User;
 use App\Models\Workspace;
+use App\Models\Workflow;
 use App\Models\WorkspaceApiKey;
 use App\Models\WorkspaceInvitation;
 use App\Models\WorkspaceUser;
@@ -74,6 +75,7 @@ class AppServiceProvider extends ServiceProvider
             'workspaceUser' => WorkspaceUser::class,
             'invitation' => WorkspaceInvitation::class,
             'apiKey' => WorkspaceApiKey::class,
+            'workflow' => Workflow::class,
             'newsletter' => Newsletter::class,
             'run' => NewsletterRun::class,
             'contactDataRequest' => ContactDataRequest::class,

@@ -10,6 +10,10 @@ use App\Models\WorkspaceApiKey;
 
 class FormLifecycleService
 {
+    public function __construct(
+        private ContactTaggingService $tagging,
+    ) {}
+
     public function handleFormSubmission(
         Contact $contact,
         WorkspaceApiKey $apiKey,
@@ -64,7 +68,7 @@ class FormLifecycleService
             ->all();
 
         if ($validTagIds !== []) {
-            $contact->tags()->syncWithoutDetaching($validTagIds);
+            $this->tagging->attach($contact, $validTagIds);
         }
     }
 }

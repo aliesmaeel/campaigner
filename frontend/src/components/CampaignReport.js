@@ -20,6 +20,27 @@ const downloadBlob = (blob, filename) => {
   URL.revokeObjectURL(url);
 };
 
+const formatMoneyFromCents = (cents, currency) => {
+  if (cents == null || !currency) return null;
+  try {
+    return new Intl.NumberFormat(undefined, {
+      style: 'currency',
+      currency: String(currency).toUpperCase(),
+    }).format(Number(cents) / 100);
+  } catch {
+    return `${(Number(cents) / 100).toFixed(2)} ${String(currency).toUpperCase()}`;
+  }
+};
+
+const formatRevenueSummary = (summary) => {
+  if (!summary || !(summary.purchases > 0)) return null;
+  const single = formatMoneyFromCents(summary.revenue_cents, summary.revenue_currency);
+  if (single) return single;
+  const by = summary.revenue_by_currency || {};
+  const parts = Object.entries(by).map(([cur, cents]) => formatMoneyFromCents(cents, cur) || `${cents} ${cur}`);
+  return parts.length ? parts.join(' · ') : null;
+};
+
 export default function CampaignReport({
   workspaceId,
   campaignId,
@@ -403,6 +424,26 @@ export default function CampaignReport({
                 { label: 'Complaints', value: summary.complained, sub: pct(summary.complaint_rate), color: '#dc2626' },
               ]}
             />
+
+            {(summary.purchases > 0) && (
+              <StatSection
+                title="Revenue"
+                stats={[
+                  {
+                    label: 'Attributed purchases',
+                    value: summary.purchases,
+                    sub: 'Last-click within 7 days',
+                  },
+                  {
+                    label: 'Attributed revenue',
+                    value: formatRevenueSummary(summary) || '—',
+                    sub: summary.revenue_currency
+                      ? null
+                      : (Object.keys(summary.revenue_by_currency || {}).length > 1 ? 'Mixed currencies' : null),
+                  },
+                ]}
+              />
+            )}
 
             {(engagement.links?.length > 0) && (
               <div className="camp-card camp-card--full">

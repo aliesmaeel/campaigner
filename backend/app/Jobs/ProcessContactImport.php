@@ -6,6 +6,7 @@ use App\Models\Contact;
 use App\Models\ContactImport;
 use App\Models\ContactTag;
 use App\Services\ContactNormalizationService;
+use App\Services\ContactTaggingService;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
 use Illuminate\Support\Facades\Log;
@@ -25,7 +26,7 @@ class ProcessContactImport implements ShouldQueue
         $this->import = $import;
     }
 
-    public function handle(ContactNormalizationService $normalizer): void
+    public function handle(ContactNormalizationService $normalizer, ContactTaggingService $tagging): void
     {
         try {
             $this->import->update([
@@ -66,7 +67,7 @@ class ProcessContactImport implements ShouldQueue
                 $processed++;
 
                 if (count($chunk) >= $chunkSize) {
-                    $result = $this->processChunk($chunk, $this->import->field_mapping, $normalizer);
+                    $result = $this->processChunk($chunk, $this->import->field_mapping, $normalizer, $tagging);
                     $successful += $result['successful'];
                     $failed += $result['failed'];
                     $errors = array_merge($errors, $result['errors']);
@@ -82,7 +83,7 @@ class ProcessContactImport implements ShouldQueue
             }
 
             if (!empty($chunk)) {
-                $result = $this->processChunk($chunk, $this->import->field_mapping, $normalizer);
+                $result = $this->processChunk($chunk, $this->import->field_mapping, $normalizer, $tagging);
                 $successful += $result['successful'];
                 $failed += $result['failed'];
                 $errors = array_merge($errors, $result['errors']);
@@ -121,8 +122,12 @@ class ProcessContactImport implements ShouldQueue
         }
     }
 
-    private function processChunk(array $chunk, array $fieldMapping, ContactNormalizationService $normalizer): array
-    {
+    private function processChunk(
+        array $chunk,
+        array $fieldMapping,
+        ContactNormalizationService $normalizer,
+        ContactTaggingService $tagging,
+    ): array {
         $successful = 0;
         $failed = 0;
         $errors = [];
@@ -159,20 +164,7 @@ class ProcessContactImport implements ShouldQueue
                 }
 
                 if (! empty($tags)) {
-                    $tagIds = [];
-
-                    foreach ($tags as $tagName) {
-                        $tag = ContactTag::firstOrCreate(
-                            [
-                                'workspace_id' => $this->import->workspace_id,
-                                'name' => $tagName,
-                            ],
-                            ['color' => '#6366f1']
-                        );
-                        $tagIds[] = $tag->id;
-                    }
-
-                    $contact->tags()->syncWithoutDetaching($tagIds);
+                    $tagging->attachByNames($contact, (int) $this->import->workspace_id, $tags);
                 }
 
             } catch (\Exception $e) {

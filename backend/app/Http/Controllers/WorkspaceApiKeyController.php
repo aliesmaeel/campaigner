@@ -141,6 +141,7 @@ class WorkspaceApiKeyController extends Controller
             'public_api_base' => $base,
             'contacts_url' => $base.'/api/contacts',
             'form_submissions_url' => $base.'/api/form-submissions',
+            'purchases_url' => $base.'/api/purchases',
         ]);
     }
 

@@ -1,20 +1,74 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import { API_BASE as API } from '../config';
-import { useParams } from 'react-router-dom';
+import { useParams, useSearchParams } from 'react-router-dom';
 import axios from 'axios';
 import Layout from '../components/Layout';
 import { isDemoMode } from '../utils/authToken';
-import { FaKey, FaCode, FaShieldAlt, FaChartBar, FaCopy, FaTrash, FaPlus, FaEnvelope, FaPlug } from 'react-icons/fa';
+import { FaShieldAlt, FaEnvelope, FaProjectDiagram, FaTrash, FaPlus } from 'react-icons/fa';
+import WorkflowsPanel from '../components/WorkflowsPanel';
+import TemplatePickerDropdown from '../components/TemplatePickerDropdown';
+import IntegrationsConnectPanel, { resolveConnectNav } from '../components/IntegrationsConnectPanel';
 
-const TABS = [
-  { id: 'zapier', label: 'Zapier', icon: FaPlug },
-  { id: 'keys', label: 'API Keys', icon: FaKey },
-  { id: 'mapping', label: 'Field mapping', icon: FaCode },
-  { id: 'automation', label: 'Automation', icon: FaEnvelope },
-  { id: 'limits', label: 'Rate limits', icon: FaChartBar },
-  { id: 'gdpr', label: 'GDPR', icon: FaShieldAlt },
-  { id: 'embed', label: 'Embed', icon: FaCode },
-];
+const ALL_TABS = {
+  workflows: { id: 'workflows', label: 'Workflows', icon: FaProjectDiagram },
+  automation: { id: 'automation', label: 'Form drips', icon: FaEnvelope },
+  gdpr: { id: 'gdpr', label: 'GDPR', icon: FaShieldAlt },
+};
+
+const SECTIONS = {
+  connect: {
+    id: 'connect',
+    title: 'Integrations',
+    description: 'Choose how contacts arrive — website form or Zapier / API — then follow a short setup.',
+    tabIds: [],
+    defaultTab: null,
+  },
+  automate: {
+    id: 'automate',
+    title: 'Automations',
+    description: 'Run workflows from tags, clicks, and form submits — or classic drip emails after a form/Zapier signup.',
+    tabIds: ['workflows', 'automation'],
+    defaultTab: 'workflows',
+  },
+  privacy: {
+    id: 'privacy',
+    title: 'Privacy & GDPR',
+    description: 'Consent, retention policies, and data subject requests for this workspace.',
+    tabIds: ['gdpr'],
+    defaultTab: 'gdpr',
+  },
+};
+
+function resolveSectionAndTab(searchParams) {
+  const rawSection = searchParams.get('section');
+  const rawTab = searchParams.get('tab');
+  const { connectPath } = resolveConnectNav(searchParams);
+
+  // Legacy bookmarks: tab alone without section
+  if (!rawSection && rawTab) {
+    if (rawTab === 'workflows' || rawTab === 'automation') {
+      return { sectionId: 'automate', tabId: rawTab };
+    }
+    if (rawTab === 'gdpr') {
+      return { sectionId: 'privacy', tabId: 'gdpr' };
+    }
+    // Connect legacy tabs (keys, mapping, embed, zapier, limits)
+    return { sectionId: 'connect', tabId: null };
+  }
+
+  // path= implies connect even without section=
+  if (!rawSection && connectPath) {
+    return { sectionId: 'connect', tabId: null };
+  }
+
+  const sectionId = SECTIONS[rawSection] ? rawSection : 'connect';
+  const section = SECTIONS[sectionId];
+  if (sectionId === 'connect') {
+    return { sectionId: 'connect', tabId: null };
+  }
+  const tabId = section.tabIds.includes(rawTab) ? rawTab : section.defaultTab;
+  return { sectionId, tabId };
+}
 
 const DEFAULT_CONSENT = 'I agree to receive marketing emails and understand I can unsubscribe at any time.';
 
@@ -30,56 +84,6 @@ function privacyPolicyUrlError(url) {
     return 'Enter a valid privacy policy URL (e.g. https://example.com/privacy)';
   }
   return '';
-}
-
-const DEFAULT_SAMPLE_JSON = `{
-  "email": "test@example.com",
-  "first_name": "John",
-  "last_name": "Doe",
-  "subject": "Pricing question",
-  "message": "I'd like to learn more about your plans."
-}`;
-
-/** Campaigner contact fields customers can map their HTML form `name` attributes to. */
-const CAMPAIGNER_FORM_FIELDS = [
-  { key: 'email', label: 'Email', required: true, hint: 'Required. The email input on your form.', placeholder: 'email' },
-  { key: 'full_name', label: 'Full name', hint: 'Use when you have one name field instead of first + last.', placeholder: 'name' },
-  { key: 'first_name', label: 'First name', placeholder: 'first_name' },
-  { key: 'last_name', label: 'Last name', placeholder: 'last_name' },
-  { key: 'phone', label: 'Phone', placeholder: 'phone' },
-  { key: 'company', label: 'Company', placeholder: 'company' },
-  { key: 'business_type', label: 'Business type', placeholder: 'business_type' },
-  { key: 'job_title', label: 'Job title', placeholder: 'job_title' },
-  { key: 'subject', label: 'Subject', hint: 'Stored on the contact as a custom field.', placeholder: 'subject' },
-  { key: 'notes', label: 'Message / notes', hint: 'Longer text such as a message or enquiry body.', placeholder: 'message' },
-  { key: 'date_of_birth', label: 'Date of birth', placeholder: 'date_of_birth' },
-];
-
-function emptyMappingRows() {
-  return Object.fromEntries(CAMPAIGNER_FORM_FIELDS.map((f) => [f.key, '']));
-}
-
-function mappingToRows(fieldMapping) {
-  const rows = emptyMappingRows();
-  if (!fieldMapping || typeof fieldMapping !== 'object') return rows;
-  Object.entries(fieldMapping).forEach(([key, values]) => {
-    if (!rows.hasOwnProperty(key)) return;
-    const list = Array.isArray(values) ? values : [values];
-    rows[key] = list.filter(Boolean).join(', ');
-  });
-  return rows;
-}
-
-function rowsToMapping(rows) {
-  const field_mapping = {};
-  Object.entries(rows).forEach(([key, value]) => {
-    const names = String(value)
-      .split(',')
-      .map((s) => s.trim())
-      .filter(Boolean);
-    if (names.length > 0) field_mapping[key] = names;
-  });
-  return field_mapping;
 }
 
 function emptyLifecycleStep(position = 1) {
@@ -107,21 +111,23 @@ function lifecycleStepsFromKey(key) {
 export default function WorkspaceIntegrations() {
   const { workspaceId } = useParams();
   const demoMode = isDemoMode();
-  const [tab, setTab] = useState('zapier');
-  const [loading, setLoading] = useState(true);
+  const [searchParams, setSearchParams] = useSearchParams();
+  const { sectionId, tabId: tab } = useMemo(
+    () => resolveSectionAndTab(searchParams),
+    [searchParams],
+  );
+  const section = SECTIONS[sectionId];
+  const sectionTabs = section.tabIds.map((id) => ALL_TABS[id]);
+
+  const setTab = (nextTabId) => {
+    const allowed = section.tabIds.includes(nextTabId) ? nextTabId : section.defaultTab;
+    setSearchParams({ section: sectionId, tab: allowed }, { replace: true });
+  };
+
+  const [loading, setLoading] = useState(sectionId !== 'connect');
   const [error, setError] = useState('');
 
   const [apiKeys, setApiKeys] = useState([]);
-  const [newKeyName, setNewKeyName] = useState('');
-  const [plainKey, setPlainKey] = useState(null);
-
-  const [sampleJson, setSampleJson] = useState(DEFAULT_SAMPLE_JSON);
-  const [mappingResult, setMappingResult] = useState(null);
-  const [selectedMappingKeyId, setSelectedMappingKeyId] = useState('');
-  const [mappingRows, setMappingRows] = useState(emptyMappingRows);
-  const [savingMapping, setSavingMapping] = useState(false);
-  const [mappingSaved, setMappingSaved] = useState(false);
-
   const [workspaceTags, setWorkspaceTags] = useState([]);
   const [emailTemplates, setEmailTemplates] = useState([]);
   const [selectedAutomationKeyId, setSelectedAutomationKeyId] = useState('');
@@ -133,10 +139,6 @@ export default function WorkspaceIntegrations() {
   const [savingAutomation, setSavingAutomation] = useState(false);
   const [automationSaved, setAutomationSaved] = useState(false);
   const [planEmails, setPlanEmails] = useState(null);
-  const [publicContactsUrl, setPublicContactsUrl] = useState(`${API}/contacts`);
-
-  const [rateStats, setRateStats] = useState(null);
-  const [blocks, setBlocks] = useState([]);
 
   const [gdprSettings, setGdprSettings] = useState(null);
   const [compliance, setCompliance] = useState(null);
@@ -156,17 +158,6 @@ export default function WorkspaceIntegrations() {
     setApiKeys(r.data);
   };
 
-  const loadZapier = async () => {
-    const [keysRes, endpointRes] = await Promise.all([
-      axios.get(`${API}/workspaces/${workspaceId}/api-keys`, auth()),
-      axios.get(`${API}/workspaces/${workspaceId}/integrations/public-endpoint`, auth()),
-    ]);
-    setApiKeys(keysRes.data);
-    if (endpointRes.data?.contacts_url) {
-      setPublicContactsUrl(endpointRes.data.contacts_url);
-    }
-  };
-
   const loadAutomationResources = async () => {
     const [tagsRes, templatesRes, statsRes] = await Promise.all([
       axios.get(`${API}/workspaces/${workspaceId}/tags`, auth()),
@@ -177,15 +168,6 @@ export default function WorkspaceIntegrations() {
     setEmailTemplates(templatesRes.data);
     setPlanEmails(statsRes.data.plan_emails);
     await loadKeys();
-  };
-
-  const loadRate = async () => {
-    const [stats, bl] = await Promise.all([
-      axios.get(`${API}/workspaces/${workspaceId}/rate-limiting/stats`, auth()),
-      axios.get(`${API}/workspaces/${workspaceId}/rate-limiting/blocks`, auth()),
-    ]);
-    setRateStats(stats.data);
-    setBlocks(bl.data);
   };
 
   const loadGdpr = async () => {
@@ -202,35 +184,21 @@ export default function WorkspaceIntegrations() {
   };
 
   useEffect(() => {
+    if (sectionId === 'connect') {
+      setLoading(false);
+      return;
+    }
     setLoading(true);
     setError('');
     const loaders = {
-      zapier: loadZapier,
-      keys: loadKeys,
-      mapping: loadKeys,
       automation: loadAutomationResources,
-      limits: loadRate,
+      workflows: async () => {},
       gdpr: loadGdpr,
-      embed: loadKeys,
     };
-    (loaders[tab] || loadKeys)()
+    (loaders[tab] || (async () => {}))()
       .catch((e) => setError(e.response?.data?.message || e.response?.data?.error || 'Failed to load'))
       .finally(() => setLoading(false));
-  }, [workspaceId, tab, auth]);
-
-  useEffect(() => {
-    if (!selectedMappingKeyId || apiKeys.length === 0) return;
-    const key = apiKeys.find((k) => String(k.id) === String(selectedMappingKeyId));
-    if (!key) return;
-    setMappingRows(mappingToRows(key.field_mapping));
-    setMappingSaved(false);
-  }, [selectedMappingKeyId, apiKeys]);
-
-  useEffect(() => {
-    if (tab !== 'mapping' || apiKeys.length === 0 || selectedMappingKeyId) return;
-    const active = apiKeys.find((k) => k.is_active);
-    if (active) setSelectedMappingKeyId(String(active.id));
-  }, [tab, apiKeys, selectedMappingKeyId]);
+  }, [workspaceId, tab, sectionId, auth]);
 
   useEffect(() => {
     if (!selectedAutomationKeyId || apiKeys.length === 0) return;
@@ -249,85 +217,6 @@ export default function WorkspaceIntegrations() {
     const active = apiKeys.find((k) => k.is_active);
     if (active) setSelectedAutomationKeyId(String(active.id));
   }, [tab, apiKeys, selectedAutomationKeyId]);
-
-  const createKey = async () => {
-    if (!newKeyName.trim()) return;
-    setError('');
-    try {
-      const r = await axios.post(`${API}/workspaces/${workspaceId}/api-keys`, { name: newKeyName.trim() }, auth());
-      setPlainKey(r.data.plain_key);
-      setNewKeyName('');
-      await loadKeys();
-    } catch (e) {
-      setError(e.response?.data?.message || 'Could not create key');
-    }
-  };
-
-  const revokeKey = async (id) => {
-    if (!window.confirm('Revoke this API key?')) return;
-    await axios.delete(`${API}/workspaces/${workspaceId}/api-keys/${id}`, auth());
-    await loadKeys();
-  };
-
-  const testMapping = async () => {
-    try {
-      setError('');
-      setMappingSaved(false);
-      const sample = JSON.parse(sampleJson);
-      const mapping = rowsToMapping(mappingRows);
-      const r = await axios.post(`${API}/workspaces/${workspaceId}/field-mapping/suggest`, { sample_submission: sample }, auth());
-      setMappingResult({ ...r.data, mapping_used: mapping });
-    } catch (e) {
-      setError(e instanceof SyntaxError ? 'Invalid JSON in sample submission' : (e.response?.data?.message || 'Mapping test failed'));
-    }
-  };
-
-  const saveMapping = async () => {
-    if (!selectedMappingKeyId) {
-      setError('Select an API key to save mapping to.');
-      return;
-    }
-    const field_mapping = rowsToMapping(mappingRows);
-    if (!field_mapping.email?.length) {
-      setError('Email mapping is required — enter your form’s email field name.');
-      return;
-    }
-    setSavingMapping(true);
-    setError('');
-    setMappingSaved(false);
-    try {
-      await axios.put(
-        `${API}/workspaces/${workspaceId}/api-keys/${selectedMappingKeyId}`,
-        { field_mapping },
-        auth()
-      );
-      await loadKeys();
-      setMappingSaved(true);
-    } catch (e) {
-      setError(e.response?.data?.message || 'Could not save mapping');
-    } finally {
-      setSavingMapping(false);
-    }
-  };
-
-  const updateMappingRow = (key, value) => {
-    setMappingRows((prev) => ({ ...prev, [key]: value }));
-    setMappingSaved(false);
-  };
-
-  const applySuggestedMapping = () => {
-    if (!mappingResult?.auto_detected) return;
-    setMappingRows((prev) => {
-      const next = { ...prev };
-      Object.entries(mappingResult.auto_detected).forEach(([field, keys]) => {
-        if (keys?.length && field in next) {
-          next[field] = keys.join(', ');
-        }
-      });
-      return next;
-    });
-    setMappingSaved(false);
-  };
 
   const toggleSubmissionTag = (tagId) => {
     setSubmissionTagIds((prev) =>
@@ -443,388 +332,50 @@ export default function WorkspaceIntegrations() {
     await loadGdpr();
   };
 
-  const embedSnippet = (keyPrefix) => {
-    const origin = typeof window !== 'undefined' ? window.location.origin : 'https://your-domain.com';
-    const keyPlaceholder = plainKey || 'YOUR_API_KEY';
-    return `<!-- Campaigner form integration -->
-<script>
-window.CampaignerConfig = {
-  apiKey: '${keyPlaceholder}',
-  apiUrl: '${origin}/api',
-  formType: 'contact_form',
-  requireConsent: true,
-  consentText: ${JSON.stringify(gdprSettings?.gdpr_consent_text || DEFAULT_CONSENT)},
-  privacyPolicyUrl: ${JSON.stringify(gdprSettings?.privacy_policy_url || '')},
-  formSelector: 'form[data-campaigner-form]',
-};
-</script>
-<script src="${origin}/js/form-handler.js"></script>
-
-<!-- Example form -->
-<form data-campaigner-form>
-  <input type="email" name="email" required placeholder="Email" />
-  <input type="text" name="first_name" placeholder="First name" />
-  <input type="text" name="last_name" placeholder="Last name" />
-  <label><input type="checkbox" name="gdpr_consent" data-campaigner-consent /> I consent to receive emails</label>
-  <button type="submit">Subscribe</button>
-</form>`;
-  };
-
-  const copyText = (text) => {
-    navigator.clipboard.writeText(text).catch(() => {});
-  };
-
   return (
-    <Layout title="Integrations">
+    <Layout title={section.title}>
       <div className="camp-card-full" style={{ marginBottom: 16 }}>
-        <h1 style={{ margin: '0 0 8px', fontSize: 22 }}>Integrations</h1>
+        <h1 style={{ margin: '0 0 8px', fontSize: 22 }}>{section.title}</h1>
         <p style={{ margin: 0, color: 'var(--text-muted)', fontSize: 14 }}>
-          Connect Zapier, website forms, and automation with workspace API keys.
+          {section.description}
         </p>
       </div>
 
-      <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 16 }}>
-        {TABS.map((t) => (
-          <button
-            key={t.id}
-            type="button"
-            className={`btn ${tab === t.id ? 'btn--primary' : 'btn--secondary'} btn--sm`}
-            onClick={() => setTab(t.id)}
-          >
-            <t.icon style={{ marginRight: 6 }} /> {t.label}
-          </button>
-        ))}
-      </div>
-
-      {error && <div className="camp-alert camp-alert--error" style={{ marginBottom: 12 }}>{error}</div>}
-      {loading && <p style={{ color: 'var(--text-muted)' }}>Loading…</p>}
-
-      {!loading && tab === 'zapier' && (
-        <div className="camp-card-full">
-          <h2 style={{ fontSize: 16, marginTop: 0 }}>Zapier &amp; webhooks</h2>
-          <p style={{ color: 'var(--text-muted)', fontSize: 14, lineHeight: 1.6 }}>
-            Use <strong>Webhooks by Zapier</strong> (or Make / n8n) to create or update contacts from Shopify,
-            WooCommerce, Typeform, and other apps. POST JSON to the endpoint below with a workspace API key.
-          </p>
-
-          <div
-            style={{
-              background: 'rgba(245, 158, 11, 0.08)',
-              border: '1px solid rgba(245, 158, 11, 0.35)',
-              borderRadius: 8,
-              padding: 12,
-              marginBottom: 20,
-              fontSize: 13,
-              color: 'var(--text-muted)',
-              lineHeight: 1.55,
-            }}
-          >
-            <strong style={{ color: 'var(--text)' }}>Common pitfalls</strong>
-            <ul style={{ margin: '8px 0 0', paddingLeft: 18 }}>
-              <li>Do <strong>not</strong> map the entire Shopify customer object — only the fields in the table below.</li>
-              <li>You <strong>can</strong> map Shopify <strong>Tags</strong> → key <code>tags</code> (string or list is accepted). Map it as its own row only.</li>
-              <li>Success must return JSON with <code>success: true</code> and <code>contact_id</code>. An HTML “Let’s get started” page means the request failed (usually missing <code>Accept: application/json</code> or bad field keys).</li>
-              <li>Tags set on the API key under <strong>Automation</strong> still apply in addition to Shopify tags.</li>
-            </ul>
-          </div>
-
-          <h3 style={{ fontSize: 14, marginBottom: 8 }}>1. Create an API key</h3>
-          <p style={{ color: 'var(--text-muted)', fontSize: 13, marginTop: 0 }}>
-            Open the <button type="button" className="btn btn--ghost btn--sm" onClick={() => setTab('keys')} style={{ padding: '0 4px', verticalAlign: 'baseline' }}>API Keys</button> tab,
-            generate a key, and copy the full <code>pk_live_…</code> value once (the table only shows a prefix). Optionally set submission tags and automation on that key.
-          </p>
-
-          <h3 style={{ fontSize: 14, marginBottom: 8 }}>2. Endpoint</h3>
-          <div style={{ background: 'var(--bg-surface)', border: '1px solid var(--border)', borderRadius: 8, padding: 12, marginBottom: 16 }}>
-            <code style={{ display: 'block', wordBreak: 'break-all', marginBottom: 8 }}>{publicContactsUrl}</code>
-            <button type="button" className="btn btn--secondary btn--sm" onClick={() => copyText(publicContactsUrl)}>
-              <FaCopy /> Copy URL
-            </button>
-          </div>
-          {publicContactsUrl.includes('localhost') && (
-            <p style={{ fontSize: 13, color: 'var(--danger, #dc2626)', marginTop: 0 }}>
-              This looks like a local URL — Zapier cannot reach localhost. Run <code>./start-project</code> so ngrok sets <code>PUBLIC_API_URL</code>, then refresh this page.
-            </p>
-          )}
-
-          <h3 style={{ fontSize: 14, marginBottom: 8 }}>3. Headers (required)</h3>
-          <p style={{ color: 'var(--text-muted)', fontSize: 13, marginTop: 0 }}>
-            In Zapier, add two header rows. The header <strong>name</strong> for auth must be <code>Authorization</code>
-            (not <code>Bearer</code>). The value is <code>Bearer</code> + space + your full API key.
-          </p>
-          <div style={{ background: 'var(--bg-surface)', border: '1px solid var(--border)', borderRadius: 8, padding: 12, marginBottom: 8 }}>
-            <table className="camp-table" style={{ width: '100%', margin: 0 }}>
-              <thead>
-                <tr>
-                  <th style={{ width: '40%' }}>Header name</th>
-                  <th>Header value</th>
-                </tr>
-              </thead>
-              <tbody>
-                <tr>
-                  <td><code>Authorization</code></td>
-                  <td><code>Bearer pk_live_YOUR_FULL_KEY</code></td>
-                </tr>
-                <tr>
-                  <td><code>Accept</code></td>
-                  <td><code>application/json</code></td>
-                </tr>
-              </tbody>
-            </table>
-          </div>
-          <button
-            type="button"
-            className="btn btn--secondary btn--sm"
-            style={{ marginBottom: 16 }}
-            onClick={() => copyText('Authorization: Bearer pk_live_YOUR_FULL_KEY\nAccept: application/json')}
-          >
-            <FaCopy /> Copy headers checklist
-          </button>
-          <p style={{ color: 'var(--text-muted)', fontSize: 12, marginTop: 0 }}>
-            You can also put <code>api_key</code> in the JSON body instead of the Authorization header.
-          </p>
-
-          <h3 style={{ fontSize: 14, marginBottom: 8 }}>4. Shopify → Data field mapping</h3>
-          <p style={{ color: 'var(--text-muted)', fontSize: 13, marginTop: 0 }}>
-            Payload Type: <strong>json</strong>. Add <strong>only</strong> these rows (left key typed exactly; right = Shopify pill or literal):
-          </p>
-          <div style={{ overflowX: 'auto', marginBottom: 16 }}>
-            <table className="camp-table" style={{ width: '100%', minWidth: 480 }}>
-              <thead>
-                <tr>
-                  <th style={{ width: '28%' }}>Key (type exactly)</th>
-                  <th>Value</th>
-                </tr>
-              </thead>
-              <tbody>
-                <tr>
-                  <td><code>email</code></td>
-                  <td>Shopify <strong>Email</strong> (required)</td>
-                </tr>
-                <tr>
-                  <td><code>first_name</code></td>
-                  <td>Shopify <strong>First Name</strong></td>
-                </tr>
-                <tr>
-                  <td><code>last_name</code></td>
-                  <td>Shopify <strong>Last Name</strong></td>
-                </tr>
-                <tr>
-                  <td><code>subscribe</code></td>
-                  <td>Type literal <code>true</code></td>
-                </tr>
-                <tr>
-                  <td><code>gdpr_consent</code></td>
-                  <td>Type literal <code>true</code> (required if this workspace enforces GDPR)</td>
-                </tr>
-                <tr>
-                  <td><code>source</code></td>
-                  <td>Type literal <code>shopify</code></td>
-                </tr>
-                <tr>
-                  <td><code>tags</code></td>
-                  <td>Shopify <strong>Tags</strong> (optional — string like <code>vip, newsletter</code> or Shopify’s list is fine)</td>
-                </tr>
-              </tbody>
-            </table>
-          </div>
-
-          <h3 style={{ fontSize: 14, marginBottom: 8 }}>5. Sample JSON payload</h3>
-          <pre style={{
-            background: 'var(--bg-surface)',
-            border: '1px solid var(--border)',
-            borderRadius: 8,
-            padding: 12,
-            fontSize: 12,
-            overflowX: 'auto',
-            marginBottom: 8,
-          }}
-          >
-{`{
-  "email": "customer@example.com",
-  "first_name": "Ada",
-  "last_name": "Lovelace",
-  "phone": "+1 555 0100",
-  "company": "Analytical Engines",
-  "subscribe": true,
-  "gdpr_consent": true,
-  "source": "shopify",
-  "tags": "vip, newsletter"
-}`}
-          </pre>
-          <button
-            type="button"
-            className="btn btn--secondary btn--sm"
-            style={{ marginBottom: 16 }}
-            onClick={() => copyText(`{
-  "email": "customer@example.com",
-  "first_name": "Ada",
-  "last_name": "Lovelace",
-  "phone": "+1 555 0100",
-  "company": "Analytical Engines",
-  "subscribe": true,
-  "gdpr_consent": true,
-  "source": "shopify",
-  "tags": "vip, newsletter"
-}`)}
-          >
-            <FaCopy /> Copy sample
-          </button>
-
-          <h3 style={{ fontSize: 14, marginBottom: 8 }}>6. Zapier steps</h3>
-          <ol style={{ color: 'var(--text-muted)', fontSize: 13, lineHeight: 1.7, paddingLeft: 20, marginTop: 0 }}>
-            <li>Trigger: Shopify <strong>New Customer</strong> (or another app event).</li>
-            <li>Action: <strong>Webhooks by Zapier → POST</strong>.</li>
-            <li>URL: copy the endpoint above. Payload Type: <strong>json</strong>.</li>
-            <li>Add both headers from step 3.</li>
-            <li>Map only the Data keys from step 4 — one key/value row each.</li>
-            <li>Test step: Data out must be JSON with <code>{`"success": true`}</code> and a <code>contact_id</code> (HTTP 200 or 201).</li>
-            <li>Publish the Zap, create a real Shopify customer, then check <strong>Contacts</strong>.</li>
-          </ol>
-          <p style={{ color: 'var(--text-muted)', fontSize: 13, marginBottom: 0 }}>
-            Contacts are upserted by email. API-key submission tags and drip automation still apply when configured on the key.
-          </p>
-        </div>
-      )}
-
-      {!loading && tab === 'keys' && (
-        <div className="camp-card-full">
-          <h2 style={{ fontSize: 16, marginTop: 0 }}>API keys</h2>
-          {!demoMode && (
-          <div style={{ display: 'flex', gap: 8, marginBottom: 16 }}>
-            <input className="luxury-modal-input" placeholder="Key name (e.g. Contact Form)" value={newKeyName} onChange={(e) => setNewKeyName(e.target.value)} />
-            <button type="button" className="btn btn--primary" onClick={createKey}><FaPlus /> Generate</button>
-          </div>
-          )}
-          {plainKey && (
-            <div style={{ background: 'var(--bg-surface)', border: '1px solid var(--border)', borderRadius: 8, padding: 12, marginBottom: 16 }}>
-              <strong>Copy this key now — it won&apos;t be shown again:</strong>
-              <code style={{ display: 'block', marginTop: 8, wordBreak: 'break-all' }}>{plainKey}</code>
-              <button type="button" className="btn btn--secondary btn--sm" style={{ marginTop: 8 }} onClick={() => copyText(plainKey)}><FaCopy /> Copy</button>
-            </div>
-          )}
-          <table className="camp-table" style={{ width: '100%' }}>
-            <thead><tr><th>Name</th><th>Prefix</th><th>Daily limit</th><th>Last used</th><th /></tr></thead>
-            <tbody>
-              {apiKeys.filter((k) => k.is_active).map((k) => (
-                <tr key={k.id}>
-                  <td>{k.name}</td>
-                  <td><code>{k.key_prefix}…</code></td>
-                  <td>{k.rate_limit_daily}</td>
-                  <td>{k.last_used_at ? new Date(k.last_used_at).toLocaleString() : '—'}</td>
-                  <td>{!demoMode && <button type="button" className="btn btn--ghost btn--sm" onClick={() => revokeKey(k.id)}><FaTrash /></button>}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      )}
-
-      {!loading && tab === 'mapping' && (
-        <div className="camp-card-full">
-          <h2 style={{ fontSize: 16, marginTop: 0 }}>Field mapping</h2>
-          <p style={{ color: 'var(--text-muted)', fontSize: 13, marginBottom: 16 }}>
-            Map your website form fields to SwiftCampaign contact fields. Saved per API key — used when that key submits forms.
-          </p>
-
-          <div className="luxury-modal-field" style={{ marginBottom: 16 }}>
-            <label className="luxury-modal-label">API key</label>
-            <select
-              className="luxury-modal-input"
-              value={selectedMappingKeyId}
-              onChange={(e) => { setSelectedMappingKeyId(e.target.value); setMappingSaved(false); }}
-              style={{ width: '100%', maxWidth: 420 }}
-            >
-              <option value="">Select API key…</option>
-              {apiKeys.filter((k) => k.is_active).map((k) => (
-                <option key={k.id} value={k.id}>{k.name} ({k.key_prefix}…)</option>
-              ))}
-            </select>
-          </div>
-
-          <h3 style={{ fontSize: 14, marginBottom: 8 }}>Field mapping</h3>
-          <p style={{ color: 'var(--text-muted)', fontSize: 12, marginTop: 0, marginBottom: 12 }}>
-            For each SwiftCampaign field, enter the <code>name</code> attribute from your HTML form.
-            Leave blank if your form does not have that field. Use commas for multiple aliases (e.g. <code>email, user_email</code>).
-          </p>
-
-          <div style={{ overflowX: 'auto' }}>
-            <table className="camp-table" style={{ width: '100%', minWidth: 560 }}>
-              <thead>
-                <tr>
-                  <th style={{ width: '28%' }}>SwiftCampaign field</th>
-                  <th style={{ width: '32%' }}>Description</th>
-                  <th>Your form field name(s)</th>
-                </tr>
-              </thead>
-              <tbody>
-                {CAMPAIGNER_FORM_FIELDS.map((field) => (
-                  <tr key={field.key}>
-                    <td style={{ verticalAlign: 'middle' }}>
-                      <strong>{field.label}</strong>
-                      {field.required && (
-                        <span style={{ color: 'var(--danger, #dc2626)', marginLeft: 4 }}>*</span>
-                      )}
-                      <div style={{ fontSize: 11, color: 'var(--text-muted)', marginTop: 2, fontFamily: 'monospace' }}>
-                        {field.key}
-                      </div>
-                    </td>
-                    <td style={{ verticalAlign: 'middle', fontSize: 12, color: 'var(--text-muted)' }}>
-                      {field.hint || 'Optional contact data.'}
-                    </td>
-                    <td style={{ verticalAlign: 'middle' }}>
-                      <input
-                        type="text"
-                        className="luxury-modal-input"
-                        value={mappingRows[field.key] || ''}
-                        onChange={(e) => updateMappingRow(field.key, e.target.value)}
-                        placeholder={field.placeholder}
-                        style={{ width: '100%', fontFamily: 'monospace', fontSize: 13 }}
-                        spellCheck={false}
-                      />
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-
-          {!demoMode && (
-          <div style={{ display: 'flex', gap: 8, marginTop: 16, flexWrap: 'wrap', alignItems: 'center' }}>
-            <button type="button" className="btn btn--primary" onClick={saveMapping} disabled={savingMapping || !selectedMappingKeyId}>
-              {savingMapping ? 'Saving…' : 'Save mapping'}
-            </button>
+      {sectionTabs.length > 1 && (
+        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 16 }}>
+          {sectionTabs.map((t) => (
             <button
+              key={t.id}
               type="button"
-              className="btn btn--secondary"
-              onClick={() => { setMappingRows(emptyMappingRows()); setMappingSaved(false); }}
-              disabled={!selectedMappingKeyId}
+              className={`btn ${tab === t.id ? 'btn--primary' : 'btn--secondary'} btn--sm`}
+              onClick={() => setTab(t.id)}
+              style={tab === t.id ? undefined : { background: 'transparent' }}
             >
-              Clear all
+              <t.icon style={{ marginRight: 6 }} /> {t.label}
             </button>
-            {mappingSaved && <span style={{ color: 'var(--success, #16a34a)', fontSize: 13 }}>Saved</span>}
-          </div>
-          )}
-
-          <hr style={{ margin: '24px 0', border: 'none', borderTop: '1px solid var(--border)' }} />
-
-          <h3 style={{ fontSize: 14, marginBottom: 8 }}>Test with sample submission</h3>
-          <p style={{ color: 'var(--text-muted)', fontSize: 12, marginTop: 0 }}>
-            Paste sample JSON from your form to preview auto-detection (does not save until you click Save mapping).
-          </p>
-          <textarea className="luxury-modal-input" rows={8} value={sampleJson} onChange={(e) => setSampleJson(e.target.value)} style={{ width: '100%', fontFamily: 'monospace' }} />
-          <button type="button" className="btn btn--secondary" style={{ marginTop: 8 }} onClick={testMapping}>Test mapping</button>
-          {mappingResult && (
-            <div style={{ marginTop: 16 }}>
-              <div style={{ display: 'flex', gap: 8, marginBottom: 8, flexWrap: 'wrap' }}>
-                <button type="button" className="btn btn--secondary btn--sm" onClick={applySuggestedMapping}>Merge auto-detected into mapping</button>
-              </div>
-              <pre style={{ background: 'var(--bg-subtle)', padding: 12, borderRadius: 8, overflow: 'auto', fontSize: 12 }}>
-                {JSON.stringify(mappingResult, null, 2)}
-              </pre>
-            </div>
-          )}
+          ))}
         </div>
+      )}
+      {sectionTabs.length === 1 && <div style={{ marginBottom: 16 }} />}
+
+      {sectionId === 'connect' && (
+        <IntegrationsConnectPanel
+          workspaceId={workspaceId}
+          demoMode={demoMode}
+          searchParams={searchParams}
+          setSearchParams={setSearchParams}
+        />
+      )}
+
+      {sectionId !== 'connect' && error && (
+        <div className="camp-alert camp-alert--error" style={{ marginBottom: 12 }}>{error}</div>
+      )}
+      {sectionId !== 'connect' && loading && (
+        <p style={{ color: 'var(--text-muted)' }}>Loading…</p>
+      )}
+
+      {!loading && tab === 'workflows' && (
+        <WorkflowsPanel workspaceId={workspaceId} auth={auth} demoMode={demoMode} />
       )}
 
       {!loading && tab === 'automation' && (
@@ -963,17 +514,23 @@ window.CampaignerConfig = {
                       />
                     </td>
                     <td>
-                      <select
-                        className="luxury-modal-input"
+                      <TemplatePickerDropdown
+                        workspaceId={workspaceId}
+                        auth={auth}
                         value={step.email_template_id}
-                        onChange={(e) => updateLifecycleStep(index, 'email_template_id', e.target.value)}
-                        style={{ width: '100%' }}
-                      >
-                        <option value="">Select template…</option>
-                        {emailTemplates.map((t) => (
-                          <option key={t.id} value={t.id}>{t.name}</option>
-                        ))}
-                      </select>
+                        preferSubject
+                        disabled={demoMode}
+                        onChange={({ email_template_id, subject }) => {
+                          setLifecycleSteps((prev) => prev.map((s, i) => {
+                            if (i !== index) return s;
+                            const next = { ...s, email_template_id };
+                            if (subject && !String(s.subject || '').trim()) {
+                              next.subject = subject;
+                            }
+                            return next;
+                          }));
+                        }}
+                      />
                     </td>
                     <td>
                       <input
@@ -1006,37 +563,6 @@ window.CampaignerConfig = {
             {automationSaved && <span style={{ color: 'var(--success, #16a34a)', fontSize: 13 }}>Saved</span>}
           </div>
           )}
-        </div>
-      )}
-
-      {!loading && tab === 'limits' && rateStats && (
-        <div className="camp-card-full">
-          <h2 style={{ fontSize: 16, marginTop: 0 }}>Rate limiting (30 days)</h2>
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(140px,1fr))', gap: 12, marginBottom: 16 }}>
-            <div className="stat-card"><div className="stat-label">Submissions</div><div className="stat-value">{rateStats.totals?.submissions_30d ?? 0}</div></div>
-            <div className="stat-card"><div className="stat-label">Blocked</div><div className="stat-value">{rateStats.totals?.blocks_30d ?? 0}</div></div>
-            <div className="stat-card"><div className="stat-label">Integration emails (30d)</div><div className="stat-value">{rateStats.totals?.integration_emails_30d ?? 0}</div></div>
-          </div>
-          {rateStats.plan_emails && rateStats.plan_emails.limit != null && (
-            <div style={{ marginBottom: 16, padding: 12, borderRadius: 8, background: 'var(--bg-subtle)', fontSize: 13 }}>
-              <strong>Monthly plan emails ({rateStats.plan_emails.plan_name}):</strong>{' '}
-              {rateStats.plan_emails.used} / {rateStats.plan_emails.limit} used
-              <span style={{ color: 'var(--text-muted)' }}>
-                {' '}— {rateStats.plan_emails.from_campaigns} campaigns, {rateStats.plan_emails.from_integrations} integrations
-              </span>
-              {rateStats.plan_emails.remaining === 0 && (
-                <div style={{ marginTop: 6, color: 'var(--danger, #dc2626)' }}>Limit reached. Campaign and form automation sends are blocked.</div>
-              )}
-            </div>
-          )}
-          <h3 style={{ fontSize: 14 }}>API key usage today</h3>
-          <ul>{(rateStats.api_key_usage || []).map((k) => (
-            <li key={k.id}>{k.name}: {k.used_today}/{k.limit_daily} ({k.percent}%)</li>
-          ))}</ul>
-          <h3 style={{ fontSize: 14 }}>Recent blocks</h3>
-          <ul>{blocks.slice(0, 10).map((b) => (
-            <li key={b.id}>{b.blocked_value} — {b.block_reason} — {new Date(b.blocked_at).toLocaleString()}</li>
-          ))}</ul>
         </div>
       )}
 
@@ -1107,15 +633,6 @@ window.CampaignerConfig = {
               <li key={a.id}>{a.action} — {new Date(a.created_at).toLocaleString()}</li>
             ))}</ul>
           </div>
-        </div>
-      )}
-
-      {!loading && tab === 'embed' && (
-        <div className="camp-card">
-          <h2 style={{ fontSize: 16, marginTop: 0 }}>Embed snippet</h2>
-          <p style={{ color: 'var(--text-muted)', fontSize: 13 }}>Add this to your website. Generate an API key first and replace YOUR_API_KEY if needed.</p>
-          <pre style={{ background: 'var(--bg-subtle)', padding: 12, borderRadius: 8, overflow: 'auto', fontSize: 12 }}>{embedSnippet()}</pre>
-          <button type="button" className="btn btn--secondary btn--sm" onClick={() => copyText(embedSnippet())}><FaCopy /> Copy snippet</button>
         </div>
       )}
     </Layout>

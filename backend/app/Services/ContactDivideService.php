@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Models\Contact;
 use App\Models\ContactDivide;
 use App\Models\ContactTag;
 use App\Models\Workspace;
@@ -87,8 +88,12 @@ class ContactDivideService
             $tag = $tags[$index + 1];
             $segmentCounts[] = count($bucket);
 
+            $tagging = app(ContactTaggingService::class);
             foreach (array_chunk($bucket, 500) as $chunk) {
-                $tag->contacts()->syncWithoutDetaching($chunk);
+                $contacts = Contact::query()->whereIn('id', $chunk)->get();
+                foreach ($contacts as $contact) {
+                    $tagging->attach($contact, [(int) $tag->id]);
+                }
                 $processed += count($chunk);
                 $divide->update([
                     'processed_contacts' => $processed,
