@@ -79,6 +79,19 @@ class PurchaseIngestTest extends TestCase
         ])->assertStatus(401);
     }
 
+    public function test_rejects_missing_amount(): void
+    {
+        ['plainKey' => $key, 'contact' => $contact] = $this->setupWorkspaceWithClick();
+
+        $this->postJson('/api/purchases', [
+            'email' => $contact->email,
+            'order_id' => 'ORD-NO-AMT',
+        ], [
+            'Authorization' => 'Bearer '.$key,
+            'Accept' => 'application/json',
+        ])->assertStatus(422);
+    }
+
     public function test_creates_and_attributes_purchase(): void
     {
         ['plainKey' => $key, 'campaign' => $campaign, 'contact' => $contact] = $this->setupWorkspaceWithClick();

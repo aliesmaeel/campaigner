@@ -3,12 +3,15 @@
 namespace App\Models;
 
 use App\Models\Concerns\UsesDemoConnection;
-
 use App\Support\DemoContext;
+use Database\Factories\WorkspaceFactory;
+use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 
 class Workspace extends Model
 {
+    /** @use HasFactory<WorkspaceFactory> */
+    use HasFactory;
     use UsesDemoConnection;
 
     protected $fillable = [

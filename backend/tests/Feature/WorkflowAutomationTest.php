@@ -235,4 +235,69 @@ class WorkflowAutomationTest extends TestCase
         $this->assertSame([], $second);
         $this->assertSame(1, WorkflowEnrollment::count());
     }
+
+    public function test_http_create_and_activate_workflow(): void
+    {
+        ['user' => $user, 'workspace' => $workspace] = $this->createUserWithWorkspace();
+        $tag = ContactTag::create([
+            'workspace_id' => $workspace->id,
+            'name' => 'Trigger',
+            'color' => '#000',
+        ]);
+        $welcome = ContactTag::create([
+            'workspace_id' => $workspace->id,
+            'name' => 'Welcomed',
+            'color' => '#111',
+        ]);
+
+        $create = $this->actingAsUser($user)
+            ->postJson("/api/workspaces/{$workspace->id}/workflows", [
+                'name' => 'API flow',
+                'trigger_type' => Workflow::TRIGGER_TAG_ADDED,
+                'trigger_config' => ['tag_id' => $tag->id],
+                'steps' => [
+                    [
+                        'type' => WorkflowStep::TYPE_ACTION,
+                        'config' => [
+                            'action' => 'add_tag',
+                            'tag_id' => $welcome->id,
+                        ],
+                    ],
+                ],
+            ])
+            ->assertCreated();
+
+        $workflowId = $create->json('id');
+
+        $this->actingAsUser($user)
+            ->postJson("/api/workspaces/{$workspace->id}/workflows/{$workflowId}/activate")
+            ->assertOk();
+
+        $this->assertSame(Workflow::STATUS_ACTIVE, Workflow::find($workflowId)->status);
+    }
+
+    public function test_member_without_integrations_write_cannot_create_workflow(): void
+    {
+        ['workspace' => $workspace] = $this->createUserWithWorkspace();
+        $tag = ContactTag::create([
+            'workspace_id' => $workspace->id,
+            'name' => 'T',
+            'color' => '#000',
+        ]);
+        ['user' => $member] = $this->addWorkspaceMember($workspace, 'member');
+
+        $this->actingAsUser($member)
+            ->postJson("/api/workspaces/{$workspace->id}/workflows", [
+                'name' => 'Denied',
+                'trigger_type' => Workflow::TRIGGER_TAG_ADDED,
+                'trigger_config' => ['tag_id' => $tag->id],
+                'steps' => [
+                    [
+                        'type' => WorkflowStep::TYPE_DELAY,
+                        'config' => ['delay_days' => 1],
+                    ],
+                ],
+            ])
+            ->assertForbidden();
+    }
 }

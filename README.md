@@ -283,9 +283,14 @@ frontend/
 
 ## Tests
 
+Backend Feature and Unit tests run with PHPUnit (MySQL `campaigner_testing`):
+
 ```bash
 cd backend
 php artisan test
+# or: composer test
 ```
 
-Frontend tests are CRA defaults (`npm test`) and are not currently maintained.
+**Convention:** Prefer Laravel Feature (HTTP) tests per domain under `backend/tests/Feature/`, using helpers on `Tests\TestCase` (`createUserWithWorkspace`, `actingAsUser`, `enableSending`, factories for Workspace/Contact/Campaign). Cover happy path, workspace isolation / permissions, and 1–2 critical edges. Mock external APIs (Stripe, SES SNS signatures); call processors/jobs directly when signature verification is out of scope. Unit tests stay for pure logic (attribution, STO, trigger match).
+
+CI runs `php artisan test` on the backend job. Frontend tests are CRA defaults (`npm test`) and are not currently maintained.

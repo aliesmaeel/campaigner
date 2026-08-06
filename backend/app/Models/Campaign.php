@@ -2,17 +2,19 @@
 
 namespace App\Models;
 
-use App\Models\Concerns\UsesDemoConnection;
-
 use App\Contracts\Sendable;
 use App\Models\Concerns\HasBlastSends;
+use App\Models\Concerns\UsesDemoConnection;
+use Database\Factories\CampaignFactory;
+use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class Campaign extends Model implements Sendable
 {
+    /** @use HasFactory<CampaignFactory> */
+    use HasFactory;
     use UsesDemoConnection;
-
     use HasBlastSends;
 
     public const MAX_TEST_RECIPIENTS = 10;
