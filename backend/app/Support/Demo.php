@@ -39,7 +39,7 @@ class Demo
 
     public static function isDemoWorkspace(?Workspace $workspace): bool
     {
-        if ($workspace === null) {
+        if ($workspace === null || ! self::enabled()) {
             return false;
         }
 
@@ -87,8 +87,16 @@ class Demo
 
     public static function demoWorkspace(): ?Workspace
     {
-        return Workspace::on(self::connectionName())
-            ->where('slug', self::workspaceSlug())
-            ->first();
+        if (! self::enabled()) {
+            return null;
+        }
+
+        try {
+            return Workspace::on(self::connectionName())
+                ->where('slug', self::workspaceSlug())
+                ->first();
+        } catch (\Throwable) {
+            return null;
+        }
     }
 }
