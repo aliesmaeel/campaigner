@@ -26,6 +26,10 @@ class SubscriptionController extends Controller
 
     private function stripe(): StripeClient
     {
+        if (app()->bound(StripeClient::class)) {
+            return app(StripeClient::class);
+        }
+
         return new StripeClient(config('services.stripe.secret'));
     }
 
