@@ -120,7 +120,8 @@ jobs:
             cd ${{ secrets.DEPLOY_PATH }}
             echo "Before pull: $(git rev-parse --short HEAD 2>/dev/null || echo 'not a git repo')"
             git fetch origin main
-            git pull origin main --rebase
+            # Match origin/main exactly — discard server-only commits and dirty files (e.g. generated sitemap).
+            git reset --hard origin/main
             echo "After pull:  $(git rev-parse --short HEAD) $(git log -1 --oneline)"
             export REACT_APP_API_URL="${{ secrets.REACT_APP_API_URL }}"
             bash scripts/deploy.sh
