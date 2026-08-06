@@ -37,5 +37,7 @@
         <env name="TELESCOPE_ENABLED" value="false"/>
         <env name="NIGHTWATCH_ENABLED" value="false"/>
         <env name="DEMO_ENABLED" value="false"/>
+        <env name="STRIPE_SECRET" value="sk_test_phpunit_dummy"/>
+        <env name="STRIPE_WEBHOOK_SECRET" value="whsec_phpunit_dummy"/>
     </php>
 </phpunit>

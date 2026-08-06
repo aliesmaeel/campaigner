@@ -65,7 +65,6 @@ class SubscriptionController extends Controller
             return response()->json(['message' => 'Plan is not synced to Stripe yet for this billing period'], 422);
         }
 
-        $stripe = $this->stripe();
         $hasActiveSub = $user->stripe_subscription_id
             && in_array($user->subscription_status, ['active', 'trialing', 'past_due'], true);
 
@@ -80,7 +79,7 @@ class SubscriptionController extends Controller
             $isUpgrade = $currentPlan
                 && $plan->monthlyEquivalentCents($billingInterval) > $currentPlan->monthlyEquivalentCents($currentInterval);
 
-            // ─── Downgrade path: schedule for the next renewal ───
+            // ─── Downgrade path: schedule for the next renewal (no Stripe call) ───
             if (!$isUpgrade) {
                 // Cooldown — applies to downgrades only.
                 if ($user->last_plan_change_at) {
@@ -110,6 +109,7 @@ class SubscriptionController extends Controller
             }
 
             // ─── Upgrade path: change immediately with proration charge ───
+            $stripe = $this->stripe();
             try {
                 $sub = $stripe->subscriptions->retrieve($user->stripe_subscription_id, []);
                 $itemId = $sub->items->data[0]->id ?? null;
@@ -172,6 +172,7 @@ class SubscriptionController extends Controller
         }
 
         // First-time subscription — customer can pick any plan.
+        $stripe = $this->stripe();
 
         // Create Stripe customer if missing.
         if (!$user->stripe_customer_id) {
