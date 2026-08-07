@@ -70,4 +70,32 @@ class AuthTest extends TestCase
             ->assertOk()
             ->assertJsonPath('id', $user->id);
     }
+
+    public function test_end_monitoring_session_clears_web_guard(): void
+    {
+        $admin = User::factory()->create(['is_super_admin' => true]);
+
+        $this->actingAs($admin, 'web');
+        $this->assertAuthenticatedAs($admin, 'web');
+
+        $this->getJson('/admin/queue/end-monitoring-session')
+            ->assertOk()
+            ->assertJsonFragment(['message' => 'Monitoring session ended']);
+
+        $this->assertGuest('web');
+    }
+
+    public function test_api_logout_deletes_token(): void
+    {
+        $user = User::factory()->create();
+        $plain = $user->createToken('auth_token')->plainTextToken;
+
+        $this->assertDatabaseCount('personal_access_tokens', 1);
+
+        $this->withHeader('Authorization', 'Bearer '.$plain)
+            ->postJson('/api/auth/logout')
+            ->assertOk();
+
+        $this->assertDatabaseCount('personal_access_tokens', 0);
+    }
 }

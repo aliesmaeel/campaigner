@@ -82,9 +82,36 @@ class AuthController extends Controller
 
     public function logout(Request $request)
     {
-        $request->user()->currentAccessToken()->delete();
+        $token = $request->user()?->currentAccessToken();
+        if ($token) {
+            $token->delete();
+        }
+
+        // Best-effort when this request carries a web session (Horizon / Pulse).
+        $this->forgetWebSession($request);
 
         return response()->json(['message' => 'Logged out']);
+    }
+
+    /**
+     * End the browser web session used by Horizon / Pulse launch.
+     * SPA Bearer logout does not clear this cookie on its own.
+     */
+    public function endMonitoringSession(Request $request)
+    {
+        $this->forgetWebSession($request);
+
+        return response()->json(['message' => 'Monitoring session ended']);
+    }
+
+    private function forgetWebSession(Request $request): void
+    {
+        Auth::guard('web')->logout();
+
+        if ($request->hasSession()) {
+            $request->session()->invalidate();
+            $request->session()->regenerateToken();
+        }
     }
 
     public function me(Request $request)

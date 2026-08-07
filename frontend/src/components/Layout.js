@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { API_BASE } from '../config';
+import { API_BASE, BACKEND_BASE } from '../config';
 import { useNavigate, useLocation, useParams, Link } from 'react-router-dom';
 import axios from 'axios';
 import { SITE_NAME } from '../constants/site';
@@ -110,12 +110,36 @@ const Layout = ({ children, title }) => {
     };
   }, []);
 
-  const handleLogout = () => {
+  const handleLogout = async () => {
     if (demoMode) {
       exitDemoSession();
       navigate('/');
       return;
     }
+
+    const token = getAuthToken();
+    try {
+      if (token) {
+        await axios.post(`${API_BASE}/auth/logout`, {}, {
+          headers: { Authorization: `Bearer ${token}` },
+        });
+      }
+    } catch {
+      // Token may already be invalid — still clear local state.
+    }
+
+    try {
+      // Invalidate Horizon / Pulse web session cookie (same-origin; nginx proxies /admin/queue/*).
+      // GET avoids CSRF on the web stack; path is already proxied via nginx ^~ /admin/queue.
+      await fetch(`${BACKEND_BASE}/admin/queue/end-monitoring-session`, {
+        method: 'GET',
+        credentials: 'include',
+        headers: { Accept: 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
+      });
+    } catch {
+      // Best-effort; SPA logout must still proceed.
+    }
+
     localStorage.removeItem('token');
     localStorage.removeItem('currentWorkspace');
     navigate('/login');
