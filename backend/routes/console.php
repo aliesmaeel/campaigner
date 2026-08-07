@@ -16,6 +16,9 @@ Schedule::command('billing:reconcile-overage')->hourly();
 
 Schedule::command('horizon:snapshot')->everyFiveMinutes();
 
+// Pulse Servers card — samples CPU/memory/storage on each beat.
+Schedule::command('pulse:check')->everyMinute()->withoutOverlapping();
+
 Schedule::call(function () {
     \App\Models\ContactDataRequest::where('expires_at', '<', now())
         ->where('status', 'pending')

@@ -25,6 +25,7 @@ use App\Services\Assistant\HeuristicQueryTranslator;
 use App\Support\Demo;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\Relation;
+use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\ServiceProvider;
 
@@ -60,6 +61,8 @@ class AppServiceProvider extends ServiceProvider
 
     public function boot(): void
     {
+        Gate::define('viewPulse', fn (?User $user) => $user?->isSuperAdmin() ?? false);
+
         Relation::enforceMorphMap([
             'campaign'       => Campaign::class,
             'newsletter_run' => NewsletterRun::class,

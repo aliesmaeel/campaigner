@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom';
 import { useParams, useNavigate } from 'react-router-dom';
 import { API_BASE as API } from '../config';
 import axios from 'axios';
-import { FaBuilding, FaUserShield, FaArrowLeft, FaPen, FaKey, FaCreditCard, FaTrash, FaSync, FaTasks, FaExternalLinkAlt, FaRedo, FaChartBar, FaFlask, FaEnvelopeOpenText, FaUndo, FaEllipsisV, FaFileInvoiceDollar, FaAws, FaExchangeAlt, FaFileAlt, FaEnvelope, FaSearch, FaUsers } from 'react-icons/fa';
+import { FaBuilding, FaUserShield, FaArrowLeft, FaPen, FaKey, FaCreditCard, FaTrash, FaSync, FaTasks, FaExternalLinkAlt, FaRedo, FaChartBar, FaFlask, FaEnvelopeOpenText, FaUndo, FaEllipsisV, FaFileInvoiceDollar, FaAws, FaExchangeAlt, FaFileAlt, FaEnvelope, FaSearch, FaUsers, FaHeartbeat } from 'react-icons/fa';
 import Layout from '../components/Layout';
 import AdminDeliverabilityPanel from '../components/AdminDeliverabilityPanel';
 import AdminSimulatorContactsPanel from '../components/AdminSimulatorContactsPanel';
@@ -16,7 +16,8 @@ import AdminSalesPeoplePanel from '../components/AdminSalesPeoplePanel';
 import AdminSalesCommissionsPanel from '../components/AdminSalesCommissionsPanel';
 
 const SECTION_TABS = {
-  operations: ['workspaces', 'admins', 'contact-transfer', 'queue', 'deliverability', 'email-usage', 'resubscribes', 'simulator'],
+  operations: ['workspaces', 'admins', 'contact-transfer', 'deliverability', 'email-usage', 'resubscribes', 'simulator'],
+  monitoring: ['queue', 'horizon', 'pulse'],
   contacts: ['contact', 'proposal'],
   billing: ['plans', 'subscriptions', 'overage', 'aws-costs'],
   sales: ['people', 'commissions'],
@@ -29,6 +30,8 @@ const TAB_META = {
   contact: { label: 'Contact', icon: FaEnvelope },
   'contact-transfer': { label: 'Contact transfer', icon: FaExchangeAlt },
   queue: { label: 'Queue', icon: FaTasks },
+  horizon: { label: 'Horizon', icon: FaExternalLinkAlt },
+  pulse: { label: 'Pulse', icon: FaHeartbeat },
   deliverability: { label: 'Deliverability', icon: FaChartBar },
   'email-usage': { label: 'Email usage', icon: FaEnvelopeOpenText },
   resubscribes: { label: 'Resubscribes', icon: FaUndo },
@@ -54,7 +57,9 @@ const AdminPanel = () => {
         ? 'marketing'
         : sectionParam === 'sales'
           ? 'sales'
-          : 'operations';
+          : sectionParam === 'monitoring'
+            ? 'monitoring'
+            : 'operations';
   const [tab, setTab] = useState(() => (
     tabParam && SECTION_TABS[section]?.includes(tabParam)
       ? tabParam
@@ -321,6 +326,9 @@ const AdminPanel = () => {
     if (sectionParam === 'sales' && !tabParam) {
       navigate('/admin/sales/people', { replace: true });
     }
+    if (sectionParam === 'monitoring' && !tabParam) {
+      navigate('/admin/monitoring/queue', { replace: true });
+    }
   }, [sectionParam, tabParam, navigate]);
 
   const selectTab = (key) => {
@@ -336,6 +344,9 @@ const AdminPanel = () => {
     }
     if (section === 'sales') {
       navigate(`/admin/sales/${key}`);
+    }
+    if (section === 'monitoring') {
+      navigate(`/admin/monitoring/${key}`);
     }
   };
 
@@ -487,6 +498,15 @@ const AdminPanel = () => {
       window.open(r.data.url, '_blank', 'noopener,noreferrer');
     } catch (err) {
       setError(err.response?.data?.message || 'Could not open Horizon');
+    }
+  };
+
+  const openPulse = async () => {
+    try {
+      const r = await axios.post(`${API}/admin/pulse-launch`, {}, auth());
+      window.open(r.data.url, '_blank', 'noopener,noreferrer');
+    } catch (err) {
+      setError(err.response?.data?.message || 'Could not open Pulse');
     }
   };
 
@@ -738,14 +758,9 @@ const AdminPanel = () => {
           <button className="btn btn--primary btn--sm" onClick={openCreatePlan}>+ New plan</button>
         )}
         {tab === 'queue' && (
-          <div style={{ display: 'flex', gap: 8 }}>
-            <button className="btn btn--secondary btn--sm" onClick={fetchQueue} disabled={loading}>
-              <FaSync /> Refresh
-            </button>
-            <button className="btn btn--primary btn--sm" onClick={openHorizon}>
-              <FaExternalLinkAlt /> Open full Horizon
-            </button>
-          </div>
+          <button className="btn btn--secondary btn--sm" onClick={fetchQueue} disabled={loading}>
+            <FaSync /> Refresh
+          </button>
         )}
         {tab === 'email-usage' && (
           <button className="btn btn--secondary btn--sm" onClick={fetchEmailUsage} disabled={loading}>
@@ -1231,6 +1246,30 @@ const AdminPanel = () => {
             </>
           )}
         </>
+      )}
+
+      {tab === 'horizon' && (
+        <div className="data-surface" style={{ padding: 24 }}>
+          <h3 style={{ margin: '0 0 8px', fontSize: 18 }}>Horizon</h3>
+          <p style={{ margin: '0 0 20px', color: 'var(--text-muted)', fontSize: 14, maxWidth: 560 }}>
+            Full queue dashboard — supervisors, metrics, and failed jobs. Opens on the API host with a one-time super-admin session.
+          </p>
+          <button type="button" className="btn btn--primary" onClick={openHorizon}>
+            <FaExternalLinkAlt /> Open Horizon
+          </button>
+        </div>
+      )}
+
+      {tab === 'pulse' && (
+        <div className="data-surface" style={{ padding: 24 }}>
+          <h3 style={{ margin: '0 0 8px', fontSize: 18 }}>Pulse</h3>
+          <p style={{ margin: '0 0 20px', color: 'var(--text-muted)', fontSize: 14, maxWidth: 560 }}>
+            Application performance — slow requests, jobs, queries, and exceptions. Opens on the API host with a one-time super-admin session.
+          </p>
+          <button type="button" className="btn btn--primary" onClick={openPulse}>
+            <FaExternalLinkAlt /> Open Pulse
+          </button>
+        </div>
       )}
 
       {tab === 'deliverability' && (

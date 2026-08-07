@@ -31,7 +31,7 @@ class HorizonServiceProvider extends HorizonApplicationServiceProvider
     }
 
     /**
-     * Super admins only (web session, e.g. via Admin → Open full Horizon).
+     * Super admins only (web session, e.g. via Admin → Monitoring → Horizon).
      */
     protected function gate(): void
     {

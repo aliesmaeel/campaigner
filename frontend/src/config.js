@@ -15,3 +15,4 @@ export const API_BASE =
 
 export const BACKEND_BASE = API_BASE.replace(/\/api\/?$/, '');
 export const HORIZON_URL = `${BACKEND_BASE}/horizon`;
+export const PULSE_URL = `${BACKEND_BASE}/pulse`;

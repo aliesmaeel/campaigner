@@ -87,6 +87,23 @@ tail -f storage/logs/laravel.log
 
 ---
 
+## Monitoring — Horizon + Pulse
+
+- **Horizon** (`/horizon`) — queue workers, failed jobs. Open from Admin → Monitoring → Horizon.
+- **Pulse** (`/pulse`) — slow requests/jobs/queries, exceptions, usage. Open from Admin → Monitoring → Pulse.
+- Inline queue stats live under Admin → Monitoring → Queue.
+
+Both dashboards require a **super-admin** web session (the SPA issues a one-time launch URL). Run migrations so Pulse tables exist (`php artisan migrate`). Keep the scheduler running so `pulse:check` (every minute) and `horizon:snapshot` fire:
+
+```bash
+# cron (production)
+* * * * * cd /var/www/campaigner/backend && php artisan schedule:run >> /dev/null 2>&1
+```
+
+Disable recording in tests via `PULSE_ENABLED=false` (already set in `phpunit.xml`).
+
+---
+
 ## Environment variables
 
 Required in `backend/.env`:
@@ -146,6 +163,7 @@ Then set `REACT_APP_API_URL=https://api.your-domain.com/api` at build time and `
 - [ ] `php artisan storage:link`
 - [ ] Storage/logs writable by web user: `chown -R www-data:www-data storage bootstrap/cache`
 - [ ] Queue worker running under supervisor (see above)
+- [ ] Scheduler cron running (`schedule:run`) for Pulse (`pulse:check`) and Horizon snapshots
 - [ ] Frontend `REACT_APP_API_URL` set, then `npm run build` → serve `frontend/build/` via nginx/Apache
 - [ ] After frontend build, run `php artisan seo:render-html` (included in `scripts/deploy.sh`) so admin SEO appears in raw HTML
 - [ ] Nginx SPA fallback serves per-path shells: `try_files $uri $uri/ $uri/index.html /index.html;`

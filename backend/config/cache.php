@@ -125,6 +125,12 @@ return [
     |
     */
 
-    'serializable_classes' => false,
+    // Pulse Livewire cards cache query results (stdClass rows, Collections,
+    // CarbonImmutable timestamps). Keep this list explicit and minimal.
+    'serializable_classes' => [
+        \stdClass::class,
+        \Illuminate\Support\Collection::class,
+        \Carbon\CarbonImmutable::class,
+    ],
 
 ];

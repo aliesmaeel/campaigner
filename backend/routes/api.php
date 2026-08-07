@@ -6,6 +6,7 @@ use App\Http\Controllers\AdminController;
 use App\Http\Controllers\AdminDeliverabilityController;
 use App\Http\Controllers\AdminFinanceController;
 use App\Http\Controllers\AdminHorizonController;
+use App\Http\Controllers\AdminPulseController;
 use App\Http\Controllers\AdminSimulatorContactsController;
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\AssistantController;
@@ -222,6 +223,8 @@ Route::middleware(['auth:sanctum', 'set.demo.context', 'demo.readonly'])->group(
             Route::post('/jobs/{id}/retry', [AdminHorizonController::class, 'retry']);
             Route::post('/horizon-launch', [AdminHorizonController::class, 'horizonLaunchToken']);
         });
+
+        Route::post('/pulse-launch', [AdminPulseController::class, 'pulseLaunchToken']);
 
         Route::get('/form-integration/rate-limits', [AdminFormIntegrationController::class, 'rateLimitDashboard']);
 

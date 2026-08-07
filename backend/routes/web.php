@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\AdminHorizonController;
+use App\Http\Controllers\AdminPulseController;
 use App\Http\Controllers\PublicLandingPageController;
 use Illuminate\Support\Facades\Route;
 
@@ -19,3 +20,4 @@ Route::get('/', function () {
 });
 
 Route::get('/admin/queue/horizon-launch', [AdminHorizonController::class, 'horizonLaunchRedirect']);
+Route::get('/admin/pulse-launch', [AdminPulseController::class, 'pulseLaunchRedirect']);
