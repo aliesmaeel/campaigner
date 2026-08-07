@@ -14,6 +14,7 @@ class EngagementReportPdfService
     {
         $html = view('reports.engagement-pdf', [
             'title'      => $title,
+            'themeName'  => $engagement['theme_name'] ?? null,
             'summary'    => $engagement['summary'] ?? [],
             'links'      => $engagement['links'] ?? [],
             'campaigns'  => $engagement['campaigns'] ?? [],

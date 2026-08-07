@@ -24,8 +24,11 @@ class CampaignEngagementService
             'links'   => $this->linkPerformance($blast, (int) $summary['delivered'], (int) $summary['recipients']),
         ];
 
-        if ($blast instanceof Campaign && $blast->ab_enabled) {
-            $payload['ab'] = $this->abResults($blast);
+        if ($blast instanceof Campaign) {
+            $payload['theme_name'] = $blast->design_theme_name;
+            if ($blast->ab_enabled) {
+                $payload['ab'] = $this->abResults($blast);
+            }
         }
 
         return $payload;
@@ -44,6 +47,8 @@ class CampaignEngagementService
 
         $summary = $this->summaryForCampaigns($campaigns);
 
+        $themeNames = $campaigns->pluck('design_theme_name')->filter()->unique()->values();
+
         return [
             'summary'   => $summary,
             'links'     => $this->linkPerformanceForCampaigns(
@@ -51,6 +56,7 @@ class CampaignEngagementService
                 (int) $summary['delivered'],
                 (int) $summary['recipients']
             ),
+            'theme_name' => $themeNames->count() === 1 ? $themeNames->first() : null,
             'campaigns' => $campaigns->map(static fn (Campaign $c) => [
                 'id'      => $c->id,
                 'name'    => $c->name,

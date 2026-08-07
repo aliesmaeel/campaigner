@@ -69,6 +69,9 @@ export default function CampaignEditor() {
   const [selectedTemplate, setSelectedTemplate]   = useState(null);
   const [selectedTemplateHtml, setSelectedTemplateHtml] = useState('');
   const [selectedTemplateJson, setSelectedTemplateJson] = useState('');
+  // Theme name to persist on next design save (null = leave existing DB value unchanged).
+  const [pendingThemeName, setPendingThemeName] = useState(null);
+  const [designThemeName, setDesignThemeName] = useState(null);
   const [editorMode, setEditorMode] = useState(false);
   const [editorInit, setEditorInit] = useState({ html: '', json: '' });
   const [savedHtml, setSavedHtml]   = useState('');
@@ -202,6 +205,8 @@ export default function CampaignEditor() {
       }
       setSavedHtml(c.content_html || '');
       setSavedJson(c.content_json ? JSON.stringify(c.content_json) : '');
+      setDesignThemeName(c.design_theme_name || null);
+      setPendingThemeName(null);
       setAudienceType(c.audience_type || (isTest ? 'emails' : 'all'));
       setAudienceTagIds(c.audience_tag_ids || []);
       setAudienceSegmentId(c.audience_segment_id || null);
@@ -307,13 +312,21 @@ export default function CampaignEditor() {
   const handleDesignSave = async ({ html, json }) => {
     setSaving(true);
     try {
+      const payload = { content_html: html, content_json: JSON.parse(json) };
+      if (pendingThemeName !== null) {
+        payload.design_theme_name = pendingThemeName;
+      }
       await axios.put(
         `${API_BASE}/workspaces/${workspaceId}/${resource}/${campaignId}`,
-        { content_html: html, content_json: JSON.parse(json) },
+        payload,
         { headers: headers() }
       );
       setSavedHtml(html);
       setSavedJson(json);
+      if (pendingThemeName !== null) {
+        setDesignThemeName(pendingThemeName);
+        setPendingThemeName(null);
+      }
       setSelectedTemplate('custom');
       setSelectedTemplateHtml('');
       setSelectedTemplateJson('');
@@ -459,6 +472,7 @@ export default function CampaignEditor() {
     if (savedHtml && !window.confirm('Replace your current design with the imported HTML?')) return;
     const json = JSON.stringify(template);
     setSelectedTemplate('imported');
+    setPendingThemeName('Imported HTML');
     setSelectedTemplateHtml('');
     setSelectedTemplateJson(json);
     setEditorKey(k => k + 1);
@@ -468,6 +482,7 @@ export default function CampaignEditor() {
   };
 
   const handleEditorHtmlImport = (template) => {
+    setPendingThemeName('Imported HTML');
     setEditorKey(k => k + 1);
     setEditorInit({ html: '', json: JSON.stringify(template) });
   };
@@ -697,8 +712,15 @@ export default function CampaignEditor() {
 
           {savedHtml && (
             <div style={{ marginBottom: 24 }}>
-              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 12 }}>
-                <span style={{ fontSize: 14, color: '#22c55e', fontWeight: 600 }}>✓ Email design saved</span>
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 12, gap: 12, flexWrap: 'wrap' }}>
+                <div>
+                  <span style={{ fontSize: 14, color: '#22c55e', fontWeight: 600 }}>✓ Email design saved</span>
+                  {designThemeName && (
+                    <span style={{ display: 'block', marginTop: 4, fontSize: 13, color: 'var(--text-muted)' }}>
+                      Theme: {designThemeName}
+                    </span>
+                  )}
+                </div>
                 {!viewOnly && (
                   <button className="btn btn--secondary btn--sm" onClick={() => { setEditorInit({ html: savedHtml, json: savedJson }); setEditorMode(true); }}>Edit Design</button>
                 )}
@@ -743,7 +765,12 @@ export default function CampaignEditor() {
                 <div
                   key={t.id}
                   className={`template-card${selectedTemplate === t.id ? ' template-card--selected' : ''}`}
-                  onClick={isSent ? undefined : () => { setSelectedTemplate(t.id); setSelectedTemplateHtml(''); setSelectedTemplateJson(JSON.stringify(t.data)); }}
+                  onClick={isSent ? undefined : () => {
+                    setSelectedTemplate(t.id);
+                    setPendingThemeName(t.name);
+                    setSelectedTemplateHtml('');
+                    setSelectedTemplateJson(JSON.stringify(t.data));
+                  }}
                   style={isSent ? { pointerEvents: 'none', opacity: 0.7 } : undefined}
                 >
                   <div className="template-card__preview" style={{ background: t.color + '22', borderBottom: `3px solid ${t.color}` }}>
@@ -801,6 +828,7 @@ export default function CampaignEditor() {
                     onClick={isSent || openingProId ? undefined : async () => {
                       setOpeningProId(t.id);
                       setSelectedTemplate('pro-' + t.id);
+                      setPendingThemeName(t.name);
                       try {
                         const data = await loadProTemplateData(t.id);
                         setSelectedTemplateHtml('');
@@ -841,6 +869,7 @@ export default function CampaignEditor() {
                     className={`template-card${selectedTemplate === 'saved-' + t.id ? ' template-card--selected' : ''}`}
                     onClick={isSent ? undefined : async () => {
                       setSelectedTemplate('saved-' + t.id);
+                      setPendingThemeName(t.name);
                       setSelectedTemplateHtml('');
                       setSelectedTemplateJson('');
                       try {

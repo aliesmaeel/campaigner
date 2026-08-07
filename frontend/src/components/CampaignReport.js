@@ -45,6 +45,7 @@ export default function CampaignReport({
   workspaceId,
   campaignId,
   campaignName,
+  themeName: themeNameProp,
   sendingStatus,
   onError,
   // When set (e.g. `newsletters/12/runs/34`), the report reads from this resource
@@ -281,6 +282,7 @@ export default function CampaignReport({
 
   // PDF for newsletter runs is out of scope; only campaign + merge paths.
   const showPdfButton = isMerged || (!!campaignId && !resourcePath);
+  const themeName = engagement?.theme_name || themeNameProp || null;
 
   return (
     <div className="campaign-report">
@@ -289,6 +291,11 @@ export default function CampaignReport({
           <h3 className="camp-card__title">Engagement report</h3>
           {campaignName && (
             <p style={{ margin: '4px 0 0', fontSize: 13, color: 'var(--text-muted)' }}>{campaignName}</p>
+          )}
+          {themeName && (
+            <p style={{ margin: '4px 0 0', fontSize: 13, color: 'var(--text-muted)' }}>
+              Theme: {themeName}
+            </p>
           )}
           {isMerged && engagement?.campaigns?.length > 0 && (
             <ul style={{ margin: '8px 0 0', paddingLeft: 18, fontSize: 12, color: 'var(--text-muted)' }}>

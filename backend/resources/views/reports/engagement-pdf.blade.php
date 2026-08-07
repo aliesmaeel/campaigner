@@ -244,7 +244,12 @@
     <div class="header">
         <p class="header__eyebrow">Engagement report</p>
         <h1 class="header__title">{{ $title }}</h1>
-        <p class="header__meta">Generated {{ $generated }}</p>
+        <p class="header__meta">
+            Generated {{ $generated }}
+            @if (!empty($themeName))
+                · Theme: {{ $themeName }}
+            @endif
+        </p>
     </div>
 
     @if (!empty($campaigns))

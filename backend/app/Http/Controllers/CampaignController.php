@@ -51,6 +51,7 @@ class CampaignController extends Controller
                 'from_email',
                 'reply_to',
                 'content_fingerprint',
+                'design_theme_name',
                 'status',
                 'audience_type',
                 'audience_tag_ids',
@@ -133,9 +134,10 @@ class CampaignController extends Controller
             'from_name'         => 'sometimes|string|max:255',
             'from_email'        => 'sometimes|email|max:255',
             'reply_to'          => 'nullable|email|max:255',
-            'content_html'      => 'nullable|string',
-            'content_json'      => 'nullable|array',
-            'scheduled_at'      => 'nullable|date|after:now',
+            'content_html'       => 'nullable|string',
+            'content_json'       => 'nullable|array',
+            'design_theme_name'  => 'nullable|string|max:255',
+            'scheduled_at'       => 'nullable|date|after:now',
         ];
 
         if ($this->isTestMode) {
@@ -179,6 +181,7 @@ class CampaignController extends Controller
             'reply_to',
             'content_html',
             'content_json',
+            'design_theme_name',
             'scheduled_at',
         ]);
 

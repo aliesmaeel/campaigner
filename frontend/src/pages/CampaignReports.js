@@ -166,6 +166,7 @@ export default function CampaignReports() {
                     sentCampaigns.map(c => (
                       <option key={c.id} value={c.id}>
                         {c.name}
+                        {c.design_theme_name ? ` · ${c.design_theme_name}` : ''}
                         {c.sent_at ? ` — ${new Date(c.sent_at).toLocaleDateString()}` : ''}
                       </option>
                     ))
@@ -233,6 +234,7 @@ export default function CampaignReports() {
                     <span className="reports-merge-item__name">{c.name}</span>
                     <span className="reports-merge-item__meta">
                       {c.sent_at ? new Date(c.sent_at).toLocaleDateString() : 'No send date'}
+                      {c.design_theme_name ? ` · ${c.design_theme_name}` : ''}
                       {!c.content_fingerprint ? ' · No design' : ''}
                       {disabled && c.content_fingerprint ? ' · Different design' : ''}
                     </span>
@@ -270,6 +272,7 @@ export default function CampaignReports() {
           workspaceId={workspaceId}
           campaignId={selectedId}
           campaignName={selectedCampaign?.name}
+          themeName={selectedCampaign?.design_theme_name}
           sendingStatus={sendingStatus}
           onError={setError}
         />
