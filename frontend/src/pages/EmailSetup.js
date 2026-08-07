@@ -100,6 +100,17 @@ function MxToolboxIssueRow({ issue }) {
 function MxToolboxValidation({ mxtoolbox }) {
   if (!mxtoolbox?.enabled) return null;
 
+  if (mxtoolbox.pending && !mxtoolbox.available) {
+    return (
+      <div className="camp-card" style={{ marginBottom: 20, borderLeft: '4px solid #3b82f6' }}>
+        <h3 className="camp-card__title">MXToolbox validation</h3>
+        <p style={{ margin: 0, fontSize: 13, color: 'var(--text-muted)' }}>
+          Checking… SuperTool results will appear shortly. Local DNS checks are still shown above.
+        </p>
+      </div>
+    );
+  }
+
   if (!mxtoolbox.available) {
     return (
       <div className="camp-card" style={{ marginBottom: 20, borderLeft: '4px solid #f59e0b' }}>

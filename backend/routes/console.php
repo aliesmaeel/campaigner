@@ -29,6 +29,9 @@ Schedule::command('gdpr:apply-retention-policies')->dailyAt('02:00');
 
 Schedule::command('deliverability:snapshot-scores')->dailyAt('04:00');
 
+// Refresh MXToolbox SPF/DKIM/DMARC cache for sending domains (page loads are cache-only).
+Schedule::command('mxtoolbox:refresh-sending-domains')->hourly()->withoutOverlapping();
+
 Schedule::command('contacts:refresh-best-send-hours')->dailyAt('04:30');
 
 Schedule::command('demo:reset')->dailyAt('03:00');

@@ -89,7 +89,9 @@ return [
     'mxtoolbox' => [
         'api_key' => env('MXTOOLBOX_API_KEY'),
         'base_url' => env('MXTOOLBOX_BASE_URL', 'https://api.mxtoolbox.com/api/v1'),
-        'cache_seconds' => (int) env('MXTOOLBOX_CACHE_SECONDS', 300),
+        'cache_seconds' => (int) env('MXTOOLBOX_CACHE_SECONDS', 3600),
+        'timeout' => (int) env('MXTOOLBOX_TIMEOUT', 3),
+        'connect_timeout' => (int) env('MXTOOLBOX_CONNECT_TIMEOUT', 2),
     ],
 
     'dns_check' => [

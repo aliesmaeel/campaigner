@@ -2,25 +2,34 @@
 
 namespace App\Services;
 
+use App\Jobs\RefreshMxToolboxForDomain;
+
 class SendingDomainMxToolboxEnricher
 {
     public function __construct(private MxToolboxLookupService $mxToolbox) {}
 
     /**
+     * Cache-only enrichment — never calls MXToolbox over HTTP.
+     * On cache miss, dispatches a background refresh job.
+     *
      * @param  list<string>  $dkimTokens
      * @param  array{dns_records: array<int, array<string, mixed>>, dns_checks: array<string, mixed>}  $dnsResult
      * @return array{dns_records: array<int, array<string, mixed>>, dns_checks: array<string, mixed>, mxtoolbox: array<string, mixed>}
      */
     public function enrich(string $domain, array $dkimTokens, array $dnsResult): array
     {
-        $mxtoolbox = $this->mxToolbox->emailAuthChecks($domain, $dkimTokens);
+        $mxtoolbox = $this->mxToolbox->emailAuthChecks($domain, $dkimTokens, useCache: true);
 
-        if (!$mxtoolbox['enabled']) {
+        if (! $mxtoolbox['enabled']) {
             return [
                 'dns_records' => $dnsResult['dns_records'],
                 'dns_checks' => $dnsResult['dns_checks'],
                 'mxtoolbox' => $mxtoolbox,
             ];
+        }
+
+        if (! empty($mxtoolbox['pending'])) {
+            RefreshMxToolboxForDomain::dispatch($domain, $dkimTokens);
         }
 
         $dnsChecks = $dnsResult['dns_checks'];

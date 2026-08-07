@@ -161,6 +161,7 @@ class DemoUsage
                 'enabled' => true,
                 'checked_at' => '2026-07-09T12:00:00+00:00',
                 'available' => true,
+                'pending' => false,
                 'dmarc' => [
                     'status' => 'ok',
                     'issues' => [
