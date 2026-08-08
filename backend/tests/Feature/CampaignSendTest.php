@@ -41,7 +41,7 @@ class CampaignSendTest extends TestCase
             ->assertOk()
             ->assertJsonFragment(['recipients' => 1]);
 
-        Bus::assertDispatched(SendBlast::class);
+        Bus::assertDispatched(SendBlast::class, fn (SendBlast $job) => $job->queue === SendBlast::QUEUE);
         $this->assertNotNull($campaign->fresh()->sending_started_at);
     }
 

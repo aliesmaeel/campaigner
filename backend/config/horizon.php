@@ -98,6 +98,7 @@ return [
 
     'waits' => [
         'redis:default' => 60,
+        'redis:mail' => 60,
     ],
 
     /*
@@ -197,9 +198,24 @@ return [
     */
 
     'defaults' => [
-        'supervisor-1' => [
+        // Webhooks, MXToolbox refresh, imports, and other non-send work.
+        'supervisor-default' => [
             'connection' => 'redis',
             'queue' => ['default'],
+            'balance' => 'auto',
+            'autoScalingStrategy' => 'time',
+            'maxProcesses' => 1,
+            'maxTime' => 0,
+            'maxJobs' => 0,
+            'memory' => 256,
+            'tries' => 1,
+            'timeout' => 3900,
+            'nice' => 0,
+        ],
+        // Campaign / newsletter blast senders (capped so they cannot pin a small VPS).
+        'supervisor-mail' => [
+            'connection' => 'redis',
+            'queue' => ['mail'],
             'balance' => 'auto',
             'autoScalingStrategy' => 'time',
             'maxProcesses' => 1,
@@ -214,16 +230,24 @@ return [
 
     'environments' => [
         'production' => [
-            'supervisor-1' => [
-                'maxProcesses' => 10,
+            'supervisor-default' => [
+                'maxProcesses' => 3,
+                'balanceMaxShift' => 1,
+                'balanceCooldown' => 3,
+            ],
+            'supervisor-mail' => [
+                'maxProcesses' => 4,
                 'balanceMaxShift' => 1,
                 'balanceCooldown' => 3,
             ],
         ],
 
         'local' => [
-            'supervisor-1' => [
-                'maxProcesses' => 5,
+            'supervisor-default' => [
+                'maxProcesses' => 2,
+            ],
+            'supervisor-mail' => [
+                'maxProcesses' => 2,
             ],
         ],
     ],

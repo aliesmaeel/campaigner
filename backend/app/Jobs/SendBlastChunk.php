@@ -33,7 +33,9 @@ class SendBlastChunk implements ShouldQueue
         public Sendable $blast,
         public ?array $contactIds = null,
         public ?array $emails = null,
-    ) {}
+    ) {
+        $this->onQueue(SendBlast::QUEUE);
+    }
 
     public function handle(SesSendPacer $pacer): void
     {
@@ -51,6 +53,7 @@ class SendBlastChunk implements ShouldQueue
         }
 
         $configSet = $workspace->owner?->ses_configuration_set;
+        $preparedTemplate = CampaignMail::prepareTemplate($blast->content_html ?? '');
 
         if ($this->contactIds) {
             $contacts = Contact::query()
@@ -79,6 +82,7 @@ class SendBlastChunk implements ShouldQueue
                     $configSet,
                     $pacer,
                     $logCtx,
+                    $preparedTemplate,
                 );
             }
         } elseif ($this->emails) {
@@ -110,6 +114,7 @@ class SendBlastChunk implements ShouldQueue
                     $configSet,
                     $pacer,
                     $logCtx,
+                    $preparedTemplate,
                 );
             }
         }
@@ -245,6 +250,7 @@ class SendBlastChunk implements ShouldQueue
         ?string $configSet,
         SesSendPacer $pacer,
         array $logCtx,
+        string $preparedTemplate,
     ): void {
         $abVariant = $this->assignAbVariant($blast, $email);
 
@@ -261,7 +267,7 @@ class SendBlastChunk implements ShouldQueue
         try {
             $pacer->wait();
 
-            $html    = CampaignMail::renderForContact($blast, $contact);
+            $html    = CampaignMail::renderForContact($blast, $contact, $preparedTemplate);
             $subject = CampaignMail::personalizedSubject($blast, $contact, $abVariant);
             $plain   = EmailHtml::plainTextSnippet($html);
 

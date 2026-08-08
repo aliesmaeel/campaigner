@@ -366,13 +366,6 @@ class CampaignController extends Controller
             return $limitError;
         }
 
-        if (!empty($campaign->content_html)) {
-            $campaign->update([
-                'content_html' => EmailHtml::hostImagesInHtml($campaign->content_html, $workspace->id),
-            ]);
-            $campaign->refresh();
-        }
-
         if ($campaign->isSendTimeAb()) {
             return response()->json([
                 'message' => 'Send-time A/B campaigns must be scheduled with two send times.',
@@ -404,6 +397,7 @@ class CampaignController extends Controller
             'timezone'            => $campaign->timezone,
             'sending_started_at'  => now(),
         ]);
+        // Image hosting runs inside SendBlast (queue) so the HTTP send path stays thin.
         SendBlast::dispatch($campaign);
 
         return response()->json([

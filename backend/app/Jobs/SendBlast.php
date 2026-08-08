@@ -8,11 +8,13 @@ use App\Models\Contact;
 use App\Models\EmailSend;
 use App\Services\SendTimeOptimizationService;
 use App\Support\CampaignAudience;
+use App\Support\EmailHtml;
 use App\Support\WorkspaceSending;
 use Illuminate\Bus\Batch;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Bus;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Log;
@@ -29,13 +31,20 @@ class SendBlast implements ShouldQueue
     /** Smaller chunks so Horizon workers can run blasts in parallel under SES pacing. */
     public const CHUNK_SIZE = 25;
 
+    /** Page size when streaming audience into the bus batch. */
+    public const AUDIENCE_PAGE_SIZE = 500;
+
+    public const QUEUE = 'mail';
+
     /**
      * @param  'a'|'b'|null  $onlyVariant  Restrict send-time A/B to one wave; null = all recipients.
      */
     public function __construct(
         public Sendable $blast,
         public ?string $onlyVariant = null,
-    ) {}
+    ) {
+        $this->onQueue(self::QUEUE);
+    }
 
     public function handle(): void
     {
@@ -70,6 +79,13 @@ class SendBlast implements ShouldQueue
         }
 
         try {
+            if (!empty($blast->content_html)) {
+                $blast->update([
+                    'content_html' => EmailHtml::hostImagesInHtml($blast->content_html, $workspace->id),
+                ]);
+                $blast->refresh();
+            }
+
             [$sent, $failed] = static::reconcileCounts($blast);
 
             $sendingUpdate = [
@@ -84,24 +100,13 @@ class SendBlast implements ShouldQueue
 
             $blast->update($sendingUpdate);
 
-            $jobs = CampaignAudience::isEmailAudience($blast)
-                ? $this->emailChunkJobs($blast, $logCtx)
-                : $this->contactChunkJobs($blast, $logCtx);
+            $added = CampaignAudience::isEmailAudience($blast)
+                ? $this->dispatchEmailChunkBatch($blast, $logCtx)
+                : $this->dispatchContactChunkBatch($blast, $logCtx);
 
-            if ($jobs === []) {
+            if (!$added) {
                 return;
             }
-
-            $type = $blast->getMorphClass();
-            $id = $blast->getKey();
-
-            Bus::batch($jobs)
-                ->name("blast:{$type}:{$id}" . ($this->onlyVariant ? ":{$this->onlyVariant}" : ''))
-                ->allowFailures()
-                // Invokable class — avoid inline closures (SerializableClosure can
-                // store an empty function body, leaving campaigns stuck in "sending").
-                ->finally(new FinalizeBlastBatch($type, $id, $this->onlyVariant))
-                ->dispatch();
         } catch (Throwable $e) {
             $this->preserveOnError($blast);
             Log::error('Blast send failed', $logCtx + ['error' => $e->getMessage()]);
@@ -110,101 +115,135 @@ class SendBlast implements ShouldQueue
     }
 
     /**
-     * @return list<SendBlastChunk>
+     * Stream pending contacts into a mail-queue batch (first page creates the batch).
+     *
+     * @return bool True when at least one chunk job was queued
      */
-    private function contactChunkJobs(Sendable $blast, array $logCtx): array
+    private function dispatchContactChunkBatch(Sendable $blast, array $logCtx): bool
     {
         $pendingQuery = CampaignAudience::queryPending($blast);
         $totalAudience = CampaignAudience::count($blast);
         $blast->update(['total_recipients' => $totalAudience]);
 
         if ($blast instanceof Campaign && $blast->usesSendTimeOptimization()) {
-            return $this->optimizedContactChunkJobs($blast, $pendingQuery, $logCtx);
+            return $this->dispatchOptimizedContactChunkBatch($blast, $pendingQuery, $logCtx);
         }
 
-        $contactIds = $pendingQuery->orderBy('id')->pluck('id')->all();
-        $contactIds = $this->filterContactIdsByVariant($blast, $contactIds);
+        $batch = null;
+        $queued = 0;
 
-        if ($contactIds === []) {
+        (clone $pendingQuery)
+            ->orderBy('id')
+            ->select(['id', 'email'])
+            ->chunkById(self::AUDIENCE_PAGE_SIZE, function (Collection $contacts) use ($blast, &$batch, &$queued) {
+                $ids = $this->filterContactsByVariant($blast, $contacts);
+                if ($ids === []) {
+                    return;
+                }
+
+                $jobs = array_map(
+                    fn (array $chunk) => new SendBlastChunk($blast, contactIds: $chunk),
+                    array_chunk($ids, self::CHUNK_SIZE),
+                );
+
+                $batch = $this->addJobsToBatch($batch, $blast, $jobs);
+                $queued += count($jobs);
+            });
+
+        if ($queued === 0) {
             static::finalizeFromCounts($blast, $logCtx, $this->onlyVariant);
 
-            return [];
+            return false;
         }
 
-        $chunks = array_chunk($contactIds, self::CHUNK_SIZE);
-
-        return array_map(
-            fn (array $ids) => new SendBlastChunk($blast, contactIds: $ids),
-            $chunks,
-        );
+        return true;
     }
 
     /**
-     * Group pending contacts by resolved send time and delay chunk jobs within a 24h window.
+     * Page pending contacts and add delayed chunk jobs by resolved send-time bucket.
      *
-     * @return list<SendBlastChunk>
+     * @return bool
      */
-    private function optimizedContactChunkJobs(Campaign $blast, $pendingQuery, array $logCtx): array
+    private function dispatchOptimizedContactChunkBatch(Campaign $blast, $pendingQuery, array $logCtx): bool
     {
         $windowStart = ($blast->sending_started_at ?? now())->copy();
         $now = now();
+        $batch = null;
+        $queued = 0;
+        $recipientCount = 0;
+        $bucketKeys = [];
 
-        $rows = (clone $pendingQuery)
+        (clone $pendingQuery)
             ->orderBy('id')
-            ->get(['id', 'email', 'best_send_hour']);
+            ->select(['id', 'email', 'best_send_hour'])
+            ->chunkById(self::AUDIENCE_PAGE_SIZE, function (Collection $rows) use (
+                $blast,
+                $windowStart,
+                $now,
+                &$batch,
+                &$queued,
+                &$recipientCount,
+                &$bucketKeys,
+            ) {
+                if ($this->onlyVariant !== null) {
+                    $rows = $rows->filter(
+                        fn (Contact $c) => $blast->abVariantForEmail((string) $c->email) === $this->onlyVariant
+                    )->values();
+                }
 
-        if ($this->onlyVariant !== null) {
-            $rows = $rows->filter(
-                fn (Contact $c) => $blast->abVariantForEmail((string) $c->email) === $this->onlyVariant
-            )->values();
-        }
+                if ($rows->isEmpty()) {
+                    return;
+                }
 
-        if ($rows->isEmpty()) {
+                /** @var array<int, list<int>> $byTimestamp */
+                $byTimestamp = [];
+                foreach ($rows as $contact) {
+                    $sendAt = SendTimeOptimizationService::resolveSendAt(
+                        $windowStart,
+                        $contact->best_send_hour,
+                        $now,
+                    );
+                    $ts = $sendAt->copy()->startOfMinute()->getTimestamp();
+                    $byTimestamp[$ts][] = (int) $contact->id;
+                }
+
+                $jobs = [];
+                foreach ($byTimestamp as $ts => $ids) {
+                    $bucketKeys[$ts] = true;
+                    $delayUntil = Carbon::createFromTimestamp($ts);
+                    foreach (array_chunk($ids, self::CHUNK_SIZE) as $chunk) {
+                        $job = new SendBlastChunk($blast, contactIds: $chunk);
+                        if ($delayUntil->isFuture()) {
+                            $job->delay($delayUntil);
+                        }
+                        $jobs[] = $job;
+                    }
+                }
+
+                $recipientCount += $rows->count();
+                $batch = $this->addJobsToBatch($batch, $blast, $jobs);
+                $queued += count($jobs);
+            });
+
+        if ($queued === 0) {
             static::finalizeFromCounts($blast, $logCtx, $this->onlyVariant);
 
-            return [];
-        }
-
-        /** @var array<int, list<int>> $byTimestamp unix ts => contact ids */
-        $byTimestamp = [];
-
-        foreach ($rows as $contact) {
-            $sendAt = SendTimeOptimizationService::resolveSendAt(
-                $windowStart,
-                $contact->best_send_hour,
-                $now,
-            );
-            $ts = $sendAt->copy()->startOfMinute()->getTimestamp();
-            $byTimestamp[$ts][] = (int) $contact->id;
-        }
-
-        ksort($byTimestamp);
-
-        $jobs = [];
-        foreach ($byTimestamp as $ts => $ids) {
-            $delayUntil = Carbon::createFromTimestamp($ts);
-            foreach (array_chunk($ids, self::CHUNK_SIZE) as $chunk) {
-                $job = new SendBlastChunk($blast, contactIds: $chunk);
-                if ($delayUntil->isFuture()) {
-                    $job->delay($delayUntil);
-                }
-                $jobs[] = $job;
-            }
+            return false;
         }
 
         Log::info('Optimized send-time blast queued', $logCtx + [
-            'recipients' => $rows->count(),
-            'time_buckets' => count($byTimestamp),
+            'recipients' => $recipientCount,
+            'time_buckets' => count($bucketKeys),
             'window_start' => $windowStart->toIso8601String(),
         ]);
 
-        return $jobs;
+        return true;
     }
 
     /**
-     * @return list<SendBlastChunk>
+     * @return bool
      */
-    private function emailChunkJobs(Sendable $blast, array $logCtx): array
+    private function dispatchEmailChunkBatch(Sendable $blast, array $logCtx): bool
     {
         $allEmails = CampaignAudience::emails($blast);
         $blast->update(['total_recipients' => count($allEmails)]);
@@ -215,36 +254,68 @@ class SendBlast implements ShouldQueue
         if ($emails === []) {
             static::finalizeFromCounts($blast, $logCtx, $this->onlyVariant);
 
-            return [];
+            return false;
         }
 
-        $chunks = array_chunk($emails, self::CHUNK_SIZE);
+        $batch = null;
+        foreach (array_chunk($emails, self::AUDIENCE_PAGE_SIZE) as $page) {
+            $jobs = array_map(
+                fn (array $chunk) => new SendBlastChunk($blast, emails: $chunk),
+                array_chunk($page, self::CHUNK_SIZE),
+            );
+            $batch = $this->addJobsToBatch($batch, $blast, $jobs);
+        }
 
-        return array_map(
-            fn (array $chunk) => new SendBlastChunk($blast, emails: $chunk),
-            $chunks,
-        );
+        return true;
     }
 
     /**
-     * @param  list<int>  $contactIds
-     * @return list<int>
+     * @param  list<SendBlastChunk>  $jobs
      */
-    private function filterContactIdsByVariant(Sendable $blast, array $contactIds): array
+    private function addJobsToBatch(?Batch $batch, Sendable $blast, array $jobs): Batch
     {
-        if ($this->onlyVariant === null || $contactIds === [] || !($blast instanceof Campaign)) {
-            return $contactIds;
+        if ($jobs === []) {
+            if ($batch === null) {
+                throw new \InvalidArgumentException('Cannot create an empty blast batch.');
+            }
+
+            return $batch;
         }
 
-        $emailsById = Contact::query()
-            ->whereIn('id', $contactIds)
-            ->pluck('email', 'id');
+        if ($batch === null) {
+            $type = $blast->getMorphClass();
+            $id = $blast->getKey();
+
+            return Bus::batch($jobs)
+                ->name("blast:{$type}:{$id}" . ($this->onlyVariant ? ":{$this->onlyVariant}" : ''))
+                ->onQueue(self::QUEUE)
+                ->allowFailures()
+                // Invokable class — avoid inline closures (SerializableClosure can
+                // store an empty function body, leaving campaigns stuck in "sending").
+                ->finally(new FinalizeBlastBatch($type, $id, $this->onlyVariant))
+                ->dispatch();
+        }
+
+        $batch->add($jobs);
+
+        return $batch;
+    }
+
+    /**
+     * @param  Collection<int, Contact>  $contacts
+     * @return list<int>
+     */
+    private function filterContactsByVariant(Sendable $blast, Collection $contacts): array
+    {
+        if ($this->onlyVariant === null || !($blast instanceof Campaign)) {
+            return $contacts->pluck('id')->map(fn ($id) => (int) $id)->all();
+        }
 
         $filtered = [];
-        foreach ($contactIds as $id) {
-            $email = $emailsById[$id] ?? null;
-            if ($email && $blast->abVariantForEmail((string) $email) === $this->onlyVariant) {
-                $filtered[] = $id;
+        foreach ($contacts as $contact) {
+            $email = (string) ($contact->email ?? '');
+            if ($email !== '' && $blast->abVariantForEmail($email) === $this->onlyVariant) {
+                $filtered[] = (int) $contact->id;
             }
         }
 

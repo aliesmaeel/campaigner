@@ -65,7 +65,7 @@ class TestEmailTest extends TestCase
             ->assertOk()
             ->assertJsonPath('recipients', 1);
 
-        Bus::assertDispatched(SendBlast::class);
+        Bus::assertDispatched(SendBlast::class, fn (SendBlast $job) => $job->queue === SendBlast::QUEUE);
     }
 
     public function test_send_rejects_empty_audience(): void

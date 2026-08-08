@@ -46,10 +46,22 @@ class CampaignMail extends Mailable
         );
     }
 
-    /** HTML exactly as sent to a recipient (for preview / debug). */
-    public static function renderForContact(Sendable $blast, Contact $contact): string
+    /**
+     * Normalize merge-tag placeholders once per chunk (contact-specific merge still runs per recipient).
+     */
+    public static function prepareTemplate(string $html): string
     {
-        return (new self($blast, $contact))->renderBodyHtml();
+        if (! str_contains($html, '<') && $html !== '') {
+            $html = '<p>'.htmlspecialchars($html, ENT_QUOTES, 'UTF-8').'</p>';
+        }
+
+        return self::normalizeMergeTagPlaceholders($html);
+    }
+
+    /** HTML exactly as sent to a recipient (for preview / debug). */
+    public static function renderForContact(Sendable $blast, Contact $contact, ?string $preparedTemplate = null): string
+    {
+        return (new self($blast, $contact))->renderBodyHtml($preparedTemplate);
     }
 
     public static function personalizedSubject(Sendable $blast, Contact $contact, ?string $abVariant = null): string
@@ -89,19 +101,15 @@ class CampaignMail extends Mailable
         ];
     }
 
-    public function renderBodyHtml(): string
+    public function renderBodyHtml(?string $preparedTemplate = null): string
     {
-        return $this->renderPersonalization($this->blast->content_html ?? '');
+        $template = $preparedTemplate ?? self::prepareTemplate($this->blast->content_html ?? '');
+
+        return $this->renderPersonalization($template);
     }
 
     private function renderPersonalization(string $template): string
     {
-        if (!str_contains($template, '<') && $template !== '') {
-            $template = '<p>' . htmlspecialchars($template, ENT_QUOTES, 'UTF-8') . '</p>';
-        }
-
-        $template = self::normalizeMergeTagPlaceholders($template);
-
         $unsubscribeUrl = $this->unsubscribeUrl();
         $href           = htmlspecialchars($unsubscribeUrl, ENT_QUOTES, 'UTF-8');
 

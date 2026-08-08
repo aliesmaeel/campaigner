@@ -67,9 +67,41 @@ class SendBlastTest extends TestCase
         $this->assertSame(2, $campaign->total_recipients);
 
         Bus::assertBatched(function ($batch) {
-            return $batch->jobs->count() === 1
+            return ($batch->options['queue'] ?? null) === SendBlast::QUEUE
+                && $batch->jobs->count() === 1
                 && $batch->jobs->first() instanceof SendBlastChunk
-                && count($batch->jobs->first()->contactIds) === 2;
+                && count($batch->jobs->first()->contactIds) === 2
+                && $batch->jobs->first()->queue === SendBlast::QUEUE;
+        });
+    }
+
+    public function test_pages_audience_into_multiple_chunk_jobs(): void
+    {
+        Bus::fake();
+
+        ['user' => $user, 'workspace' => $workspace] = $this->createUserWithWorkspace();
+        $this->enableSending($user);
+
+        $count = SendBlast::CHUNK_SIZE + 5;
+        for ($i = 0; $i < $count; $i++) {
+            $this->makeContact($workspace, ['email' => "user{$i}@example.com"]);
+        }
+
+        $campaign = $this->makeCampaign($workspace, $user, [
+            'from_email' => 'noreply@example.com',
+            'content_html' => '<p>Hi {{first_name}}</p>',
+            'status' => 'draft',
+            'sending_started_at' => now(),
+        ]);
+
+        (new SendBlast($campaign))->handle();
+
+        Bus::assertBatched(function ($batch) use ($count) {
+            $expectedChunks = (int) ceil($count / SendBlast::CHUNK_SIZE);
+
+            return ($batch->options['queue'] ?? null) === SendBlast::QUEUE
+                && $batch->jobs->count() === $expectedChunks
+                && $batch->jobs->every(fn ($job) => $job instanceof SendBlastChunk);
         });
     }
 
@@ -106,6 +138,15 @@ class SendBlastTest extends TestCase
             return $job instanceof SendBlastChunk
                 && $job->contactIds === [$pending->id];
         });
+    }
+
+    public function test_send_blast_job_uses_mail_queue(): void
+    {
+        ['user' => $user, 'workspace' => $workspace] = $this->createUserWithWorkspace();
+        $campaign = $this->makeCampaign($workspace, $user);
+
+        $this->assertSame(SendBlast::QUEUE, (new SendBlast($campaign))->queue);
+        $this->assertSame(SendBlast::QUEUE, (new SendBlastChunk($campaign, contactIds: [1]))->queue);
     }
 
     public function test_http_send_blocked_by_monthly_limit(): void

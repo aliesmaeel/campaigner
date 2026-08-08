@@ -88,7 +88,7 @@ class NewsletterTest extends TestCase
             ->assertJsonFragment(['message' => 'Newsletter queued for sending'])
             ->assertJsonPath('recipients', 1);
 
-        Bus::assertDispatched(SendBlast::class);
+        Bus::assertDispatched(SendBlast::class, fn (SendBlast $job) => $job->queue === SendBlast::QUEUE);
         $this->assertSame(1, NewsletterRun::where('newsletter_id', $newsletter->id)->count());
     }
 
