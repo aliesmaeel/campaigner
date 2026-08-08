@@ -93,6 +93,8 @@ tail -f storage/logs/laravel.log
 - **Pulse** (`/pulse`) — slow requests/jobs/queries, exceptions, usage. Open from Admin → Monitoring → Pulse.
 - Inline queue stats live under Admin → Monitoring → Queue.
 
+Horizon runs two supervisors: **`supervisor-default`** (`default` queue — webhooks, MXToolbox, imports; prod max 3 processes) and **`supervisor-mail`** (`mail` queue — `SendBlast` / `SendBlastChunk`; prod max 4). After deploy, run `php artisan horizon:terminate` so both supervisors reload. During large sends, SES SNS still hits PHP-FPM briefly for signature checks; keep `pm.max_children` modest so idle workers do not inflate memory.
+
 Both dashboards require a **super-admin** web session (the SPA issues a one-time launch URL). Logging out of the SPA also hits `/admin/queue/end-monitoring-session` to clear that cookie (proxied with your existing `location ^~ /admin/queue` block). Run migrations so Pulse tables exist (`php artisan migrate`). Keep the scheduler running so `pulse:check` (every minute) and `horizon:snapshot` fire:
 
 ```bash
