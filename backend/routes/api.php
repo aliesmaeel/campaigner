@@ -10,6 +10,7 @@ use App\Http\Controllers\AdminPulseController;
 use App\Http\Controllers\AdminSimulatorContactsController;
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\AssistantController;
+use App\Http\Controllers\PublicAssistantController;
 use App\Http\Controllers\CampaignController;
 use App\Http\Controllers\TestEmailController;
 use App\Http\Controllers\NewsletterController;
@@ -107,6 +108,10 @@ Route::post('/purchases', [PurchaseEventController::class, 'store'])
 // Public website contact form (footer)
 Route::post('/contact-messages', [SiteContactMessageController::class, 'store'])
     ->middleware('rate.limit.contact');
+
+// Public marketing-site chatbot (general product questions, no auth)
+Route::post('/public/assistant/query', [PublicAssistantController::class, 'query'])
+    ->middleware('rate.limit.public.assistant');
 
 // Public demo bootstrap (rate-limited, no auth)
 Route::post('/demo/bootstrap', [\App\Http\Controllers\DemoController::class, 'bootstrap'])

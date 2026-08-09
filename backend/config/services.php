@@ -107,6 +107,8 @@ return [
     'assistant' => [
         'driver' => env('ASSISTANT_DRIVER') ?: (env('GEMINI_API_KEY') ? 'gemini' : 'heuristic'),
         'rate_limit_per_hour' => (int) env('ASSISTANT_RATE_LIMIT_PER_HOUR', 30),
+        // Public marketing-site chatbot (IP-based, no auth)
+        'public_rate_limit_per_hour' => (int) env('PUBLIC_ASSISTANT_RATE_LIMIT_PER_HOUR', 20),
         'gemini' => [
             'api_key' => env('GEMINI_API_KEY'),
             'model' => env('GEMINI_MODEL', 'gemini-flash-lite-latest'),

@@ -22,6 +22,7 @@ return Application::configure(basePath: dirname(__DIR__))
             'rate.limit.forms' => \App\Http\Middleware\RateLimitFormSubmissions::class,
             'rate.limit.contact' => \App\Http\Middleware\RateLimitContactMessages::class,
             'rate.limit.assistant' => \App\Http\Middleware\RateLimitAssistantQueries::class,
+            'rate.limit.public.assistant' => \App\Http\Middleware\RateLimitPublicAssistant::class,
             'set.demo.context' => \App\Http\Middleware\SetDemoContext::class,
             'demo.readonly' => \App\Http\Middleware\DemoReadOnly::class,
             'pages.host' => \App\Http\Middleware\ResolvePagesHost::class,

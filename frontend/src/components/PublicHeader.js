@@ -4,6 +4,7 @@ import { FaBars, FaTimes, FaSun, FaMoon } from 'react-icons/fa';
 import { SITE_NAME } from '../constants/site';
 import { useTheme } from '../hooks/useTheme';
 import BrandLogo from './BrandLogo';
+import PublicAssistant from './PublicAssistant';
 
 /** Same marketing nav on every public page. Section links use /#id so they work off the homepage. */
 export const PUBLIC_NAV_ITEMS = [
@@ -141,6 +142,8 @@ export default function PublicHeader({ minimal = false }) {
           </div>
         )}
       </nav>
+
+      <PublicAssistant />
     </header>
   );
 }
