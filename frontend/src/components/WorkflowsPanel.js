@@ -4,6 +4,7 @@ import { FaPlus, FaTrash, FaProjectDiagram } from 'react-icons/fa';
 import { API_BASE as API } from '../config';
 import SegmentRuleBuilder, { defaultRules } from './SegmentRuleBuilder';
 import TemplatePickerDropdown from './TemplatePickerDropdown';
+import { defaultSenderFields } from '../utils/defaultSenderFields';
 
 function emptyStep(type = 'action') {
   if (type === 'delay') {
@@ -111,23 +112,26 @@ export default function WorkflowsPanel({ workspaceId, auth, demoMode }) {
   const [draft, setDraft] = useState(null);
   const [saving, setSaving] = useState(false);
   const [savedMsg, setSavedMsg] = useState('');
+  const [sendingStatus, setSendingStatus] = useState(null);
 
   const load = useCallback(async () => {
     setLoading(true);
     setError('');
     try {
-      const [wfRes, tagsRes, campRes] = await Promise.all([
+      const [wfRes, tagsRes, campRes, sendingRes] = await Promise.all([
         axios.get(`${API}/workspaces/${workspaceId}/workflows`, auth()),
         axios.get(`${API}/workspaces/${workspaceId}/tags`, auth()),
         axios.get(`${API}/workspaces/${workspaceId}/campaigns`, {
           ...auth(),
           params: { per_page: 100 },
         }),
+        axios.get(`${API}/sending-domain`, auth()).catch(() => ({ data: null })),
       ]);
       setWorkflows(wfRes.data || []);
       setTags(tagsRes.data || []);
       const camps = campRes.data?.data || campRes.data || [];
       setCampaigns((Array.isArray(camps) ? camps : []).filter((c) => !c.is_test));
+      setSendingStatus(sendingRes.data || null);
     } catch (e) {
       setError(e.response?.data?.message || e.response?.data?.error || 'Failed to load workflows');
     } finally {
@@ -141,7 +145,12 @@ export default function WorkflowsPanel({ workspaceId, auth, demoMode }) {
 
   const openNew = () => {
     setSavedMsg('');
-    setDraft(emptyDraft());
+    const defaults = defaultSenderFields(sendingStatus);
+    setDraft({
+      ...emptyDraft(),
+      from_name: defaults.from_name,
+      from_email: defaults.from_email,
+    });
   };
 
   const openEdit = (wf) => {

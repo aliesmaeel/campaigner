@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { suggestedFromEmail } from '../utils/suggestedFromEmail';
+import { defaultSenderFields } from '../utils/defaultSenderFields';
 import { API_BASE } from '../config';
 import axios from 'axios';
 import { useParams, useNavigate } from 'react-router-dom';
@@ -76,16 +77,14 @@ export default function Campaigns() {
   const hasLoadedOnceRef = useRef(false);
 
   const openCreateModal = () => {
-    fromEmailManual.current = false;
-    const name = sendingStatus?.ses_sender_name || '';
-    const domain = sendingStatus?.domain;
+    const defaults = defaultSenderFields(sendingStatus);
+    // Keep saved default email when the user edits From name.
+    fromEmailManual.current = defaults.emailIsSavedDefault;
     setForm({
       name: '',
       subject: '',
-      from_name: name,
-      from_email: name && domain
-        ? suggestedFromEmail(name, domain)
-        : (sendingStatus?.ses_sender_email || ''),
+      from_name: defaults.from_name,
+      from_email: defaults.from_email,
       reply_to: '',
     });
     setFormError(null);

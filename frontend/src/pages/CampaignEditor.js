@@ -10,6 +10,7 @@ import ImportHtmlModal from '../components/ImportHtmlModal';
 import { TEMPLATES } from '../email-editor/emailStarters';
 import { loadProTemplateManifest, loadProTemplateData } from '../email-editor/proTemplates';
 import { suggestedFromEmail } from '../utils/suggestedFromEmail';
+import { defaultSenderFields } from '../utils/defaultSenderFields';
 import { isDemoMode } from '../utils/authToken';
 import { TIMEZONES } from './Newsletters';
 
@@ -162,17 +163,14 @@ export default function CampaignEditor() {
   useEffect(() => {
     if (!sendingStatus || !campaign || fromEmailManual.current) return;
     setDetails(d => {
-      if (d.from_email) return d;
-      const name = d.from_name || sendingStatus.ses_sender_name || '';
-      const domain = sendingStatus.domain;
-      let from_email = '';
-      if (name && domain) {
-        from_email = suggestedFromEmail(name, domain);
-      } else if (sendingStatus.ses_sender_email) {
-        from_email = sendingStatus.ses_sender_email;
-      }
-      const from_name = d.from_name || sendingStatus.ses_sender_name || '';
+      if (d.from_email && d.from_name) return d;
+      const defaults = defaultSenderFields(sendingStatus);
+      const from_name = d.from_name || defaults.from_name;
+      const from_email = d.from_email || defaults.from_email;
       if (!from_name && !from_email) return d;
+      if (defaults.emailIsSavedDefault && !d.from_email) {
+        fromEmailManual.current = true;
+      }
       return { ...d, from_name, from_email };
     });
   }, [sendingStatus, campaign]);
