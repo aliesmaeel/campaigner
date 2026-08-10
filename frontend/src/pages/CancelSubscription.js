@@ -130,7 +130,7 @@ export default function CancelSubscription() {
             <div style={S.refundHint}>
               <strong>Looking for a refund?</strong> Charges are non-refundable after the 24-hour trial window. See the{' '}
               <Link to="/refund-policy" style={S.link}>refund policy</Link> for details, or email{' '}
-              <a href="mailto:info@sophion.co.uk" style={S.link}>info@sophion.co.uk</a> for exceptions.
+              <a href="mailto:info@SwiftCampaign.net" style={S.link}>info@SwiftCampaign.net</a> for exceptions.
             </div>
 
             <div style={{ marginTop: 20 }}>

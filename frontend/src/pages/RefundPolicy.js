@@ -23,7 +23,7 @@ export default function RefundPolicy() {
           <h2 style={S.h2}>Trial period — full refund window</h2>
           <p style={S.p}>
             You can request a <strong>full refund within 24 hours</strong> of your initial paid subscription, no questions asked.
-            Email us at <a href="mailto:info@sophion.co.uk" style={S.link}>info@sophion.co.uk</a> with your account email and we'll process it within one business day.
+            Email us at <a href="mailto:info@SwiftCampaign.net" style={S.link}>info@SwiftCampaign.net</a> with your account email and we'll process it within one business day.
           </p>
         </section>
 
@@ -57,7 +57,7 @@ export default function RefundPolicy() {
         <section style={S.section}>
           <h2 style={S.h2}>Exceptional circumstances</h2>
           <p style={S.p}>
-            If you've been billed in error, charged for a service you never used, or have any other reasonable concern, write to <a href="mailto:info@sophion.co.uk" style={S.link}>info@sophion.co.uk</a>.
+            If you've been billed in error, charged for a service you never used, or have any other reasonable concern, write to <a href="mailto:info@SwiftCampaign.net" style={S.link}>info@SwiftCampaign.net</a>.
             We review every request individually.
           </p>
         </section>

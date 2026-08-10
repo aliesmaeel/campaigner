@@ -10,7 +10,7 @@ export const LEGAL_LAST_UPDATED_ISO = '2026-05-29';
 /** Indexable marketing paths (excludes login, app, auth). Used for SEO consistency checks. */
 export const PUBLIC_SITEMAP_PATHS = sitemapConfig.entries.map((entry) => entry.path);
 export const LEGAL_NAME = 'Sophion Ltd';
-export const CONTACT_EMAIL = 'info@sophion.co.uk';
+export const CONTACT_EMAIL = 'info@SwiftCampaign.net';
 
 /** Production site origin (no trailing slash). Override with REACT_APP_SITE_URL at build time. */
 export const SITE_URL = (process.env.REACT_APP_SITE_URL || 'https://swiftcampaign.net').replace(/\/$/, '');

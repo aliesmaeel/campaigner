@@ -12,7 +12,7 @@ class PublicAssistantKnowledge
     public static function systemPrompt(): string
     {
         $frontend = rtrim((string) config('services.frontend.url', 'https://swiftcampaign.net'), '/');
-        $contact = 'info@sophion.co.uk';
+        $contact = 'info@SwiftCampaign.net';
 
         return <<<PROMPT
 You are the SwiftCampaign website assistant. You help visitors with general questions about the product, pricing, features, signup, and how email marketing works with SwiftCampaign.
@@ -113,7 +113,7 @@ PROMPT;
         }
 
         if (preg_match('/\b(contact|support|email you|talk to)\b/', $q)) {
-            return 'You can reach us at info@sophion.co.uk, or use the contact form on the website. For help inside your account after signup, use the workspace assistant in the app.';
+            return 'You can reach us at info@SwiftCampaign.net, or use the contact form on the website. For help inside your account after signup, use the workspace assistant in the app.';
         }
 
         if (preg_match('/\b(my (plan|campaign|report|contact|billing)|opens?|clicks?|workspace)\b/', $q)) {
