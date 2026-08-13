@@ -257,6 +257,9 @@ class SubscriptionController extends Controller
             }
         }
 
+        $usage = PlanLimits::usage($user);
+        $payg = app(\App\Services\PaygMeterService::class)->statusPayload($user);
+
         return response()->json([
             'plan' => $user->plan,
             'billing_interval' => $user->billing_interval ?: 'month',
@@ -269,8 +272,10 @@ class SubscriptionController extends Controller
             'current_period_end' => $user->current_period_end,
             'customer_balance' => $balance,
             'available_credit' => $availableCredit,
-            'usage' => PlanLimits::usage($user),
-            'payg' => app(\App\Services\PaygMeterService::class)->statusPayload($user),
+            'usage' => $usage,
+            'payg' => $payg,
+            // Single email story for PlanStrip + Plan & usage (PAYG period vs calendar month).
+            'email_quota' => PlanLimits::emailQuota($user, $payg, $usage),
         ]);
     }
 

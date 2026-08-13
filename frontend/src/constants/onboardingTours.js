@@ -23,27 +23,27 @@ export const ONBOARDING_TOURS = {
     id: 'sidebar',
     steps: [
       {
+        target: 'nav-email-setup',
+        title: 'Email setup',
+        body: 'Verify your sending domain once for your account. All workspaces use the same setup — do this before your first send.',
+        placement: 'right',
+      },
+      {
         target: 'nav-contacts',
         title: 'Contacts',
         body: 'Import subscribers or add people manually. Only add contacts who agreed to receive your emails.',
         placement: 'right',
       },
       {
-        target: 'nav-email-setup',
-        title: 'Email setup',
-        body: 'Verify your sending domain once for your account. All workspaces use the same setup.',
+        target: 'nav-campaigns',
+        title: 'Campaigns',
+        body: 'Create a campaign, design the message, pick who receives it, then send or schedule.',
         placement: 'right',
       },
       {
         target: 'nav-templates',
         title: 'Templates',
         body: 'Save reusable email designs so every campaign starts from a polished layout.',
-        placement: 'right',
-      },
-      {
-        target: 'nav-campaigns',
-        title: 'Campaigns',
-        body: 'Create a campaign, design the message, pick who receives it, then send or schedule.',
         placement: 'right',
       },
     ],

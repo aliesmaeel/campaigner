@@ -168,12 +168,14 @@ class BounceBreakdownService
                 $sub->select(DB::raw(1))
                     ->from('email_suppressions')
                     ->whereRaw('email_suppressions.email = LOWER(TRIM(email_sends.email))');
+                EmailSuppression::constrainActive($sub);
             });
         } elseif ($suppressed === 'no') {
             $query->whereNotExists(function ($sub) {
                 $sub->select(DB::raw(1))
                     ->from('email_suppressions')
                     ->whereRaw('email_suppressions.email = LOWER(TRIM(email_sends.email))');
+                EmailSuppression::constrainActive($sub);
             });
         }
 

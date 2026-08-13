@@ -205,4 +205,66 @@ class PlanLimits
             ],
         ];
     }
+
+    /**
+     * One email-quota story for UI (PlanStrip + Plan & usage).
+     * PAYG uses Stripe billing period; otherwise calendar month.
+     *
+     * @param  array<string, mixed>|null  $paygPayload  from PaygMeterService::statusPayload
+     * @param  array<string, mixed>|null  $usage        from PlanLimits::usage (avoids recompute)
+     * @return array{
+     *   used: int,
+     *   limit: int|null,
+     *   overage: int,
+     *   remaining: int|null,
+     *   period: string,
+     *   period_label: string,
+     *   period_start: mixed,
+     *   period_end: mixed,
+     *   at_limit_behavior: string,
+     *   can_send_more: bool
+     * }
+     */
+    public static function emailQuota(User $user, ?array $paygPayload = null, ?array $usage = null): array
+    {
+        $payg = $paygPayload ?? app(PaygMeterService::class)->statusPayload($user);
+        $meter = $payg['meter'] ?? null;
+
+        if (! empty($payg['payg_enabled']) && is_array($meter)) {
+            $used = (int) ($meter['used_quantity'] ?? 0);
+            $limit = (int) ($meter['included_quantity'] ?? 0);
+            $overage = (int) ($meter['overage_quantity'] ?? 0);
+
+            return [
+                'used' => $used,
+                'limit' => $limit > 0 ? $limit : null,
+                'overage' => $overage,
+                'remaining' => $limit > 0 ? max(0, $limit - $used) : null,
+                'period' => 'billing_period',
+                'period_label' => 'this billing period',
+                'period_start' => $meter['period_start'] ?? null,
+                'period_end' => $meter['period_end'] ?? null,
+                'at_limit_behavior' => 'payg',
+                'can_send_more' => empty($payg['payg_overage_blocked']),
+            ];
+        }
+
+        $emails = ($usage ?? self::usage($user))['emails_this_month'];
+        $used = (int) $emails['used'];
+        $limit = $emails['limit'];
+        $unlimited = $limit === null;
+
+        return [
+            'used' => $used,
+            'limit' => $unlimited ? null : (int) $limit,
+            'overage' => 0,
+            'remaining' => $unlimited ? null : max(0, (int) $limit - $used),
+            'period' => 'calendar_month',
+            'period_label' => 'this month',
+            'period_start' => null,
+            'period_end' => null,
+            'at_limit_behavior' => $unlimited ? 'unlimited' : 'block',
+            'can_send_more' => $unlimited || $used < (int) $limit,
+        ];
+    }
 }

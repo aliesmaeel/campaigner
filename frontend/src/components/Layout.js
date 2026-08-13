@@ -6,11 +6,13 @@ import { SITE_NAME } from '../constants/site';
 import BrandLogo from './BrandLogo';
 import OnboardingHost, { resolveTourForHelp } from './OnboardingHost';
 import { OnboardingHelpButton } from './OnboardingTour';
+import FirstSendChecklist from './FirstSendChecklist';
 import SenderHealthBadge from './SenderHealthBadge';
 import { FaAddressBook, FaBuilding, FaBars, FaChevronRight, FaChevronDown, FaSun, FaMoon, FaEnvelope, FaPaperPlane, FaRegNewspaper, FaSignOutAlt, FaUserCircle, FaUserShield, FaUsers, FaCreditCard, FaWallet, FaChartBar, FaChartLine, FaFileInvoiceDollar, FaShieldAlt, FaPaintBrush, FaAt, FaHome, FaPlug, FaCog, FaServer, FaTag, FaFilter, FaVial, FaFileAlt, FaSearch, FaGlobe, FaHandshake, FaProjectDiagram, FaHeartbeat } from 'react-icons/fa';
 import { useTheme } from '../hooks/useTheme';
 import { useWorkspacePermissions } from '../hooks/useWorkspacePermissions';
 import { getAuthToken, isDemoMode, exitDemoSession, getDemoWorkspace, getDemoSentCampaignId } from '../utils/authToken';
+import { isPaidSubscription, resolveEmailQuota } from '../utils/billingUsage';
 import ReportsAssistant from './ReportsAssistant';
 
 const Layout = ({ children, title }) => {
@@ -230,7 +232,7 @@ const Layout = ({ children, title }) => {
       { icon: FaGlobe, label: 'Pages', path: `/workspaces/${wsId}/pages` },
       { icon: FaUsers, label: 'Members', path: `/workspaces/${wsId}/members` },
     ] : []),
-    { icon: FaChartBar, label: 'Usage', path: '/usage' },
+    { icon: FaChartBar, label: 'Plan & usage', path: '/usage' },
     {
       icon: FaCog, label: 'Settings', path: settingsChildren[0].path, tourKey: NAV_TOUR['Email setup'],
       children: settingsChildren,
@@ -270,14 +272,14 @@ const Layout = ({ children, title }) => {
       ] : []),
     ] : []),
     ...(demoMode || canAny('usage.read', 'billing.read') ? [
-      { icon: FaChartBar, label: 'Usage', path: '/usage' },
+      { icon: FaChartBar, label: 'Plan & usage', path: '/usage' },
     ] : []),
     ...(demoMode || can('billing.read') ? [{
       icon: FaCreditCard, label: 'Billing', path: '/billing/plans',
       children: [
-        { icon: FaCreditCard,        label: 'Billing',         path: '/billing/plans' },
-        { icon: FaFileInvoiceDollar, label: 'Billing history', path: '/billing/history' },
-        { icon: FaWallet,            label: 'Subscription',    path: '/billing/subscription' },
+        { icon: FaCreditCard,        label: 'Plans',               path: '/billing/plans' },
+        { icon: FaFileInvoiceDollar, label: 'Invoices',            path: '/billing/history' },
+        { icon: FaWallet,            label: 'Manage subscription', path: '/billing/subscription' },
       ],
     }] : []),
     ...(user?.is_sales ? [
@@ -530,11 +532,14 @@ const Layout = ({ children, title }) => {
           <PlanStrip
             billing={billing}
             userId={user?.id}
-            onManage={() => navigate('/billing/plans')}
+            onManage={() => navigate('/usage')}
           />
         )}
 
         <main className="page-body">
+          {!demoMode && !isSalesOnly && (
+            <FirstSendChecklist enabled={Boolean(user)} />
+          )}
           {children}
         </main>
         <OnboardingHost workspaceCount={workspaceCount} />
@@ -560,18 +565,20 @@ const paygNudgeStorageKey = (userId) => {
 const PlanStrip = ({ billing, userId, onManage }) => {
   const u = billing.usage;
   const planName = billing.plan?.name || u.plan_name || 'Free';
-  const isActive = billing.subscription_status === 'active';
+  const isActive = isPaidSubscription(billing.subscription_status);
   const credit = ((billing.available_credit ?? 0) > 0)
     ? billing.available_credit / 100
     : ((billing.customer_balance ?? 0) < 0 ? Math.abs(billing.customer_balance) / 100 : 0);
   const currency = billing.plan?.currency || 'usd';
 
-  const emailsUsed = u.emails_this_month?.used ?? 0;
-  const emailsLimit = u.emails_this_month?.limit;
+  const emailQuota = resolveEmailQuota(billing);
+  const emailsUsed = emailQuota.used ?? 0;
+  const emailsLimit = emailQuota.limit;
   const emailPct = emailsLimit > 0 ? emailsUsed / emailsLimit : 0;
   const isPaidPlan = isActive && (billing.plan?.price_cents ?? 0) > 0;
   const paygOff = !billing.payg?.payg_enabled;
   const eligibleForNudge = isPaidPlan && paygOff && emailsLimit > 0 && emailPct >= 0.8;
+  const emailLabel = emailQuota.period === 'billing_period' ? 'Emails' : 'Emails / mo';
 
   const [nudgeDismissed, setNudgeDismissed] = useState(() => {
     try {
@@ -620,11 +627,11 @@ const PlanStrip = ({ billing, userId, onManage }) => {
         <div style={ps.metrics}>
           <Metric label="Workspaces" used={u.workspaces.used} limit={u.workspaces.limit} />
           <Metric label="Contacts"   used={u.contacts.used}   limit={u.contacts.limit} />
-          <Metric label="Emails / mo" used={u.emails_this_month.used} limit={u.emails_this_month.limit} />
+          <Metric label={emailLabel} used={emailsUsed} limit={emailsLimit} />
         </div>
 
         <button type="button" onClick={onManage} style={ps.manage}>
-          Manage <FaChevronRight style={{ fontSize: 10 }} />
+          Plan & usage <FaChevronRight style={{ fontSize: 10 }} />
         </button>
       </div>
 
@@ -634,7 +641,7 @@ const PlanStrip = ({ billing, userId, onManage }) => {
             You’ve used 80%+ of your included emails. Enable Pay-As-You-Go to keep sending past your quota.
           </span>
           <div style={ps.nudgeActions}>
-            <Link to="/billing/subscription" style={ps.nudgeCta}>
+            <Link to="/usage#payg" style={ps.nudgeCta}>
               Enable PAYG
             </Link>
             <button type="button" onClick={dismissNudge} style={ps.nudgeDismiss} aria-label="Dismiss" title="Dismiss">

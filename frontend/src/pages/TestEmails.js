@@ -348,7 +348,7 @@ export default function TestEmails() {
 
       {showCreate && (
         <div className="luxury-modal-overlay" onClick={() => { setShowCreate(false); setFormError(null); }}>
-          <div className="luxury-modal" style={{ maxWidth: 480 }} onClick={e => e.stopPropagation()}>
+          <div className="luxury-modal" onClick={e => e.stopPropagation()}>
             <div className="luxury-modal-header">
               <h3 className="luxury-modal-title">New test email</h3>
               <button className="luxury-modal-close" onClick={() => { setShowCreate(false); setFormError(null); }}><FiX /></button>

@@ -466,7 +466,7 @@ export default function Newsletters() {
 
       {showCreate && (
         <div className="luxury-modal-overlay" onClick={() => { setShowCreate(false); setFormError(null); }}>
-          <div className="luxury-modal" style={{ maxWidth: 520 }} onClick={e => e.stopPropagation()}>
+          <div className="luxury-modal" onClick={e => e.stopPropagation()}>
             <div className="luxury-modal-header">
               <h3 className="luxury-modal-title">New Newsletter</h3>
               <button className="luxury-modal-close" onClick={() => { setShowCreate(false); setFormError(null); }}><FiX /></button>

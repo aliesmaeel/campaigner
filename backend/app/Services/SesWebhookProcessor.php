@@ -7,6 +7,7 @@ use App\Models\EmailSend;
 use App\Models\EmailSuppression;
 use App\Support\EmailSendResolver;
 use App\Support\SesMessageIds;
+use App\Support\SoftBounceSettings;
 use Illuminate\Support\Facades\Log;
 
 class SesWebhookProcessor
@@ -111,13 +112,87 @@ class SesWebhookProcessor
             }
 
             if ($type === 'Permanent') {
-                EmailSuppression::suppress($email, 'hard_bounce', $subType, $r['diagnosticCode'] ?? null, $sesMessageId);
+                EmailSuppression::suppress(
+                    $email,
+                    EmailSuppression::REASON_HARD_BOUNCE,
+                    $subType,
+                    $r['diagnosticCode'] ?? null,
+                    $sesMessageId,
+                );
 
                 if ($send?->contact_id) {
                     Contact::where('id', $send->contact_id)->update(['is_active' => false]);
                 }
+            } elseif ($this->isSoftBounceType($type)) {
+                $this->maybeApplySoftBounceCooldown(
+                    $email,
+                    $subType,
+                    $r['diagnosticCode'] ?? null,
+                    $sesMessageId,
+                );
             }
         }
+    }
+
+    private function isSoftBounceType(?string $type): bool
+    {
+        // SES uses Transient; Temporary kept as a defensive alias.
+        return in_array($type, ['Transient', 'Temporary'], true);
+    }
+
+    private function maybeApplySoftBounceCooldown(
+        string $email,
+        ?string $subType,
+        ?string $diagnostic,
+        ?string $sesMessageId,
+    ): void {
+        $email = EmailSuppression::normalizeEmail($email);
+        if ($email === '') {
+            return;
+        }
+
+        // Already permanently suppressed — leave alone.
+        $existing = EmailSuppression::where('email', $email)->first();
+        if (
+            $existing
+            && in_array($existing->reason, [
+                EmailSuppression::REASON_HARD_BOUNCE,
+                EmailSuppression::REASON_COMPLAINT,
+                EmailSuppression::REASON_MANUAL,
+            ], true)
+            && ($existing->expires_at === null || $existing->expires_at->isFuture())
+        ) {
+            return;
+        }
+
+        $settings = SoftBounceSettings::get();
+        $windowStart = now()->subDays($settings['window_days']);
+        $softCount = EmailSend::query()
+            ->where('email', $email)
+            ->where('status', 'bounced')
+            ->whereIn('bounce_type', ['Transient', 'Temporary'])
+            ->where('created_at', '>=', $windowStart)
+            ->count();
+
+        if ($softCount < $settings['threshold']) {
+            return;
+        }
+
+        EmailSuppression::applySoftBounceCooldown(
+            $email,
+            $subType,
+            $diagnostic,
+            $sesMessageId,
+            $settings['cooldown_days'],
+        );
+
+        Log::info('SES soft-bounce cool-down applied', [
+            'email' => $email,
+            'soft_count' => $softCount,
+            'threshold' => $settings['threshold'],
+            'window_days' => $settings['window_days'],
+            'cooldown_days' => $settings['cooldown_days'],
+        ]);
     }
 
     private function onComplaint(array $payload, ?string $sesMessageId): void

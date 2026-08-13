@@ -114,7 +114,7 @@ export default function AdminUserInvoicesModal({ user, auth, onClose }) {
 
   return (
     <div className="luxury-modal-overlay" style={{ zIndex: 1100 }} onClick={onClose}>
-      <div className="luxury-modal luxury-modal--wide" style={{ maxWidth: 820 }} onClick={(e) => e.stopPropagation()}>
+      <div className="luxury-modal luxury-modal--wide" onClick={(e) => e.stopPropagation()}>
         <div className="luxury-modal-header">
           <div>
             <h3 className="luxury-modal-title">Customer invoices</h3>

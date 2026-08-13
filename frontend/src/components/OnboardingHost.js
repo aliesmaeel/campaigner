@@ -15,10 +15,6 @@ export function resolveTourForPage(pathname, workspaceCount = 0) {
     return { ...base, steps };
   }
 
-  if (pathname.includes('/contacts')) {
-    return ONBOARDING_TOURS.contacts;
-  }
-
   if (pathname === '/email-setup') {
     return {
       id: 'email-setup',
@@ -33,6 +29,10 @@ export function resolveTourForPage(pathname, workspaceCount = 0) {
     };
   }
 
+  if (pathname.includes('/contacts')) {
+    return ONBOARDING_TOURS.contacts;
+  }
+
   if (pathname.includes('/campaigns') && !pathname.includes('/edit')) {
     return ONBOARDING_TOURS.campaigns;
   }
@@ -44,17 +44,14 @@ export function resolveTourForPage(pathname, workspaceCount = 0) {
   return null;
 }
 
-/** Which tour to auto-start (respects completion + contacts/sidebar order). */
+/**
+ * Auto-start page tips. Checklist (FirstSendChecklist) is the primary setup path —
+ * tours stay secondary and follow setup order without forcing the sidebar tour
+ * ahead of the contacts tour.
+ */
 function resolveAutoTour(pathname, workspaceCount) {
   const tour = resolveTourForPage(pathname, workspaceCount);
   if (!tour) return null;
-
-  if (pathname.includes('/contacts')) {
-    if (!isTourComplete('sidebar')) return ONBOARDING_TOURS.sidebar;
-    if (!isTourComplete('contacts')) return ONBOARDING_TOURS.contacts;
-    return null;
-  }
-
   if (isTourComplete(tour.id)) return null;
   return tour;
 }
@@ -78,7 +75,8 @@ export default function OnboardingHost({ workspaceCount = 0 }) {
       setActiveTour(null);
       return;
     }
-    const t = window.setTimeout(() => setActiveTour(tourConfig), 600);
+    // Give the first-send checklist a moment to paint before tip balloons.
+    const t = window.setTimeout(() => setActiveTour(tourConfig), 1200);
     return () => window.clearTimeout(t);
   }, [tourConfig]);
 
@@ -92,12 +90,8 @@ export default function OnboardingHost({ workspaceCount = 0 }) {
   );
 }
 
-/** Tips button: same order as auto-tour on contacts, otherwise current page tour. */
+/** Tips button: always the page-relevant tour (setup checklist is primary). */
 export function resolveTourForHelp(pathname, workspaceCount = 0) {
-  if (pathname.includes('/contacts')) {
-    if (!isTourComplete('sidebar')) return ONBOARDING_TOURS.sidebar;
-    return ONBOARDING_TOURS.contacts;
-  }
   return resolveTourForPage(pathname, workspaceCount);
 }
 

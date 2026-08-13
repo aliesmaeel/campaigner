@@ -6,16 +6,13 @@ import {
   FaCheckCircle, FaTimes, FaUndo, FaExclamationTriangle, FaInfoCircle, FaCreditCard,
 } from 'react-icons/fa';
 import Layout from '../components/Layout';
-
-
+import { currencySymbol as currencySym, isPaidSubscription } from '../utils/billingUsage';
 
 export default function Subscription() {
   const [billing, setBilling] = useState(null);
   const [loading, setLoading] = useState(true);
   const [actionLoading, setActionLoading] = useState(false);
   const [confirmCancel, setConfirmCancel] = useState(false);
-  const [confirmPayg, setConfirmPayg] = useState(null); // preview payload when enabling
-  const [spendCapInput, setSpendCapInput] = useState('');
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
 
@@ -28,8 +25,6 @@ export default function Subscription() {
     try {
       const r = await axios.get(`${API}/billing/status`, auth());
       setBilling(r.data);
-      const cap = r.data?.payg?.payg_spend_cap_cents;
-      setSpendCapInput(cap != null ? String(cap / 100) : '');
     } catch {
       setBilling(null);
     } finally { setLoading(false); }
@@ -73,70 +68,22 @@ export default function Subscription() {
     } finally { setActionLoading(false); }
   };
 
-  const startEnablePayg = async () => {
-    setActionLoading(true);
-    setError(''); setSuccess('');
-    try {
-      const r = await axios.get(`${API}/billing/payg/preview`, auth());
-      setConfirmPayg(r.data);
-    } catch (err) {
-      setError(err?.response?.data?.message || 'Could not load PAYG preview.');
-    } finally { setActionLoading(false); }
-  };
-
-  const savePayg = async ({ enabled, applyConversion = false }) => {
-    setActionLoading(true);
-    setError(''); setSuccess('');
-    try {
-      const currentPayg = billing?.payg;
-      const maxCapCents = currentPayg?.max_spend_cap_cents
-        ?? confirmPayg?.max_spend_cap_cents
-        ?? null;
-      const currencySym = currencySymbol(
-        billing?.plan?.currency || currentPayg?.overage_currency || confirmPayg?.overage_currency
-      );
-      const capDollars = spendCapInput === '' ? null : parseFloat(spendCapInput);
-      const capCents = capDollars == null || Number.isNaN(capDollars)
-        ? null
-        : Math.round(capDollars * 100);
-
-      if (enabled && capCents != null && maxCapCents != null && capCents > maxCapCents) {
-        setError(`Spend cap cannot exceed ${currencySym}${(maxCapCents / 100).toFixed(2)} (2× your monthly plan price).`);
-        setActionLoading(false);
-        return;
-      }
-
-      const payload = {
-        payg_enabled: enabled,
-        payg_spend_cap_cents: capCents,
-        apply_conversion_credit: applyConversion,
-      };
-      const r = await axios.patch(`${API}/billing/payg`, payload, auth());
-      setSuccess(r.data.message);
-      setConfirmPayg(null);
-      fetchBilling();
-    } catch (err) {
-      setError(err?.response?.data?.message || 'Could not update PAYG settings.');
-    } finally { setActionLoading(false); }
-  };
-
   if (loading) {
     return (
-      <Layout title="Subscription">
+      <Layout title="Manage subscription">
         <div className="camp-card"><p style={{ color: 'var(--text-muted)' }}>Loading…</p></div>
       </Layout>
     );
   }
 
-  const isActive = billing?.subscription_status === 'active';
+  const isActive = isPaidSubscription(billing?.subscription_status);
   const hasCanceled = !!billing?.canceled_at;
   const hasScheduledDowngrade = !!billing?.next_plan?.id;
   const credit = creditCents(billing);
-  const payg = billing?.payg;
-  const sym = currencySymbol(billing?.plan?.currency || payg?.overage_currency);
+  const sym = currencySym(billing?.plan?.currency || billing?.payg?.overage_currency);
 
   return (
-    <Layout title="Subscription">
+    <Layout title="Manage subscription">
       <div style={S.page}>
         {success && <Banner type="success">{success}</Banner>}
         {error && <Banner type="error">{error}</Banner>}
@@ -145,15 +92,17 @@ export default function Subscription() {
           <div className="camp-card">
             <h3 className="camp-card__title">No active subscription</h3>
             <p style={{ color: 'var(--text-muted)', fontSize: 14, margin: '0 0 14px' }}>
-              You're on the free tier right now. Visit the billing page to pick a plan and subscribe.
+              You're on the free tier right now. Visit Plan & usage or pick a paid plan to subscribe.
             </p>
-            <Link to="/billing/plans" className="btn btn--primary btn--sm" style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-              <FaCreditCard /> Go to billing
-            </Link>
+            <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
+              <Link to="/usage" className="btn btn--secondary btn--sm">Plan & usage</Link>
+              <Link to="/billing/plans" className="btn btn--primary btn--sm" style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                <FaCreditCard /> View plans
+              </Link>
+            </div>
           </div>
         ) : (
           <>
-            {/* Current subscription summary */}
             <div className="camp-card">
               <div style={{ display: 'flex', alignItems: 'center', gap: 14, flexWrap: 'wrap' }}>
                 <div style={S.activeBadge}><FaCheckCircle /></div>
@@ -182,162 +131,11 @@ export default function Subscription() {
                   </div>
                 )}
               </div>
-            </div>
-
-            {/* PAYG settings */}
-            <div className="camp-card">
-              <div style={S.eyebrow}>Pay-as-you-go email overage</div>
-              <h3 style={S.heading}>Send past your included quota</h3>
-              <p style={S.body}>
-                Contacts and workspaces stay plan-capped. With PAYG, emails beyond your included monthly quota
-                are billed at{' '}
-                <strong>
-                  {payg?.overage_unit_price_cents != null
-                    ? `${sym}${(payg.overage_unit_price_cents / 100).toFixed(2)} each`
-                    : 'the platform overage rate'}
-                </strong>
-                . Overage is limited to 2× your monthly plan price; you can set a lower spend cap.
+              <p style={{ ...S.body, marginTop: 14 }}>
+                Usage meters, email remaining, and Pay-As-You-Go live on{' '}
+                <Link to="/usage" style={S.link}>Plan & usage</Link>.
               </p>
-
-              {payg?.payg_enabled && (
-                <div style={{ display: 'flex', gap: 16, flexWrap: 'wrap', marginTop: 14 }}>
-                  <div style={S.statChip}>
-                    <div style={S.eyebrow}>Overage accrued</div>
-                    <div style={{ fontWeight: 700 }}>{sym}{((payg.overage_accrued_cents || 0) / 100).toFixed(2)}</div>
-                  </div>
-                  <div style={S.statChip}>
-                    <div style={S.eyebrow}>Local credits</div>
-                    <div style={{ fontWeight: 700 }}>{sym}{((payg.local_credit_cents || 0) / 100).toFixed(2)}</div>
-                  </div>
-                  {payg.meter && (
-                    <div style={S.statChip}>
-                      <div style={S.eyebrow}>Emails this period</div>
-                      <div style={{ fontWeight: 700 }}>
-                        {payg.meter.used_quantity?.toLocaleString()} / {payg.meter.included_quantity?.toLocaleString()}
-                        {payg.meter.overage_quantity > 0 && (
-                          <span style={{ color: '#b45309', fontSize: 13, marginLeft: 6 }}>
-                            (+{payg.meter.overage_quantity.toLocaleString()} overage)
-                          </span>
-                        )}
-                      </div>
-                    </div>
-                  )}
-                </div>
-              )}
-
-              {payg?.payg_overage_blocked && (
-                <div style={{ ...S.bannerInfo, marginTop: 12, background: 'rgba(239,68,68,0.08)', borderColor: 'rgba(239,68,68,0.3)' }}>
-                  <FaExclamationTriangle style={{ color: '#dc2626' }} />
-                  <div style={{ fontSize: 13 }}>Overage billing is on hold after a failed charge. Resolve the invoice to resume overage sending.</div>
-                </div>
-              )}
-
-              <div style={{ marginTop: 16, display: 'flex', flexWrap: 'wrap', gap: 12, alignItems: 'flex-end' }}>
-                <div style={{ flex: '1 1 160px' }}>
-                  <label style={{ ...S.eyebrow, display: 'block', marginBottom: 6 }}>Monthly spend cap (optional)</label>
-                  <input
-                    type="number"
-                    min="0"
-                    max={payg?.max_spend_cap_cents != null ? payg.max_spend_cap_cents / 100 : undefined}
-                    step="0.01"
-                    placeholder={
-                      payg?.max_spend_cap_cents
-                        ? `Platform max ${sym}${(payg.max_spend_cap_cents / 100).toFixed(2)}`
-                        : 'Platform max'
-                    }
-                    value={spendCapInput}
-                    onChange={(e) => setSpendCapInput(e.target.value)}
-                    className="luxury-modal-input"
-                    style={{ width: '100%', maxWidth: 200 }}
-                    disabled={!payg?.payg_enabled && !confirmPayg}
-                  />
-                  {payg?.max_spend_cap_cents > 0 && (
-                    <div style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 6 }}>
-                      Max {sym}{(payg.max_spend_cap_cents / 100).toFixed(2)} (2× monthly plan).
-                      Leave blank to use this max.
-                      {payg?.effective_spend_cap_cents != null && (
-                        <> Effective ceiling: {sym}{(payg.effective_spend_cap_cents / 100).toFixed(2)}.</>
-                      )}
-                    </div>
-                  )}
-                </div>
-                {payg?.payg_enabled ? (
-                  <>
-                    <button
-                      className="btn btn--secondary btn--sm"
-                      disabled={actionLoading}
-                      onClick={() => savePayg({ enabled: true })}
-                    >
-                      Save spend cap
-                    </button>
-                    <button
-                      className="btn btn--danger btn--sm"
-                      disabled={actionLoading}
-                      onClick={() => {
-                        if (window.confirm('Disable PAYG? Email sends will hard-stop at your included quota again.')) {
-                          savePayg({ enabled: false });
-                        }
-                      }}
-                    >
-                      Disable PAYG
-                    </button>
-                  </>
-                ) : (
-                  <button className="btn btn--primary btn--sm" disabled={actionLoading || hasCanceled} onClick={startEnablePayg}>
-                    Enable Pay-As-You-Go
-                  </button>
-                )}
-              </div>
             </div>
-
-            {confirmPayg && (
-              <div className="luxury-modal-overlay" onClick={() => setConfirmPayg(null)}>
-                <div className="luxury-modal" onClick={(e) => e.stopPropagation()} style={{ maxWidth: 480 }}>
-                  <div className="luxury-modal-header">
-                    <h3 className="luxury-modal-title">Enable Pay-As-You-Go?</h3>
-                  </div>
-                  <div className="luxury-modal-form">
-                    <p style={S.body}>
-                      Overage rate:{' '}
-                      <strong>
-                        {sym}{((confirmPayg.overage_unit_price_cents || 0) / 100).toFixed(2)}
-                      </strong>{' '}
-                      per email past your included quota
-                      ({confirmPayg.emails_remaining?.toLocaleString()} of {confirmPayg.emails_included?.toLocaleString()} remaining).
-                      {confirmPayg.max_spend_cap_cents > 0 && (
-                        <>
-                          {' '}Max overage spend is{' '}
-                          <strong>{sym}{(confirmPayg.max_spend_cap_cents / 100).toFixed(2)}</strong>
-                          {' '}(2× monthly plan).
-                        </>
-                      )}
-                    </p>
-                    {confirmPayg.will_apply_conversion_credit && (
-                      <p style={{ ...S.body, marginTop: 10 }}>
-                        Switching will convert your remaining prepaid balance of{' '}
-                        <strong>{sym}{((confirmPayg.unused_prepaid_credit_cents || 0) / 100).toFixed(2)}</strong>{' '}
-                        into Stripe credit applied to future invoices. Continue?
-                      </p>
-                    )}
-                    <div style={{ marginTop: 16, display: 'flex', gap: 10, justifyContent: 'flex-end' }}>
-                      <button className="btn btn--secondary" onClick={() => setConfirmPayg(null)} disabled={actionLoading}>
-                        Cancel
-                      </button>
-                      <button
-                        className="btn btn--primary"
-                        disabled={actionLoading}
-                        onClick={() => savePayg({
-                          enabled: true,
-                          applyConversion: !!confirmPayg.will_apply_conversion_credit,
-                        })}
-                      >
-                        {actionLoading ? 'Enabling…' : 'Continue'}
-                      </button>
-                    </div>
-                  </div>
-                </div>
-              </div>
-            )}
 
             {/* Scheduled downgrade banner */}
             {hasScheduledDowngrade && !hasCanceled && (
@@ -452,7 +250,6 @@ const creditCents = (b) =>
   : (b?.customer_balance < 0 ? Math.abs(b.customer_balance) : 0);
 
 const fmtDate = (iso) => iso ? new Date(iso).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' }) : '—';
-const currencySymbol = (c) => ({ usd: '$', gbp: '£', eur: '€' }[(c || 'usd').toLowerCase()] || '$');
 
 const S = {
   page: { maxWidth: 760, margin: '0 auto', display: 'flex', flexDirection: 'column', gap: 16 },
@@ -481,8 +278,4 @@ const S = {
   refundHint: { marginTop: 14, padding: 10, borderRadius: 8, background: 'rgba(37,99,235,0.06)', border: '1px solid rgba(37,99,235,0.2)', fontSize: 13, color: 'var(--text-muted)', lineHeight: 1.6 },
   confirmRow: { display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' },
   link: { color: 'var(--accent, #2563EB)', fontWeight: 600 },
-  statChip: {
-    minWidth: 140, padding: '10px 12px', borderRadius: 10,
-    background: 'var(--bg-surface)', border: '1px solid var(--glass-border)',
-  },
 };

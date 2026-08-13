@@ -5,11 +5,12 @@ namespace App\Mail;
 use App\Models\Contact;
 use App\Models\Workspace;
 use App\Support\EmailHtml;
+use App\Support\OneClickUnsubscribe;
 use Illuminate\Bus\Queueable;
 use Illuminate\Mail\Mailable;
 use Illuminate\Mail\Mailables\Address;
 use Illuminate\Mail\Mailables\Envelope;
-use Illuminate\Support\Facades\URL;
+use Illuminate\Mail\Mailables\Headers;
 use Illuminate\Support\HtmlString;
 
 class FormTemplateMail extends Mailable
@@ -60,6 +61,13 @@ class FormTemplateMail extends Mailable
         return $envelope;
     }
 
+    public function headers(): Headers
+    {
+        return new Headers(
+            text: OneClickUnsubscribe::headerMap($this->unsubscribeUrl(), $this->fromEmail),
+        );
+    }
+
     protected function buildView(): array
     {
         return [
@@ -98,12 +106,7 @@ class FormTemplateMail extends Mailable
 
     private function unsubscribeUrl(): string
     {
-        $base = config('services.campaigner.unsubscribe_url') ?: config('app.url');
-        URL::forceRootUrl(rtrim($base, '/'));
-
-        return URL::signedRoute('unsubscribe.contact', [
-            'contact' => $this->contact->id,
-        ], absolute: true);
+        return OneClickUnsubscribe::urlForContact($this->contact);
     }
 
     private function defaultUnsubscribeFooter(string $href): string

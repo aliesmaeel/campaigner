@@ -13,9 +13,7 @@ class ContactIntakeGuard
 {
     public static function suppressionReason(string $email): ?string
     {
-        $row = EmailSuppression::where('email', EmailSuppression::normalizeEmail($email))->first();
-
-        return $row?->reason;
+        return EmailSuppression::findActive($email)?->reason;
     }
 
     public static function isSuppressed(string $email): bool

@@ -525,7 +525,7 @@ export default function CampaignEditor() {
         {/* Save as Template modal — must live here so it renders over the full-screen editor */}
         {showSaveTemplateModal && (
           <div className="luxury-modal-overlay" style={{ zIndex: 1100 }} onClick={() => setShowSaveTemplateModal(false)}>
-            <div className="luxury-modal" style={{ maxWidth: 420 }} onClick={e => e.stopPropagation()}>
+            <div className="luxury-modal" onClick={e => e.stopPropagation()}>
               <div className="luxury-modal-header">
                 <h3 className="luxury-modal-title">Save as Template</h3>
                 <button className="luxury-modal-close" onClick={() => setShowSaveTemplateModal(false)}><FiX /></button>
@@ -1234,6 +1234,41 @@ export default function CampaignEditor() {
           </div>
           )}
 
+          {!viewOnly && sendingStatus && !sendingStatus.verified && (
+            <div
+              role="alert"
+              style={{
+                marginTop: 20,
+                marginBottom: 4,
+                padding: '12px 14px',
+                borderRadius: 10,
+                borderLeft: '4px solid #f59e0b',
+                background: 'rgba(245, 158, 11, 0.1)',
+                fontSize: 13,
+                lineHeight: 1.5,
+                color: 'var(--text-primary)',
+              }}
+            >
+              Send is disabled until your sending domain is verified.
+              {' '}
+              <button
+                type="button"
+                onClick={() => navigate('/email-setup')}
+                style={{
+                  background: 'none',
+                  border: 'none',
+                  padding: 0,
+                  color: '#2563eb',
+                  fontWeight: 700,
+                  cursor: 'pointer',
+                  fontSize: 'inherit',
+                }}
+              >
+                Open Email setup →
+              </button>
+            </div>
+          )}
+
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: 24, gap: 8, flexWrap: 'wrap' }}>
             <button className="btn btn--secondary" onClick={() => setStep(2)}>← Back</button>
             <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
@@ -1284,7 +1319,7 @@ export default function CampaignEditor() {
       {/* ── Save as Template Modal ── */}
       {showSaveTemplateModal && (
         <div className="luxury-modal-overlay" onClick={() => setShowSaveTemplateModal(false)}>
-          <div className="luxury-modal" style={{ maxWidth: 420 }} onClick={e => e.stopPropagation()}>
+          <div className="luxury-modal" onClick={e => e.stopPropagation()}>
             <div className="luxury-modal-header">
               <h3 className="luxury-modal-title">Save as Template</h3>
               <button className="luxury-modal-close" onClick={() => setShowSaveTemplateModal(false)}><FiX /></button>

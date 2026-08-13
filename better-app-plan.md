@@ -82,6 +82,8 @@ Ship these before any new features. They prevent deliverability damage, billing 
 
 ## Phase B — First-hour success
 
+**Status: implemented (2026-08-13).**
+
 Users can reach a real first send without guessing.
 
 ### B1. First-send checklist
@@ -121,6 +123,8 @@ Users can reach a real first send without guessing.
 
 ## Phase C — Observability of what already ships
 
+**Status: implemented (2026-08-13).**
+
 Make sends, failures, and automations debuggable for customers (not only admin).
 
 ### C1. Failed / bounced recipients in campaign reports
@@ -143,7 +147,7 @@ Make sends, failures, and automations debuggable for customers (not only admin).
 
 ### C4. Workspace list hygiene (bounces / suppressions)
 **Why:** Admin has bounce tools; customers only see a deliverability score on Email Setup.
-**Touch:** Email Setup or Contacts area; suppression/bounce query APIs (scope down from admin)
+**Touch:** Contacts page (not Email Setup — customers rarely revisit domain setup); suppression/bounce query APIs (scope down from admin)
 **Do:** Simple view: recent suppressions, bounce/complaint counts, link to export inactive/suppressed. Advice blurb, not a full MXToolbox clone.
 **Done when:** Workspace owner can clean lists without Sophion admin.
 
@@ -158,12 +162,16 @@ Make sends, failures, and automations debuggable for customers (not only admin).
 ## Phase D — Billing & usage clarity
 
 ### D1. One “Plan & usage” story in the UI
+**Status: implemented (2026-08-13).** Primary hub is `/usage` (Plan & usage); PlanStrip + `email_quota` share one email period story; Subscription is cancel/lifecycle only; PAYG lives on Plan & usage.
+
 **Why:** `Usage.js`, `Billing.js`, `Subscription.js`, and `PlanStatusBar` split the narrative.
 **Touch:** those pages + [`Layout.js`](frontend/src/components/Layout.js) status bar
 **Do:** Single primary view: plan name, contacts/emails/workspaces used vs limit, what happens at limit (block vs PAYG), one CTA (upgrade / enable PAYG / manage Stripe). Keep Stripe portal for payment method/invoices. Kill jargon (“local credits,” “soft-capped”) or explain in one sentence.
 **Done when:** A creator can answer “can I send 200 more emails?” in under 10 seconds.
 
 ### D2. Soft-bounce cool-down (deliverability hygiene)
+**Status: implemented (2026-08-13).** Transient SES bounces apply a temporary `soft_bounce` suppression (`expires_at`). Defaults: 2 in 14 days → 7-day cool-down. Super admins configure threshold / window / cool-down days under Admin → Deliverability (platform setting `soft_bounce_cooldown`). Send paths honor active suppressions only; list hygiene documents cool-downs.
+
 **Why:** Only permanent bounces suppress; temporary keep getting mailed.
 **Touch:** [`SesWebhookProcessor.php`](backend/app/Services/SesWebhookProcessor.php)
 **Do:** After N soft bounces in a window, temporary suppress or skip for M days; document in list hygiene (C4). Conservative thresholds.

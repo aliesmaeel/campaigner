@@ -113,6 +113,9 @@ export default function WorkflowsPanel({ workspaceId, auth, demoMode }) {
   const [saving, setSaving] = useState(false);
   const [savedMsg, setSavedMsg] = useState('');
   const [sendingStatus, setSendingStatus] = useState(null);
+  const [activityWorkflowId, setActivityWorkflowId] = useState(null);
+  const [enrollments, setEnrollments] = useState([]);
+  const [enrollmentsLoading, setEnrollmentsLoading] = useState(false);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -218,9 +221,36 @@ export default function WorkflowsPanel({ workspaceId, auth, demoMode }) {
     try {
       await axios.delete(`${API}/workspaces/${workspaceId}/workflows/${id}`, auth());
       if (draft?.id === id) setDraft(null);
+      if (activityWorkflowId === id) {
+        setActivityWorkflowId(null);
+        setEnrollments([]);
+      }
       await load();
     } catch (e) {
       setError(e.response?.data?.message || 'Delete failed');
+    }
+  };
+
+  const loadActivity = async (workflowId) => {
+    if (activityWorkflowId === workflowId) {
+      setActivityWorkflowId(null);
+      setEnrollments([]);
+      return;
+    }
+    setActivityWorkflowId(workflowId);
+    setEnrollmentsLoading(true);
+    setError('');
+    try {
+      const res = await axios.get(
+        `${API}/workspaces/${workspaceId}/workflows/${workflowId}/enrollments`,
+        auth(),
+      );
+      setEnrollments(Array.isArray(res.data) ? res.data : []);
+    } catch (e) {
+      setEnrollments([]);
+      setError(e.response?.data?.message || 'Failed to load workflow activity');
+    } finally {
+      setEnrollmentsLoading(false);
     }
   };
 
@@ -276,46 +306,104 @@ export default function WorkflowsPanel({ workspaceId, auth, demoMode }) {
                 <th>Trigger</th>
                 <th>Status</th>
                 <th>Steps</th>
+                <th>Active</th>
                 <th />
               </tr>
             </thead>
             <tbody>
               {workflows.length === 0 && (
                 <tr>
-                  <td colSpan={5} style={{ color: 'var(--text-muted)' }}>
+                  <td colSpan={6} style={{ color: 'var(--text-muted)' }}>
                     No workflows yet. Create one to react to tags, clicks, or form submissions.
                   </td>
                 </tr>
               )}
               {workflows.map((wf) => (
-                <tr key={wf.id}>
-                  <td>
-                    <button type="button" className="btn btn--ghost btn--sm" onClick={() => openEdit(wf)} style={{ padding: 4 }}>
-                      {wf.name}
-                    </button>
-                  </td>
-                  <td style={{ fontSize: 13 }}>{triggerLabel(wf, tags, campaigns)}</td>
-                  <td>
-                    <span style={{
-                      fontSize: 12,
-                      padding: '2px 8px',
-                      borderRadius: 999,
-                      background: wf.status === 'active' ? 'rgba(34,197,94,0.15)' : 'var(--bg-surface)',
-                      border: '1px solid var(--border)',
-                    }}
-                    >
-                      {wf.status}
-                    </span>
-                  </td>
-                  <td>{(wf.steps || []).length}</td>
-                  <td style={{ textAlign: 'right' }}>
-                    <button type="button" className="btn btn--secondary btn--sm" onClick={() => openEdit(wf)}>Edit</button>
-                    {' '}
-                    <button type="button" className="btn btn--ghost btn--sm" onClick={() => remove(wf.id)} disabled={demoMode}>
-                      <FaTrash />
-                    </button>
-                  </td>
-                </tr>
+                <React.Fragment key={wf.id}>
+                  <tr>
+                    <td>
+                      <button type="button" className="btn btn--ghost btn--sm" onClick={() => openEdit(wf)} style={{ padding: 4 }}>
+                        {wf.name}
+                      </button>
+                    </td>
+                    <td style={{ fontSize: 13 }}>{triggerLabel(wf, tags, campaigns)}</td>
+                    <td>
+                      <span style={{
+                        fontSize: 12,
+                        padding: '2px 8px',
+                        borderRadius: 999,
+                        background: wf.status === 'active' ? 'rgba(34,197,94,0.15)' : 'var(--bg-surface)',
+                        border: '1px solid var(--border)',
+                      }}
+                      >
+                        {wf.status}
+                      </span>
+                    </td>
+                    <td>{(wf.steps || []).length}</td>
+                    <td>{wf.active_enrollments_count ?? 0}</td>
+                    <td style={{ textAlign: 'right' }}>
+                      <button type="button" className="btn btn--secondary btn--sm" onClick={() => loadActivity(wf.id)}>
+                        {activityWorkflowId === wf.id ? 'Hide activity' : 'Activity'}
+                      </button>
+                      {' '}
+                      <button type="button" className="btn btn--secondary btn--sm" onClick={() => openEdit(wf)}>Edit</button>
+                      {' '}
+                      <button type="button" className="btn btn--ghost btn--sm" onClick={() => remove(wf.id)} disabled={demoMode}>
+                        <FaTrash />
+                      </button>
+                    </td>
+                  </tr>
+                  {activityWorkflowId === wf.id && (
+                    <tr>
+                      <td colSpan={6} style={{ background: 'var(--bg-surface)', padding: 12 }}>
+                        {enrollmentsLoading ? (
+                          <p style={{ margin: 0, color: 'var(--text-muted)', fontSize: 13 }}>Loading activity…</p>
+                        ) : enrollments.length === 0 ? (
+                          <p style={{ margin: 0, color: 'var(--text-muted)', fontSize: 13 }}>
+                            No enrollments yet for this workflow.
+                          </p>
+                        ) : (
+                          <div style={{ overflowX: 'auto' }}>
+                            <table className="camp-table" style={{ width: '100%', margin: 0 }}>
+                              <thead>
+                                <tr>
+                                  <th>Contact</th>
+                                  <th>Status</th>
+                                  <th>Next step</th>
+                                  <th>Last result</th>
+                                  <th>Enrolled</th>
+                                </tr>
+                              </thead>
+                              <tbody>
+                                {enrollments.map((row) => (
+                                  <tr key={row.id}>
+                                    <td style={{ fontSize: 13 }}>
+                                      {row.contact?.email || '—'}
+                                    </td>
+                                    <td style={{ fontSize: 13 }}>{row.status}</td>
+                                    <td style={{ fontSize: 13 }}>
+                                      {row.status === 'active'
+                                        ? `#${row.next_step_position}${row.next_step_type ? ` (${row.next_step_type})` : ''}`
+                                        : '—'}
+                                    </td>
+                                    <td style={{ fontSize: 13, color: row.last_error ? '#b45309' : 'var(--text-muted)' }}>
+                                      {row.last_error
+                                        || row.last_log?.status
+                                        || '—'}
+                                    </td>
+                                    <td style={{ fontSize: 12, color: 'var(--text-muted)' }}>
+                                      {row.enrolled_at ? new Date(row.enrolled_at).toLocaleString() : '—'}
+                                    </td>
+                                  </tr>
+                                ))}
+                              </tbody>
+                            </table>
+                          </div>
+                        )}
+                      </td>
+                    </tr>
+                  )}
+                </React.Fragment>
               ))}
             </tbody>
           </table>

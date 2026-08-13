@@ -1008,7 +1008,7 @@ const AdminPanel = () => {
 
       {planForm && (
         <div className="luxury-modal-overlay" onClick={closePlanForm}>
-          <div className="luxury-modal" onClick={e => e.stopPropagation()} style={{ maxWidth: 560 }}>
+          <div className="luxury-modal" onClick={e => e.stopPropagation()}>
             <div className="luxury-modal-header">
               <h3 className="luxury-modal-title">{planForm.mode === 'create' ? 'Create plan' : 'Edit plan'}</h3>
             </div>

@@ -15,9 +15,7 @@ class ContactReactivationGuard
 
     public static function reason(Contact $contact): ?string
     {
-        $row = EmailSuppression::where('email', EmailSuppression::normalizeEmail($contact->email))->first();
-
-        return $row?->reason;
+        return EmailSuppression::findActive($contact->email)?->reason;
     }
 
     public static function userMessage(?string $reason): string
@@ -26,6 +24,7 @@ class ContactReactivationGuard
             'hard_bounce' => 'This contact cannot be reactivated because their email hard-bounced.',
             'complaint'   => 'This contact cannot be reactivated because they filed a spam complaint.',
             'manual'      => 'This contact cannot be reactivated because they unsubscribed.',
+            'soft_bounce' => 'This address is in a temporary soft-bounce cool-down. Wait for it to expire, or leave the contact inactive.',
             default       => 'This contact cannot be reactivated.',
         };
     }
@@ -48,7 +47,9 @@ class ContactReactivationGuard
             return [];
         }
 
-        return EmailSuppression::whereIn('email', $emails)
+        return EmailSuppression::query()
+            ->active()
+            ->whereIn('email', $emails)
             ->pluck('reason', 'email')
             ->all();
     }

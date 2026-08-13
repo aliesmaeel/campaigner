@@ -11,7 +11,7 @@
 }
 
 .design-preview-modal {
-  width: min(960px, 100%);
+  width: min(1100px, 100%);
   max-height: min(92vh, 900px);
   background: #fff;
   border-radius: 18px;

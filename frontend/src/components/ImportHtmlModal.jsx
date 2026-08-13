@@ -52,7 +52,7 @@ export default function ImportHtmlModal({
 
   return (
     <div className="luxury-modal-overlay" style={{ zIndex: 1100 }} onClick={handleClose}>
-      <div className="luxury-modal luxury-modal--wide" style={{ maxWidth: 720 }} onClick={(e) => e.stopPropagation()}>
+      <div className="luxury-modal luxury-modal--wide" onClick={(e) => e.stopPropagation()}>
         <div className="luxury-modal-header">
           <h3 className="luxury-modal-title">Import HTML</h3>
           <button type="button" className="luxury-modal-close" onClick={handleClose} disabled={loading}>

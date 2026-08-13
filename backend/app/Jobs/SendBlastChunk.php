@@ -9,6 +9,7 @@ use App\Models\Contact;
 use App\Models\EmailSend;
 use App\Support\EmailHtml;
 use App\Support\CampaignSendGuard;
+use App\Support\OneClickUnsubscribe;
 use App\Support\SesMessageIds;
 use App\Support\SesSendPacer;
 use Illuminate\Bus\Batchable;
@@ -67,6 +68,16 @@ class SendBlastChunk implements ShouldQueue
             foreach ($this->contactIds as $contactId) {
                 $contact = $contacts->get($contactId);
                 if (!$contact || empty($contact->email)) {
+                    // Count skipped rows so finalize can complete (avoids stuck "sending").
+                    EmailSend::create([
+                        'sendable_type' => $blast->getMorphClass(),
+                        'sendable_id' => $blast->getKey(),
+                        'workspace_id' => $blast->workspace_id,
+                        'contact_id' => $contact?->id ?? $contactId,
+                        'email' => $contact?->email ?: '(missing)',
+                        'status' => 'failed',
+                        'error' => 'skipped: empty or missing recipient',
+                    ]);
                     continue;
                 }
 
@@ -169,22 +180,32 @@ class SendBlastChunk implements ShouldQueue
             return;
         }
 
-        if ($sent <= 0) {
-            return;
+        if ($sent > 0) {
+            $blast->update([
+                'status'         => 'sent',
+                'sent_at'        => $blast->sent_at ?? SendBlast::lastEmailSentAt($blast) ?? now(),
+                'sent_count'     => $sent,
+                'failed_count'   => $failed,
+                'failure_reason' => $failed > 0
+                    ? "Completed with {$failed} failed recipient(s)."
+                    : null,
+            ]);
+        } else {
+            $blast->update([
+                'status'         => 'failed',
+                'sent_at'        => null,
+                'sent_count'     => 0,
+                'failed_count'   => $failed,
+                'failure_reason' => SendBlast::zeroDeliveryReason($blast),
+            ]);
         }
-
-        $blast->update([
-            'status'       => 'sent',
-            'sent_at'      => $blast->sent_at ?? SendBlast::lastEmailSentAt($blast) ?? now(),
-            'sent_count'   => $sent,
-            'failed_count' => $failed,
-        ]);
 
         Log::info('Blast finalized from chunk safety net', [
             'type' => $blast->getMorphClass(),
             'id'   => $blast->getKey(),
             'sent' => $sent,
             'failed' => $failed,
+            'status' => $blast->fresh()?->status,
         ]);
     }
 
@@ -271,7 +292,7 @@ class SendBlastChunk implements ShouldQueue
             $subject = CampaignMail::personalizedSubject($blast, $contact, $abVariant);
             $plain   = EmailHtml::plainTextSnippet($html);
 
-            $sentMessage = Mail::html($html, function ($message) use ($blast, $email, $subject, $plain, $configSet) {
+            $sentMessage = Mail::html($html, function ($message) use ($blast, $contact, $email, $subject, $plain, $configSet) {
                 $message->to($email)
                     ->subject($subject)
                     ->from($blast->from_email, $blast->from_name);
@@ -283,6 +304,12 @@ class SendBlastChunk implements ShouldQueue
                 if ($configSet) {
                     $message->getHeaders()->addTextHeader('X-SES-CONFIGURATION-SET', $configSet);
                 }
+
+                OneClickUnsubscribe::applyToMessage(
+                    $message,
+                    OneClickUnsubscribe::urlForSendable($blast, $contact),
+                    $blast->from_email,
+                );
 
                 if ($plain !== '') {
                     $message->getSymfonyMessage()->text($plain);

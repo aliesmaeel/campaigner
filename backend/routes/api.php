@@ -43,6 +43,7 @@ use App\Http\Controllers\PublicLandingPageController;
 use App\Http\Controllers\WorkspaceApiKeyController;
 use App\Http\Controllers\WorkflowController;
 use App\Http\Controllers\WorkspaceController;
+use App\Http\Controllers\WorkspaceListHygieneController;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
 
@@ -73,21 +74,20 @@ Route::get('/plans', [\App\Http\Controllers\PlanController::class, 'publicIndex'
 // Public site SEO settings
 Route::get('/site/seo', [SiteSeoController::class, 'show']);
 
-// Public unsubscribe link from campaign emails (signed URL, no auth)
-Route::get('/unsubscribe/{contact}/{campaign}', [PublicUnsubscribeController::class, 'show'])
-    ->middleware('signed')
-    ->name('unsubscribe.show');
-// Public unsubscribe link from newsletter run emails (signed URL, no auth)
-Route::get('/unsubscribe/run/{contact}/{run}', [PublicUnsubscribeController::class, 'run'])
+// Public unsubscribe (GET = confirmation page, POST = RFC 8058 one-click).
+// Specific paths first so they are not swallowed by {contact}/{campaign}.
+Route::match(['get', 'post'], '/unsubscribe/run/{contact}/{run}', [PublicUnsubscribeController::class, 'run'])
     ->middleware('signed')
     ->name('unsubscribe.run');
-Route::get('/unsubscribe/contact/{contact}', [PublicUnsubscribeController::class, 'showContact'])
+Route::match(['get', 'post'], '/unsubscribe/contact/{contact}', [PublicUnsubscribeController::class, 'showContact'])
     ->middleware('signed')
     ->name('unsubscribe.contact');
-// Public unsubscribe link from test emails (signed URL, email in query string)
-Route::get('/unsubscribe/test/{campaign}', [PublicUnsubscribeController::class, 'test'])
+Route::match(['get', 'post'], '/unsubscribe/test/{campaign}', [PublicUnsubscribeController::class, 'test'])
     ->middleware('signed')
     ->name('unsubscribe.test');
+Route::match(['get', 'post'], '/unsubscribe/{contact}/{campaign}', [PublicUnsubscribeController::class, 'show'])
+    ->middleware('signed')
+    ->name('unsubscribe.show');
 
 // Public form submission (API key auth inside controller)
 Route::post('/form-submissions', [FormSubmissionController::class, 'store'])
@@ -134,6 +134,8 @@ Route::middleware(['auth:sanctum', 'set.demo.context', 'demo.readonly'])->group(
     Route::post('/auth/logout', [AuthController::class, 'logout']);
     Route::get('/auth/me', [AuthController::class, 'me']);
     Route::put('/auth/profile', [AuthController::class, 'updateProfile']);
+    Route::get('/onboarding/first-send', [\App\Http\Controllers\FirstSendChecklistController::class, 'show']);
+    Route::post('/onboarding/first-send/dismiss', [\App\Http\Controllers\FirstSendChecklistController::class, 'dismiss']);
     Route::post('/auth/change-password', [AuthController::class, 'changePassword']);
 
     // Permissions catalog (any authenticated user can read)
@@ -199,6 +201,8 @@ Route::middleware(['auth:sanctum', 'set.demo.context', 'demo.readonly'])->group(
         Route::get('/deliverability/campaigns', [AdminDeliverabilityController::class, 'campaigns']);
         Route::get('/deliverability/metrics', [AdminDeliverabilityController::class, 'index']);
         Route::get('/deliverability/bounce-breakdown', [AdminDeliverabilityController::class, 'bounceBreakdown']);
+        Route::get('/deliverability/soft-bounce-settings', [AdminDeliverabilityController::class, 'softBounceSettings']);
+        Route::put('/deliverability/soft-bounce-settings', [AdminDeliverabilityController::class, 'updateSoftBounceSettings']);
         Route::post('/deliverability/suppress-email', [AdminDeliverabilityController::class, 'suppressEmail']);
 
         // SES daily (rolling 24h) sending usage
@@ -299,6 +303,7 @@ Route::middleware(['auth:sanctum', 'set.demo.context', 'demo.readonly'])->group(
     Route::apiResource('workspaces.contacts', ContactController::class)->parameters([
         'contacts' => 'contact'
     ]);
+    Route::get('workspaces/{workspace}/list-hygiene', [WorkspaceListHygieneController::class, 'show']);
     Route::post('workspaces/{workspace}/contacts/{contact}/unsubscribe', [ContactController::class, 'unsubscribe']);
 
     // Contact Import Routes
@@ -306,6 +311,8 @@ Route::middleware(['auth:sanctum', 'set.demo.context', 'demo.readonly'])->group(
     Route::post('workspaces/{workspace}/imports', [ContactImportController::class, 'store'])
         ->middleware('workspace.permission:imports.write');
     Route::get('workspaces/{workspace}/imports/{import}', [ContactImportController::class, 'show']);
+    Route::post('workspaces/{workspace}/imports/{import}/cancel', [ContactImportController::class, 'cancel'])
+        ->middleware('workspace.permission:imports.delete');
     Route::delete('workspaces/{workspace}/imports/{import}', [ContactImportController::class, 'destroy']);
 
     // Campaign Routes
@@ -317,6 +324,7 @@ Route::middleware(['auth:sanctum', 'set.demo.context', 'demo.readonly'])->group(
     Route::get('workspaces/{workspace}/campaigns/{campaign}', [CampaignController::class, 'show']);
     Route::get('workspaces/{workspace}/campaigns/{campaign}/engagement', [CampaignController::class, 'engagement']);
     Route::get('workspaces/{workspace}/campaigns/{campaign}/engagement/export', [CampaignController::class, 'engagementExport']);
+    Route::get('workspaces/{workspace}/campaigns/{campaign}/engagement/delivery-problems', [CampaignController::class, 'engagementDeliveryProblems']);
     Route::get('workspaces/{workspace}/campaigns/{campaign}/engagement/pdf', [CampaignController::class, 'engagementPdf']);
     Route::put('workspaces/{workspace}/campaigns/{campaign}', [CampaignController::class, 'update']);
     Route::delete('workspaces/{workspace}/campaigns/bulk-delete', [CampaignController::class, 'bulkDestroy']);
@@ -350,6 +358,7 @@ Route::middleware(['auth:sanctum', 'set.demo.context', 'demo.readonly'])->group(
     Route::get('workspaces/{workspace}/test-emails/{campaign}', [TestEmailController::class, 'show']);
     Route::get('workspaces/{workspace}/test-emails/{campaign}/engagement', [TestEmailController::class, 'engagement']);
     Route::get('workspaces/{workspace}/test-emails/{campaign}/engagement/export', [TestEmailController::class, 'engagementExport']);
+    Route::get('workspaces/{workspace}/test-emails/{campaign}/engagement/delivery-problems', [TestEmailController::class, 'engagementDeliveryProblems']);
     Route::put('workspaces/{workspace}/test-emails/{campaign}', [TestEmailController::class, 'update'])
         ->middleware('workspace.permission:test_emails.write');
     Route::delete('workspaces/{workspace}/test-emails/bulk-delete', [TestEmailController::class, 'bulkDestroy'])

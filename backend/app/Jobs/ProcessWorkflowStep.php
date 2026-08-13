@@ -9,8 +9,10 @@ use App\Models\WorkflowEnrollment;
 use App\Models\WorkflowStep;
 use App\Models\WorkflowStepLog;
 use App\Services\ContactTaggingService;
+use App\Support\AsyncOutcomeNotifier;
 use App\Support\ContactIntakeGuard;
 use App\Support\EmailHtml;
+use App\Support\OneClickUnsubscribe;
 use App\Support\PlanLimits;
 use App\Support\SegmentRuleEvaluator;
 use App\Support\SesMessageIds;
@@ -244,6 +246,17 @@ class ProcessWorkflowStep implements ShouldQueue
                     'completed_at' => now(),
                 ]);
 
+                $wfName = e((string) ($workflow->name ?? 'Workflow'));
+                $email = e((string) ($contact->email ?? ''));
+                AsyncOutcomeNotifier::notifyWorkspaceOwner(
+                    $workspace,
+                    "Workflow paused by plan limit: {$workflow->name}",
+                    "<p>Enrollment for <strong>{$email}</strong> in <strong>{$wfName}</strong> was cancelled because your email plan limit was reached.</p>"
+                    . '<p>Upgrade or enable PAYG, then re-enroll contacts if needed.</p>',
+                    'Open billing',
+                    AsyncOutcomeNotifier::appUrl('billing'),
+                );
+
                 return;
             }
         }
@@ -269,6 +282,12 @@ class ProcessWorkflowStep implements ShouldQueue
             if ($configSet) {
                 $message->getHeaders()->addTextHeader('X-SES-CONFIGURATION-SET', $configSet);
             }
+
+            OneClickUnsubscribe::applyToMessage(
+                $message,
+                OneClickUnsubscribe::urlForContact($contact),
+                $fromEmail,
+            );
 
             if ($plain !== '') {
                 $message->getSymfonyMessage()->text($plain);

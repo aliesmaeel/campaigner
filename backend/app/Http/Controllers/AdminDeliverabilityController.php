@@ -7,6 +7,7 @@ use App\Models\Contact;
 use App\Models\EmailSuppression;
 use App\Services\BounceBreakdownService;
 use App\Services\CloudWatchMetricsService;
+use App\Support\SoftBounceSettings;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -96,6 +97,25 @@ class AdminDeliverabilityController extends Controller
         }
 
         return response()->json($data);
+    }
+
+    public function softBounceSettings(): JsonResponse
+    {
+        return response()->json(SoftBounceSettings::get());
+    }
+
+    public function updateSoftBounceSettings(Request $request): JsonResponse
+    {
+        $validated = $request->validate([
+            'threshold' => 'required|integer|min:1|max:100',
+            'window_days' => 'required|integer|min:1|max:365',
+            'cooldown_days' => 'required|integer|min:1|max:365',
+        ]);
+
+        return response()->json([
+            'message' => 'Soft-bounce cool-down settings saved.',
+            'settings' => SoftBounceSettings::update($validated),
+        ]);
     }
 
     public function suppressEmail(Request $request): JsonResponse

@@ -309,7 +309,7 @@ export default function EmailSetup() {
   const [deliverability, setDeliverability] = useState(null);
 
   const token = () => localStorage.getItem('token');
-  const headers = () => ({ Authorization: `Bearer ${token()}` });
+  const headers = useCallback(() => ({ Authorization: `Bearer ${token()}` }), []);
 
   const loadDeliverability = useCallback(async () => {
     try {
@@ -318,7 +318,7 @@ export default function EmailSetup() {
     } catch {
       setDeliverability(null);
     }
-  }, []);
+  }, [headers]);
 
   const loadStatus = useCallback(async (showRefreshSpinner = false) => {
     if (showRefreshSpinner) setRefreshing(true);
@@ -339,11 +339,12 @@ export default function EmailSetup() {
       setLoading(false);
       setRefreshing(false);
     }
-  }, [loadDeliverability]);
+  }, [loadDeliverability, headers]);
 
   useEffect(() => {
     loadStatus();
   }, [loadStatus]);
+
   const startVerification = async (e) => {
     e.preventDefault();
     setSubmitting(true);

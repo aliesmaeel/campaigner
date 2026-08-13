@@ -64,6 +64,107 @@ class SesWebhookTest extends TestCase
         $this->assertFalse((bool) $contact->fresh()->is_active);
     }
 
+    public function test_transient_bounce_applies_cooldown_after_threshold(): void
+    {
+        ['user' => $user, 'workspace' => $workspace] = $this->createUserWithWorkspace();
+        $contact = $this->makeContact($workspace, ['email' => 'soft@example.com']);
+        $campaign = $this->makeCampaign($workspace, $user, ['status' => 'sent']);
+
+        EmailSend::create([
+            'workspace_id' => $workspace->id,
+            'contact_id' => $contact->id,
+            'email' => $contact->email,
+            'sendable_type' => 'campaign',
+            'sendable_id' => $campaign->id,
+            'status' => 'bounced',
+            'bounce_type' => 'Transient',
+            'bounce_sub_type' => 'MailboxFull',
+            'ses_message_id' => 'ses-msg-soft-0',
+            'sent_at' => now()->subDay(),
+            'created_at' => now()->subDay(),
+        ]);
+
+        $send = EmailSend::create([
+            'workspace_id' => $workspace->id,
+            'contact_id' => $contact->id,
+            'email' => $contact->email,
+            'sendable_type' => 'campaign',
+            'sendable_id' => $campaign->id,
+            'status' => 'sent',
+            'ses_message_id' => 'ses-msg-soft-1',
+            'sent_at' => now(),
+        ]);
+
+        app(SesWebhookProcessor::class)->handleNotification([
+            'eventType' => 'Bounce',
+            'mail' => ['messageId' => 'ses-msg-soft-1'],
+            'bounce' => [
+                'bounceType' => 'Transient',
+                'bounceSubType' => 'MailboxFull',
+                'bouncedRecipients' => [
+                    [
+                        'emailAddress' => 'soft@example.com',
+                        'diagnosticCode' => '452 mailbox full',
+                    ],
+                ],
+            ],
+        ]);
+
+        $this->assertSame('bounced', $send->fresh()->status);
+        $this->assertTrue(EmailSuppression::isSuppressed('soft@example.com'));
+        $row = EmailSuppression::where('email', 'soft@example.com')->first();
+        $this->assertSame(EmailSuppression::REASON_SOFT_BOUNCE, $row->reason);
+        $this->assertNotNull($row->expires_at);
+        $this->assertTrue($row->expires_at->isFuture());
+        // Soft cool-down does not deactivate the contact permanently.
+        $this->assertTrue((bool) $contact->fresh()->is_active);
+    }
+
+    public function test_single_transient_bounce_does_not_suppress(): void
+    {
+        ['user' => $user, 'workspace' => $workspace] = $this->createUserWithWorkspace();
+        $contact = $this->makeContact($workspace, ['email' => 'once@example.com']);
+        $campaign = $this->makeCampaign($workspace, $user, ['status' => 'sent']);
+
+        EmailSend::create([
+            'workspace_id' => $workspace->id,
+            'contact_id' => $contact->id,
+            'email' => $contact->email,
+            'sendable_type' => 'campaign',
+            'sendable_id' => $campaign->id,
+            'status' => 'sent',
+            'ses_message_id' => 'ses-msg-soft-once',
+            'sent_at' => now(),
+        ]);
+
+        app(SesWebhookProcessor::class)->handleNotification([
+            'eventType' => 'Bounce',
+            'mail' => ['messageId' => 'ses-msg-soft-once'],
+            'bounce' => [
+                'bounceType' => 'Transient',
+                'bounceSubType' => 'General',
+                'bouncedRecipients' => [
+                    ['emailAddress' => 'once@example.com'],
+                ],
+            ],
+        ]);
+
+        $this->assertFalse(EmailSuppression::isSuppressed('once@example.com'));
+    }
+
+    public function test_expired_soft_bounce_cooldown_is_not_active(): void
+    {
+        EmailSuppression::create([
+            'email' => 'expired@example.com',
+            'reason' => EmailSuppression::REASON_SOFT_BOUNCE,
+            'first_seen_at' => now()->subDays(10),
+            'last_seen_at' => now()->subDays(10),
+            'expires_at' => now()->subDay(),
+        ]);
+
+        $this->assertFalse(EmailSuppression::isSuppressed('expired@example.com'));
+    }
+
     public function test_complaint_suppresses_and_unsubscribes(): void
     {
         ['user' => $user, 'workspace' => $workspace] = $this->createUserWithWorkspace();

@@ -3,7 +3,7 @@
  * Rebuild logo assets from public/logo-new.png:
  *   - logo.png       transparent mark (OG / social)
  *   - logo-icon.png  icon-only square mark (favicons)
- *   - logo-icon.svg  icon-only wrapper (header / manifest)
+ *   - logo-icon.svg  is a hand-traced vector; this script does not overwrite it
  *
  * Run after replacing logo-new.png with an updated master export.
  */
@@ -17,7 +17,6 @@ const publicDir = join(__dirname, '..', 'public');
 const sourcePath = join(publicDir, 'logo-new.png');
 const logoPath = join(publicDir, 'logo.png');
 const iconPngPath = join(publicDir, 'logo-icon.png');
-const svgPath = join(publicDir, 'logo-icon.svg');
 
 function colorDistance(r1, g1, b1, r2, g2, b2) {
   return Math.abs(r1 - r2) + Math.abs(g1 - g2) + Math.abs(b1 - b2);
@@ -108,11 +107,4 @@ const iconSquare = await sharp(trimmed)
 await writeFile(logoPath, iconSquare);
 await writeFile(iconPngPath, iconSquare);
 
-const iconBase64 = iconSquare.toString('base64');
-const svg = `<?xml version="1.0" encoding="UTF-8"?>
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="SwiftCampaign">
-  <image width="512" height="512" href="data:image/png;base64,${iconBase64}"/>
-</svg>`;
-await writeFile(svgPath, svg);
-
-console.log(`Wrote ${logoPath}, ${iconPngPath}, and ${svgPath} from ${sourcePath}`);
+console.log(`Wrote ${logoPath} and ${iconPngPath} from ${sourcePath}`);

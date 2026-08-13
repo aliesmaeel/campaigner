@@ -504,6 +504,7 @@ class CampaignEngagementService
             'opens' => ['email', 'first_name', 'last_name', 'opens', 'first_opened_at', 'last_opened_at'],
             'clicks' => ['email', 'first_name', 'last_name', 'clicks', 'first_clicked_at', 'last_clicked_at', 'links_clicked'],
             'unsubscribes', 'spam_reports' => ['email', 'first_name', 'last_name', 'occurred_at'],
+            'failed', 'bounced' => ['email', 'first_name', 'last_name', 'status', 'reason', 'bounce_type', 'bounce_sub_type', 'occurred_at'],
             default => throw new \InvalidArgumentException("Unknown export type: {$type}"),
         };
     }
@@ -524,6 +525,12 @@ class CampaignEngagementService
     public function streamExport(Sendable $blast, string $type, $handle, ?string $linkUrl = null): void
     {
         fputcsv($handle, $this->exportHeaders($type));
+
+        if (in_array($type, ['failed', 'bounced'], true)) {
+            $this->streamSendStatusExport($blast, $type, $handle);
+
+            return;
+        }
 
         $eventType = match ($type) {
             'opens'        => 'open',
@@ -546,6 +553,78 @@ class CampaignEngagementService
                 fputcsv($handle, $this->exportRow($type, $row, $contact));
             }
         });
+    }
+
+    /**
+     * Paginated failed/bounced recipients for in-app click-through.
+     *
+     * @return array{data: list<array<string, mixed>>, total: int}
+     */
+    public function deliveryProblems(Sendable $blast, string $type, int $page = 1, int $perPage = 50): array
+    {
+        if (! in_array($type, ['failed', 'bounced'], true)) {
+            throw new InvalidArgumentException("Unknown delivery problem type: {$type}");
+        }
+
+        $status = $type === 'bounced' ? 'bounced' : 'failed';
+        $perPage = max(1, min(200, $perPage));
+        $page = max(1, $page);
+
+        $base = EmailSend::query()
+            ->where('sendable_type', $blast->getMorphClass())
+            ->where('sendable_id', $blast->getKey())
+            ->where('status', $status);
+
+        $total = (clone $base)->count();
+
+        $rows = (clone $base)
+            ->with(['contact:id,first_name,last_name,email'])
+            ->orderByDesc('id')
+            ->forPage($page, $perPage)
+            ->get()
+            ->map(fn (EmailSend $row) => [
+                'email' => $row->email,
+                'first_name' => $row->contact?->first_name,
+                'last_name' => $row->contact?->last_name,
+                'status' => $row->status,
+                'reason' => $row->error,
+                'bounce_type' => $row->bounce_type,
+                'bounce_sub_type' => $row->bounce_sub_type,
+                'occurred_at' => ($row->sent_at ?? $row->created_at)?->toIso8601String(),
+            ])
+            ->all();
+
+        return ['data' => $rows, 'total' => $total, 'page' => $page, 'per_page' => $perPage];
+    }
+
+    private function streamSendStatusExport(Sendable $blast, string $type, $handle): void
+    {
+        $status = $type === 'bounced' ? 'bounced' : 'failed';
+
+        EmailSend::query()
+            ->where('sendable_type', $blast->getMorphClass())
+            ->where('sendable_id', $blast->getKey())
+            ->where('status', $status)
+            ->orderBy('email')
+            ->chunk(500, function ($rows) use ($handle, $type) {
+                $contactIds = $rows->pluck('contact_id')->filter()->unique()->values();
+                $contacts = $contactIds->isEmpty()
+                    ? collect()
+                    : Contact::whereIn('id', $contactIds)->get()->keyBy('id');
+
+                foreach ($rows as $row) {
+                    $contact = $row->contact_id ? $contacts->get($row->contact_id) : null;
+                    fputcsv($handle, $this->exportRow($type, (object) [
+                        'email' => $row->email,
+                        'contact_id' => $row->contact_id,
+                        'status' => $row->status,
+                        'error' => $row->error,
+                        'bounce_type' => $row->bounce_type,
+                        'bounce_sub_type' => $row->bounce_sub_type,
+                        'occurred_at' => ($row->sent_at ?? $row->created_at)?->toDateTimeString(),
+                    ], $contact));
+                }
+            });
     }
 
     private function exportQuery(Sendable $blast, string $eventType, string $exportType, ?string $linkUrl = null): Builder
@@ -619,6 +698,16 @@ class CampaignEngagementService
                 $firstName,
                 $lastName,
                 $row->occurred_at,
+            ],
+            'failed', 'bounced' => [
+                $email,
+                $firstName,
+                $lastName,
+                $row->status ?? $type,
+                $row->error ?? '',
+                $row->bounce_type ?? '',
+                $row->bounce_sub_type ?? '',
+                $row->occurred_at ?? '',
             ],
             default => [],
         };

@@ -534,7 +534,7 @@ export default function NewsletterEditor() {
         </div>
         {showSaveTemplateModal && (
           <div className="luxury-modal-overlay" style={{ zIndex: 1100 }} onClick={() => setShowSaveTemplateModal(false)}>
-            <div className="luxury-modal" style={{ maxWidth: 420 }} onClick={e => e.stopPropagation()}>
+            <div className="luxury-modal" onClick={e => e.stopPropagation()}>
               <div className="luxury-modal-header">
                 <h3 className="luxury-modal-title">Save as Template</h3>
                 <button className="luxury-modal-close" onClick={() => setShowSaveTemplateModal(false)}><FiX /></button>
@@ -1140,7 +1140,7 @@ export default function NewsletterEditor() {
       {/* Save as Template Modal */}
       {showSaveTemplateModal && (
         <div className="luxury-modal-overlay" onClick={() => setShowSaveTemplateModal(false)}>
-          <div className="luxury-modal" style={{ maxWidth: 420 }} onClick={e => e.stopPropagation()}>
+          <div className="luxury-modal" onClick={e => e.stopPropagation()}>
             <div className="luxury-modal-header">
               <h3 className="luxury-modal-title">Save as Template</h3>
               <button className="luxury-modal-close" onClick={() => setShowSaveTemplateModal(false)}><FiX /></button>

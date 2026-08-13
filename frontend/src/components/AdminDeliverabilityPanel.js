@@ -384,6 +384,123 @@ function BarChart({ metric, range }) {
   );
 }
 
+function SoftBounceSettingsCard({ auth }) {
+  const [form, setForm] = useState({ threshold: 2, window_days: 14, cooldown_days: 7 });
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState('');
+  const [success, setSuccess] = useState('');
+
+  useEffect(() => {
+    let cancelled = false;
+    setLoading(true);
+    axios.get(`${API}/admin/deliverability/soft-bounce-settings`, auth())
+      .then((r) => {
+        if (!cancelled) {
+          setForm({
+            threshold: r.data.threshold,
+            window_days: r.data.window_days,
+            cooldown_days: r.data.cooldown_days,
+          });
+        }
+      })
+      .catch((err) => {
+        if (!cancelled) setError(err.response?.data?.message || 'Failed to load soft-bounce settings');
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
+    return () => { cancelled = true; };
+  }, [auth]);
+
+  const save = async (e) => {
+    e.preventDefault();
+    setSaving(true);
+    setError('');
+    setSuccess('');
+    try {
+      const r = await axios.put(`${API}/admin/deliverability/soft-bounce-settings`, {
+        threshold: Number(form.threshold),
+        window_days: Number(form.window_days),
+        cooldown_days: Number(form.cooldown_days),
+      }, auth());
+      setForm(r.data.settings);
+      setSuccess(r.data.message || 'Saved');
+    } catch (err) {
+      setError(err.response?.data?.message || 'Failed to save settings');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <div className="camp-card" style={{ marginBottom: 16 }}>
+      <h3 className="camp-card__title" style={{ marginTop: 0 }}>Soft-bounce cool-down</h3>
+      <p style={{ margin: '0 0 12px', fontSize: 13, color: 'var(--text-muted)', lineHeight: 1.5 }}>
+        After a contact hits the transient-bounce count inside the lookback window, pause sending for the cool-down period.
+        Example: threshold 1, window 30 days, cool-down 30 days = one soft bounce in a month pauses them for 30 days.
+      </p>
+      {loading ? (
+        <p style={{ color: 'var(--text-muted)', fontSize: 13 }}>Loading…</p>
+      ) : (
+        <form onSubmit={save} style={{ display: 'flex', flexWrap: 'wrap', gap: 12, alignItems: 'flex-end' }}>
+          <label style={{ display: 'grid', gap: 4, fontSize: 12, color: 'var(--text-muted)' }}>
+            Transient bounces required
+            <input
+              type="number"
+              min={1}
+              max={100}
+              className="camp-input"
+              style={{ width: 120 }}
+              value={form.threshold}
+              onChange={(e) => setForm((f) => ({ ...f, threshold: e.target.value }))}
+              required
+            />
+          </label>
+          <label style={{ display: 'grid', gap: 4, fontSize: 12, color: 'var(--text-muted)' }}>
+            Within (days)
+            <input
+              type="number"
+              min={1}
+              max={365}
+              className="camp-input"
+              style={{ width: 120 }}
+              value={form.window_days}
+              onChange={(e) => setForm((f) => ({ ...f, window_days: e.target.value }))}
+              required
+            />
+          </label>
+          <label style={{ display: 'grid', gap: 4, fontSize: 12, color: 'var(--text-muted)' }}>
+            Cool-down (days)
+            <input
+              type="number"
+              min={1}
+              max={365}
+              className="camp-input"
+              style={{ width: 120 }}
+              value={form.cooldown_days}
+              onChange={(e) => setForm((f) => ({ ...f, cooldown_days: e.target.value }))}
+              required
+            />
+          </label>
+          <button type="submit" className="btn btn--primary btn--sm" disabled={saving}>
+            {saving ? 'Saving…' : 'Save'}
+          </button>
+        </form>
+      )}
+      {error && <div className="camp-alert camp-alert--error" style={{ marginTop: 12 }}>{error}</div>}
+      {success && <div className="camp-alert camp-alert--success" style={{ marginTop: 12 }}>{success}</div>}
+      {!loading && (
+        <p style={{ margin: '12px 0 0', fontSize: 13, color: 'var(--text-muted)' }}>
+          Current rule: <strong style={{ color: 'var(--text-primary)' }}>{form.threshold}</strong> transient bounce(s)
+          in <strong style={{ color: 'var(--text-primary)' }}>{form.window_days}</strong> day(s)
+          → cool-down <strong style={{ color: 'var(--text-primary)' }}>{form.cooldown_days}</strong> day(s).
+        </p>
+      )}
+    </div>
+  );
+}
+
 export default function AdminDeliverabilityPanel({ users, workspaces, auth }) {
   const [statistic, setStatistic] = useState('sum');
   const [range, setRange] = useState('1d');
@@ -512,6 +629,7 @@ export default function AdminDeliverabilityPanel({ users, workspaces, auth }) {
 
   return (
     <div>
+      <SoftBounceSettingsCard auth={auth} />
       <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center', marginBottom: 16 }}>
         <div style={{ display: 'flex', gap: 4 }}>
           {['average', 'sum'].map(s => (

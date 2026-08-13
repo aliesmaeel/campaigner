@@ -73,9 +73,12 @@ export default function Campaigns() {
   const [formError, setFormError] = useState(null);
   const [creating, setCreating] = useState(false);
   const [sendingStatus, setSendingStatus] = useState(null);
+  const [contactCount, setContactCount] = useState(null);
+  const [stuckCampaignIds, setStuckCampaignIds] = useState(() => new Set());
   const fromEmailManual = useRef(false);
   const loadInFlightRef = useRef(0);
   const hasLoadedOnceRef = useRef(false);
+  const sendProgressRef = useRef({}); // id -> { progress, at }
 
   const openCreateModal = () => {
     const defaults = defaultSenderFields(sendingStatus);
@@ -111,6 +114,7 @@ export default function Campaigns() {
     hasLoadedOnceRef.current = false;
     loadCampaigns();
     loadSendingStatus();
+    loadContactCount();
   }, [workspaceId]);
 
   const loadSendingStatus = async () => {
@@ -119,6 +123,18 @@ export default function Campaigns() {
       setSendingStatus(res.data);
     } catch {
       setSendingStatus(null);
+    }
+  };
+
+  const loadContactCount = async () => {
+    try {
+      const res = await axios.get(
+        `${API_BASE}/workspaces/${workspaceId}/contacts?per_page=1`,
+        { headers: headers() },
+      );
+      setContactCount(res.data.total ?? 0);
+    } catch {
+      setContactCount(null);
     }
   };
 
@@ -143,6 +159,26 @@ export default function Campaigns() {
       setCampaigns(rows);
       setTotalRows(res.data.total || 0);
       hasLoadedOnceRef.current = true;
+
+      // Detect hung "sending" campaigns (no progress for ~3 minutes).
+      const STUCK_MS = 3 * 60 * 1000;
+      const now = Date.now();
+      const nextStuck = new Set();
+      const map = sendProgressRef.current;
+      rows.forEach((c) => {
+        if (c.status !== 'sending') {
+          delete map[c.id];
+          return;
+        }
+        const progress = (Number(c.sent_count) || 0) + (Number(c.failed_count) || 0);
+        const prev = map[c.id];
+        if (!prev || prev.progress !== progress) {
+          map[c.id] = { progress, at: now };
+        } else if (now - prev.at >= STUCK_MS) {
+          nextStuck.add(c.id);
+        }
+      });
+      setStuckCampaignIds(nextStuck);
     } catch {
       // Timeout/error: leave existing rows if any; still leave loading state.
     } finally {
@@ -328,11 +364,38 @@ export default function Campaigns() {
           <div className="empty-state">
             <FaEnvelope className="empty-state__icon" />
             <h3 className="empty-state__title">No campaigns yet</h3>
-            <p className="empty-state__text">Create your first email campaign to start reaching your audience.</p>
-            {!demoMode && (
-              <button className="btn btn--primary" onClick={openCreateModal}>
-                <FaPlus /> New Campaign
-              </button>
+            {!demoMode && sendingStatus && !sendingStatus.verified ? (
+              <>
+                <p className="empty-state__text">
+                  Verify your sending domain before you can send. You can still draft a campaign after setup.
+                </p>
+                <button className="btn btn--primary" onClick={() => navigate('/email-setup')}>
+                  Open Email setup
+                </button>
+              </>
+            ) : !demoMode && contactCount === 0 ? (
+              <>
+                <p className="empty-state__text">
+                  Add contacts first so you have an audience to send to.
+                </p>
+                <button
+                  className="btn btn--primary"
+                  onClick={() => navigate(`/workspaces/${workspaceId}/contacts`)}
+                >
+                  Import contacts
+                </button>
+              </>
+            ) : (
+              <>
+                <p className="empty-state__text">
+                  Create your first email campaign to start reaching your audience.
+                </p>
+                {!demoMode && (
+                  <button className="btn btn--primary" onClick={openCreateModal}>
+                    <FaPlus /> New Campaign
+                  </button>
+                )}
+              </>
             )}
           </div>
         ) : (
@@ -394,6 +457,11 @@ export default function Campaigns() {
                           {c.failure_reason}
                         </div>
                       )}
+                      {c.status === 'sending' && stuckCampaignIds.has(c.id) && (
+                        <div className="camp-subject" style={{ color: '#b45309', marginTop: 4 }}>
+                          Possibly stuck — no progress for a few minutes
+                        </div>
+                      )}
                     </td>
                     <td className="camp-cell camp-cell--muted">
                       {c.audience_type === 'all'
@@ -403,11 +471,19 @@ export default function Campaigns() {
                           : `${(c.audience_tag_ids || []).length} tag(s)`}
                     </td>
                     <td className="camp-cell camp-cell--muted">
-                      {(c.status === 'sent' || c.status === 'sending' || (Number(c.sent_count) || 0) > 0) ? (
+                      {(c.status === 'sent' || c.status === 'sending' || c.status === 'failed' || (Number(c.sent_count) || 0) > 0) ? (
                         <div className="camp-sent">
                           <div>
-                            {(c.sent_count || 0).toLocaleString()} / {(c.total_recipients || 0).toLocaleString()}
+                            {((Number(c.sent_count) || 0) + (Number(c.failed_count) || 0)).toLocaleString()}
+                            {' / '}
+                            {(c.total_recipients || 0).toLocaleString()}
+                            {c.status === 'sending' ? ' processed' : ''}
                           </div>
+                          {(Number(c.failed_count) || 0) > 0 && (
+                            <div className="camp-sent-eta" style={{ color: '#a855f7' }}>
+                              {(Number(c.failed_count) || 0).toLocaleString()} failed
+                            </div>
+                          )}
                           {c.status === 'sent' && (() => {
                             const label = formatTookDuration(c.sending_started_at, c.sent_at);
                             return label ? <div className="camp-sent-eta">{label}</div> : null;
@@ -470,7 +546,7 @@ export default function Campaigns() {
       {/* Create Campaign Modal */}
       {showCreate && (
         <div className="luxury-modal-overlay" onClick={() => { setShowCreate(false); setFormError(null); }}>
-          <div className="luxury-modal" style={{ maxWidth: 480 }} onClick={e => e.stopPropagation()}>
+          <div className="luxury-modal" onClick={e => e.stopPropagation()}>
             <div className="luxury-modal-header">
               <h3 className="luxury-modal-title">New Campaign</h3>
               <button className="luxury-modal-close" onClick={() => { setShowCreate(false); setFormError(null); }}><FiX /></button>

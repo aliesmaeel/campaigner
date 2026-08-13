@@ -8,6 +8,7 @@ use App\Models\FormLifecycleSend;
 use App\Models\FormLifecycleStep;
 use App\Support\ContactIntakeGuard;
 use App\Support\EmailHtml;
+use App\Support\OneClickUnsubscribe;
 use App\Support\PlanLimits;
 use App\Support\SesMessageIds;
 use App\Support\WorkspaceSending;
@@ -169,6 +170,12 @@ class ProcessFormLifecycleStep implements ShouldQueue
                 if ($configSet) {
                     $message->getHeaders()->addTextHeader('X-SES-CONFIGURATION-SET', $configSet);
                 }
+
+                OneClickUnsubscribe::applyToMessage(
+                    $message,
+                    OneClickUnsubscribe::urlForContact($contact),
+                    $fromEmail,
+                );
 
                 if ($plain !== '') {
                     $message->getSymfonyMessage()->text($plain);

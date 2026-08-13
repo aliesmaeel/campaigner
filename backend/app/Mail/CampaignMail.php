@@ -5,11 +5,12 @@ namespace App\Mail;
 use App\Contracts\Sendable;
 use App\Models\Contact;
 use App\Support\EmailHtml;
+use App\Support\OneClickUnsubscribe;
 use Illuminate\Bus\Queueable;
 use Illuminate\Mail\Mailable;
 use Illuminate\Mail\Mailables\Address;
 use Illuminate\Mail\Mailables\Envelope;
-use Illuminate\Support\Facades\URL;
+use Illuminate\Mail\Mailables\Headers;
 use Illuminate\Support\HtmlString;
 
 class CampaignMail extends Mailable
@@ -91,6 +92,13 @@ class CampaignMail extends Mailable
         return $envelope;
     }
 
+    public function headers(): Headers
+    {
+        return new Headers(
+            text: OneClickUnsubscribe::headerMap($this->unsubscribeUrl(), $this->blast->from_email),
+        );
+    }
+
     /**
      * Return pre-rendered HTML only (never a Blade view name).
      */
@@ -131,31 +139,7 @@ class CampaignMail extends Mailable
 
     private function unsubscribeUrl(): string
     {
-        $base = config('services.campaigner.unsubscribe_url') ?: config('app.url');
-        URL::forceRootUrl(rtrim($base, '/'));
-
-        // Test emails may target addresses that are not workspace contacts.
-        if (
-            ($this->blast instanceof \App\Models\Campaign && $this->blast->is_test)
-            || \App\Support\CampaignAudience::isEmailAudience($this->blast)
-        ) {
-            return URL::signedRoute('unsubscribe.test', [
-                'campaign' => $this->blast->getKey(),
-                'email'    => $this->contact->email,
-            ], absolute: true);
-        }
-
-        if ($this->blast->getMorphClass() === 'newsletter_run') {
-            return URL::signedRoute('unsubscribe.run', [
-                'contact' => $this->contact->id,
-                'run'     => $this->blast->getKey(),
-            ], absolute: true);
-        }
-
-        return URL::signedRoute('unsubscribe.show', [
-            'contact'  => $this->contact->id,
-            'campaign' => $this->blast->getKey(),
-        ], absolute: true);
+        return OneClickUnsubscribe::urlForSendable($this->blast, $this->contact);
     }
 
     private function defaultUnsubscribeFooter(string $href): string

@@ -8,6 +8,7 @@ use App\Models\ContactTag;
 use App\Models\User;
 use App\Services\ContactNormalizationService;
 use App\Services\ContactTaggingService;
+use App\Support\AsyncOutcomeNotifier;
 use App\Support\ContactIntakeGuard;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
@@ -69,6 +70,12 @@ class ProcessContactImport implements ShouldQueue
             $chunk = [];
 
             foreach ($rows as $row) {
+                if ($this->wasCancelled()) {
+                    $this->finishCancelled($processed, $successful, $failed, $errors);
+
+                    return;
+                }
+
                 $chunk[] = $row;
                 $processed++;
 
@@ -96,6 +103,16 @@ class ProcessContactImport implements ShouldQueue
                 }
             }
 
+            if ($this->wasCancelled()) {
+                if (! empty($chunk)) {
+                    // Drop unprocessed remainder when cancelled mid-chunk build.
+                    $chunk = [];
+                }
+                $this->finishCancelled($processed, $successful, $failed, $errors);
+
+                return;
+            }
+
             if (!empty($chunk)) {
                 $result = $this->processChunk(
                     $chunk,
@@ -108,6 +125,12 @@ class ProcessContactImport implements ShouldQueue
                 $successful += $result['successful'];
                 $failed += $result['failed'];
                 $errors = array_merge($errors, $result['errors']);
+            }
+
+            if ($this->wasCancelled()) {
+                $this->finishCancelled($processed, $successful, $failed, $errors);
+
+                return;
             }
 
             $this->import->update([
@@ -127,6 +150,8 @@ class ProcessContactImport implements ShouldQueue
                 'failed' => $failed,
             ]);
 
+            $this->notifyImportOutcome('completed', $successful, $failed);
+
         } catch (\Exception $e) {
             $this->import->update([
                 'status' => 'failed',
@@ -139,8 +164,72 @@ class ProcessContactImport implements ShouldQueue
                 'error' => $e->getMessage(),
             ]);
 
+            $this->notifyImportOutcome('failed', 0, 0, $e->getMessage());
+
             throw $e;
         }
+    }
+
+    private function notifyImportOutcome(string $outcome, int $successful, int $failed, ?string $error = null): void
+    {
+        $workspace = $this->import->workspace;
+        if (! $workspace) {
+            return;
+        }
+
+        $name = e($workspace->name);
+        if ($outcome === 'completed') {
+            $subject = "Import finished in {$workspace->name}";
+            $body = "<p>Your contact import in <strong>{$name}</strong> finished: "
+                . "<strong>{$successful}</strong> imported"
+                . ($failed > 0 ? ", <strong>{$failed}</strong> failed rows" : '')
+                . '.</p>';
+        } else {
+            $subject = "Import failed in {$workspace->name}";
+            $err = e(mb_substr((string) $error, 0, 240));
+            $body = "<p>Your contact import in <strong>{$name}</strong> failed.</p>"
+                . ($err !== '' ? "<p>{$err}</p>" : '');
+        }
+
+        AsyncOutcomeNotifier::notifyWorkspaceOwner(
+            $workspace,
+            $subject,
+            $body,
+            'Open contacts',
+            AsyncOutcomeNotifier::appUrl("workspaces/{$workspace->id}/contacts"),
+        );
+    }
+
+    private function wasCancelled(): bool
+    {
+        $this->import->refresh();
+
+        return $this->import->status === 'failed'
+            && $this->import->error_message === 'Import cancelled by user';
+    }
+
+    /**
+     * @param  list<array<string, mixed>>  $errors
+     */
+    private function finishCancelled(int $processed, int $successful, int $failed, array $errors): void
+    {
+        $this->import->update([
+            'processed_rows' => $processed,
+            'successful_imports' => $successful,
+            'failed_imports' => $failed,
+            'errors' => $errors,
+            'completed_at' => $this->import->completed_at ?? now(),
+        ]);
+
+        if ($this->import->file_path && Storage::disk('public')->exists($this->import->file_path)) {
+            Storage::disk('public')->delete($this->import->file_path);
+        }
+
+        Log::info('Contact import cancelled cooperatively', [
+            'import_id' => $this->import->id,
+            'processed' => $processed,
+            'successful' => $successful,
+        ]);
     }
 
     /**

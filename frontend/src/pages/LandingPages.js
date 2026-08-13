@@ -94,32 +94,102 @@ function HostTypeCards({ hostType, onSelect, disabled }) {
   ];
 
   return (
-    <div style={{ display: 'grid', gap: 12, gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))' }}>
+    <div
+      className="lp-host-type-grid"
+      role="radiogroup"
+      aria-label="Landing page host type"
+    >
+      <style>{hostTypeCss}</style>
       {cards.map((card) => {
         const selected = hostType === card.id;
         return (
           <button
             key={card.id}
             type="button"
+            role="radio"
+            aria-checked={selected}
             disabled={disabled}
             onClick={() => onSelect(card.id)}
-            style={{
-              textAlign: 'left',
-              padding: 16,
-              borderRadius: 12,
-              border: `2px solid ${selected ? 'var(--accent, #2563eb)' : 'var(--border)'}`,
-              background: selected ? 'color-mix(in srgb, var(--accent, #2563eb) 8%, var(--surface))' : 'var(--surface)',
-              cursor: disabled ? 'not-allowed' : 'pointer',
-            }}
+            className={`lp-host-type-card${selected ? ' is-selected' : ''}`}
           >
-            <div style={{ fontWeight: 700, marginBottom: 6, color: 'var(--text-primary)' }}>{card.title}</div>
-            <div style={{ fontSize: 13, color: 'var(--text-muted)', lineHeight: 1.5 }}>{card.body}</div>
+            <span className="lp-host-type-card__radio" aria-hidden />
+            <span className="lp-host-type-card__body">
+              <span className="lp-host-type-card__title">{card.title}</span>
+              <span className="lp-host-type-card__text">{card.body}</span>
+            </span>
           </button>
         );
       })}
     </div>
   );
 }
+
+const hostTypeCss = `
+.lp-host-type-grid {
+  display: grid;
+  gap: 16px;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+}
+.lp-host-type-card {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  text-align: left;
+  padding: 18px 16px;
+  border-radius: 14px;
+  border: 1.5px solid var(--glass-border, rgba(15, 23, 42, 0.14));
+  background: var(--bg-surface, #fff);
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+  cursor: pointer;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease, background 0.15s ease;
+}
+.lp-host-type-card:hover:not(:disabled) {
+  border-color: color-mix(in srgb, var(--accent, #2563eb) 45%, var(--glass-border, #cbd5e1));
+  box-shadow: 0 4px 14px rgba(15, 23, 42, 0.06);
+}
+.lp-host-type-card.is-selected {
+  border-color: var(--accent, #2563eb);
+  background: color-mix(in srgb, var(--accent, #2563eb) 8%, var(--bg-surface, #fff));
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent, #2563eb) 18%, transparent);
+}
+.lp-host-type-card:disabled {
+  cursor: not-allowed;
+  opacity: 0.65;
+}
+.lp-host-type-card__radio {
+  flex-shrink: 0;
+  width: 18px;
+  height: 18px;
+  margin-top: 2px;
+  border-radius: 999px;
+  border: 2px solid var(--text-muted, #94a3b8);
+  background: var(--bg-surface, #fff);
+  box-sizing: border-box;
+}
+.lp-host-type-card.is-selected .lp-host-type-card__radio {
+  border-color: var(--accent, #2563eb);
+  background:
+    radial-gradient(circle at center, var(--accent, #2563eb) 0 5px, transparent 6px),
+    var(--bg-surface, #fff);
+}
+.lp-host-type-card__body {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+.lp-host-type-card__title {
+  font-weight: 700;
+  font-size: 15px;
+  color: var(--text-primary);
+  line-height: 1.3;
+}
+.lp-host-type-card__text {
+  font-size: 13px;
+  color: var(--text-muted);
+  line-height: 1.5;
+}
+`;
 
 export default function LandingPages() {
   const { workspaceId } = useParams();
@@ -133,6 +203,7 @@ export default function LandingPages() {
   const [hostSuffix, setHostSuffix] = useState('pages.swiftcampaign.net');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const [subdomainFieldError, setSubdomainFieldError] = useState('');
   const [message, setMessage] = useState('');
   const [creating, setCreating] = useState(false);
   const [subdomainDraft, setSubdomainDraft] = useState('');
@@ -267,18 +338,20 @@ export default function LandingPages() {
     setMode('list');
     setStep(1);
     setError('');
+    setSubdomainFieldError('');
     setMessage('');
   };
 
   const saveSubdomain = async () => {
     const sub = subdomainDraft.trim();
     if (!sub) {
-      setError('Enter a subdomain.');
+      setSubdomainFieldError('Enter a subdomain.');
       return false;
     }
     if (demoMode) return false;
     setSavingSubdomain(true);
     setError('');
+    setSubdomainFieldError('');
     try {
       const r = await axios.put(
         `${API_BASE}/workspaces/${workspaceId}/pages-subdomain`,
@@ -290,7 +363,7 @@ export default function LandingPages() {
       setMessage('Subdomain saved.');
       return true;
     } catch (e) {
-      setError(e.response?.data?.message || 'Could not save subdomain.');
+      setSubdomainFieldError(e.response?.data?.message || 'Could not save subdomain.');
       return false;
     } finally {
       setSavingSubdomain(false);
@@ -462,6 +535,7 @@ export default function LandingPages() {
 
   const continueFromUrl = async () => {
     setError('');
+    setSubdomainFieldError('');
     if (hostType === 'subdomain') {
       const ok = await saveSubdomain();
       if (!ok) return;
@@ -529,7 +603,7 @@ export default function LandingPages() {
     setError('');
     setMessage('Using SwiftCampaign subdomain for now. You can add a custom domain later via Change hosting.');
     if (!subdomainDraft.trim()) {
-      setError('Enter a subdomain first.');
+      setSubdomainFieldError('Enter a subdomain.');
       return;
     }
     const ok = await saveSubdomain();
@@ -565,14 +639,26 @@ export default function LandingPages() {
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
             <input
               className="form-input"
-              style={{ maxWidth: 220 }}
+              style={{
+                maxWidth: 220,
+                borderColor: subdomainFieldError ? '#dc2626' : undefined,
+              }}
               value={subdomainDraft}
               disabled={demoMode || savingSubdomain}
-              onChange={(e) => setSubdomainDraft(e.target.value.toLowerCase().replace(/[^a-z0-9-]/g, ''))}
+              aria-invalid={Boolean(subdomainFieldError)}
+              onChange={(e) => {
+                setSubdomainDraft(e.target.value.toLowerCase().replace(/[^a-z0-9-]/g, ''));
+                if (subdomainFieldError) setSubdomainFieldError('');
+              }}
               placeholder="your-brand"
             />
             <span style={{ color: 'var(--text-muted)', fontSize: 14 }}>.{hostSuffix}</span>
           </div>
+          {subdomainFieldError ? (
+            <p style={{ margin: '8px 0 0', fontSize: 13, fontWeight: 600, color: '#dc2626' }} role="alert">
+              {subdomainFieldError}
+            </p>
+          ) : null}
           {previewBaseUrl ? (
             <div style={{ marginTop: 10, fontSize: 13, color: 'var(--text-muted)' }}>
               Preview: <code>{previewBaseUrl}</code>
@@ -640,17 +726,30 @@ export default function LandingPages() {
             <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
               <input
                 className="form-input"
-                style={{ maxWidth: 220 }}
+                style={{
+                  maxWidth: 220,
+                  borderColor: subdomainFieldError ? '#dc2626' : undefined,
+                }}
                 value={subdomainDraft}
                 disabled={demoMode}
-                onChange={(e) => setSubdomainDraft(e.target.value.toLowerCase().replace(/[^a-z0-9-]/g, ''))}
+                aria-invalid={Boolean(subdomainFieldError)}
+                onChange={(e) => {
+                  setSubdomainDraft(e.target.value.toLowerCase().replace(/[^a-z0-9-]/g, ''));
+                  if (subdomainFieldError) setSubdomainFieldError('');
+                }}
                 placeholder="your-brand"
               />
               <span style={{ color: 'var(--text-muted)', fontSize: 14 }}>.{hostSuffix}</span>
             </div>
-            <p style={{ margin: '6px 0 0', fontSize: 12, color: 'var(--text-muted)' }}>
-              Needed once so DNS can point at SwiftCampaign.
-            </p>
+            {subdomainFieldError ? (
+              <p style={{ margin: '8px 0 0', fontSize: 13, fontWeight: 600, color: '#dc2626' }} role="alert">
+                {subdomainFieldError}
+              </p>
+            ) : (
+              <p style={{ margin: '6px 0 0', fontSize: 12, color: 'var(--text-muted)' }}>
+                Needed once so DNS can point at SwiftCampaign.
+              </p>
+            )}
           </div>
         ) : null}
         <form onSubmit={saveCustomDomain} style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>

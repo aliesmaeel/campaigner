@@ -2332,7 +2332,7 @@ button.bg-green-600:hover {
   border: 1px solid var(--glass-border);
   border-radius: 18px;
   width: 100%;
-  max-width: 500px;
+  max-width: 680px;
   max-height: 90vh;
   overflow-y: auto;
   box-shadow: var(--shadow-glass-lg);
@@ -3364,27 +3364,39 @@ select.luxury-input option {
 /* Import progress modal */
 .import-progress-body {
   padding: 24px 28px 28px;
-  display: flex; flex-direction: column; gap: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.import-progress-status {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
 }
 
 .import-progress-label {
-  font-size: 14px; font-weight: 600;
-  color: var(--text-primary); margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--text-primary);
+  margin: 0;
+  text-align: center;
 }
 
 .import-progress-track {
   height: 8px;
   background: rgba(255,255,255,0.08);
-  border-radius: 4px; overflow: hidden;
+  border-radius: 4px;
+  overflow: hidden;
 }
 
-.app-shell.import-progress-track {
+.app-shell .import-progress-track {
   background: rgba(0,0,0,0.09);
 }
 
 .import-progress-fill {
   height: 100%;
-  background: linear-gradient(90deg, var(--accent), var(--accent));
+  background: linear-gradient(90deg, var(--accent), #3B82F6);
   border-radius: 4px;
   transition: width 0.5s ease;
   min-width: 4px;
@@ -3401,13 +3413,42 @@ select.luxury-input option {
 }
 
 .import-progress-pct {
-  font-size: 28px; font-weight: 700;
-  color: var(--accent); text-align: center;
+  font-size: 32px;
+  font-weight: 700;
+  color: var(--accent);
+  text-align: center;
+  line-height: 1.1;
+  letter-spacing: -0.02em;
 }
 
 .import-progress-meta {
-  display: flex; justify-content: space-between;
-  font-size: 13px; color: var(--text-secondary);
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 13px;
+  color: var(--text-secondary);
+}
+
+.import-stuck-note {
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: 8px;
+  border-left: 3px solid #f59e0b;
+  background: rgba(245, 158, 11, 0.1);
+  color: var(--text-primary);
+  font-size: 13px;
+  line-height: 1.45;
+}
+
+.import-progress-body .luxury-modal-actions {
+  margin-top: 4px;
+}
+
+.import-progress-body .luxury-modal-delete:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+  transform: none;
+  box-shadow: none;
 }
 
 .import-stat-row {
@@ -4512,9 +4553,153 @@ select.luxury-input option {
   margin: 0;
 }
 .luxury-modal--wide {
-  max-width: 860px;
+  max-width: 960px;
   max-height: 90vh;
   overflow-y: auto;
+}
+
+/* Workspace switcher (Landing pages / editor) */
+.ws-switch {
+  position: relative;
+  display: inline-block;
+  min-width: 220px;
+  max-width: 300px;
+  vertical-align: top;
+}
+.ws-switch__trigger {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 8px 12px 8px 8px;
+  border-radius: 12px;
+  border: 1px solid var(--border, rgba(15, 23, 42, 0.12));
+  background: var(--bg-surface, #fff);
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.05);
+  color: var(--text-primary);
+  cursor: pointer;
+  text-align: left;
+  font: inherit;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease, background 0.15s ease;
+}
+.ws-switch__trigger:hover:not(:disabled) {
+  border-color: color-mix(in srgb, var(--accent, #2563eb) 40%, var(--border, #cbd5e1));
+  background: var(--toggle-bg, rgba(15, 23, 42, 0.03));
+}
+.ws-switch.is-open .ws-switch__trigger,
+.ws-switch__trigger:focus-visible {
+  outline: none;
+  border-color: var(--accent, #2563eb);
+  box-shadow: 0 0 0 3px var(--input-focus-glow, rgba(37, 99, 235, 0.18));
+}
+.ws-switch__trigger:disabled {
+  cursor: default;
+  opacity: 1;
+}
+.ws-switch__avatar {
+  flex-shrink: 0;
+  width: 34px;
+  height: 34px;
+  border-radius: 9px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: linear-gradient(135deg, var(--accent, #2563eb), #3b82f6);
+  color: #fff;
+  font-size: 13px;
+  box-shadow: 0 4px 10px rgba(37, 99, 235, 0.25);
+}
+.ws-switch__meta {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+  flex: 1;
+}
+.ws-switch__label {
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+  line-height: 1.2;
+}
+.ws-switch__name {
+  font-size: 14px;
+  font-weight: 650;
+  color: var(--text-primary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  line-height: 1.25;
+}
+.ws-switch__chevron {
+  flex-shrink: 0;
+  font-size: 11px;
+  color: var(--text-muted);
+  transition: transform 0.15s ease;
+}
+.ws-switch.is-open .ws-switch__chevron {
+  transform: rotate(180deg);
+  color: var(--accent, #2563eb);
+}
+.ws-switch__menu {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  left: 0;
+  z-index: 1200;
+  padding: 6px;
+  border-radius: 12px;
+  border: 1px solid var(--border, rgba(15, 23, 42, 0.12));
+  background: var(--bg-dropdown, var(--bg-surface, #fff));
+  box-shadow: var(--shadow-glass-lg, 0 16px 40px rgba(15, 23, 42, 0.18));
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  max-height: 280px;
+  overflow-y: auto;
+}
+.ws-switch__option {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 10px 10px;
+  border: none;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text-primary);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 550;
+  text-align: left;
+  cursor: pointer;
+  transition: background 0.12s ease, color 0.12s ease;
+}
+.ws-switch__option:hover {
+  background: var(--accent-soft, rgba(37, 99, 235, 0.1));
+  color: var(--accent, #2563eb);
+}
+.ws-switch__option.is-active {
+  background: var(--accent-soft, rgba(37, 99, 235, 0.12));
+  color: var(--accent, #2563eb);
+  font-weight: 650;
+}
+.ws-switch__option-mark {
+  width: 14px;
+  height: 14px;
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 10px;
+}
+.ws-switch__option-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .contact-msg-badge {

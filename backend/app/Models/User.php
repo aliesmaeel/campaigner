@@ -18,7 +18,7 @@ use Laravel\Sanctum\HasApiTokens;
     'current_period_end', 'last_plan_change_at', 'canceled_at',
     'payg_enabled', 'payg_spend_cap_cents', 'payg_overage_blocked',
     'ses_sender_email', 'ses_sender_name', 'ses_domain', 'ses_verified', 'ses_configuration_set',
-    'last_active_at',
+    'last_active_at', 'ui_preferences',
 ])]
 #[Hidden(['password', 'remember_token'])]
 class User extends Authenticatable implements MustVerifyEmail
@@ -145,6 +145,7 @@ class User extends Authenticatable implements MustVerifyEmail
             'payg_enabled' => 'boolean',
             'payg_spend_cap_cents' => 'integer',
             'payg_overage_blocked' => 'boolean',
+            'ui_preferences' => 'array',
         ];
     }
 }

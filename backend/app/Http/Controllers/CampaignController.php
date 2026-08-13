@@ -53,6 +53,7 @@ class CampaignController extends Controller
                 'content_fingerprint',
                 'design_theme_name',
                 'status',
+                'failure_reason',
                 'audience_type',
                 'audience_tag_ids',
                 'audience_segment_id',
@@ -583,7 +584,7 @@ class CampaignController extends Controller
         $this->authorizeCampaign($workspace, $campaign);
 
         $validated = $request->validate([
-            'type'     => 'required|in:opens,clicks,unsubscribes,spam_reports',
+            'type'     => 'required|in:opens,clicks,unsubscribes,spam_reports,failed,bounced',
             'link_url' => 'nullable|string|max:2048',
         ]);
 
@@ -604,6 +605,29 @@ class CampaignController extends Controller
             $filename,
             ['Content-Type' => 'text/csv; charset=UTF-8'],
         );
+    }
+
+    public function engagementDeliveryProblems(
+        Request $request,
+        Workspace $workspace,
+        Campaign $campaign,
+        CampaignEngagementService $engagement,
+    ): JsonResponse {
+        $this->authorizeCampaignReports($workspace);
+        $this->authorizeCampaign($workspace, $campaign);
+
+        $validated = $request->validate([
+            'type'     => 'required|in:failed,bounced',
+            'page'     => 'nullable|integer|min:1',
+            'per_page' => 'nullable|integer|min:1|max:200',
+        ]);
+
+        return response()->json($engagement->deliveryProblems(
+            $campaign,
+            $validated['type'],
+            (int) ($validated['page'] ?? 1),
+            (int) ($validated['per_page'] ?? 50),
+        ));
     }
 
     /**

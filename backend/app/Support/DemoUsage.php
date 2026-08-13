@@ -81,6 +81,18 @@ class DemoUsage
                 'local_credit_cents' => 0,
                 'meter' => null,
             ],
+            'email_quota' => [
+                'used' => $emailsFromCampaigns,
+                'limit' => $emailsLimit,
+                'overage' => 0,
+                'remaining' => max(0, (int) $emailsLimit - $emailsFromCampaigns),
+                'period' => 'calendar_month',
+                'period_label' => 'this month',
+                'period_start' => null,
+                'period_end' => null,
+                'at_limit_behavior' => 'block',
+                'can_send_more' => $emailsFromCampaigns < (int) $emailsLimit,
+            ],
         ];
     }
 

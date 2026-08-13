@@ -79,6 +79,7 @@ class ProcessAssistantExport implements ShouldQueue
                 $sub->selectRaw('1')
                     ->from('email_suppressions')
                     ->whereColumn('email_suppressions.email', 'contacts.email');
+                \App\Models\EmailSuppression::constrainActive($sub);
             })
             ->orderBy('id');
 

@@ -309,7 +309,7 @@ const WorkspaceMembers = () => {
 
       {editing && (
         <div className="luxury-modal-overlay" onClick={() => !saving && setEditing(null)}>
-          <div className="luxury-modal" onClick={e => e.stopPropagation()} style={{ maxWidth: 680, maxHeight: '85vh', overflowY: 'auto' }}>
+          <div className="luxury-modal" onClick={e => e.stopPropagation()} style={{ maxHeight: '85vh', overflowY: 'auto' }}>
             <div className="luxury-modal-header">
               <h3 className="luxury-modal-title">Permissions for {editing.user?.email}</h3>
             </div>

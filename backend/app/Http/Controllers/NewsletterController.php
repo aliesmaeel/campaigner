@@ -314,7 +314,7 @@ class NewsletterController extends Controller
         $this->authorizeRun($newsletter, $run);
 
         $validated = $request->validate([
-            'type'     => 'required|in:opens,clicks,unsubscribes,spam_reports',
+            'type'     => 'required|in:opens,clicks,unsubscribes,spam_reports,failed,bounced',
             'link_url' => 'nullable|string|max:2048',
         ]);
 

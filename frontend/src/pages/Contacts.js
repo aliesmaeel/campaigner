@@ -3,7 +3,7 @@ import { API_BASE } from '../config';
 import axios from 'axios';
 import { FaPlus, FaSearch, FaEdit, FaTrash, FaTag, FaUpload, FaFileCsv, FaFileExcel, FaAddressBook, FaTimes, FaGripLines } from 'react-icons/fa';
 import { FiDownload, FiX } from 'react-icons/fi';
-import { useParams } from 'react-router-dom';
+import { useParams, useSearchParams } from 'react-router-dom';
 import DataTable from 'react-data-table-component';
 import * as XLSX from 'xlsx';
 import Layout from '../components/Layout';
@@ -32,6 +32,7 @@ const REACTIVATION_BLOCKED_LABELS = {
   hard_bounce: 'Hard bounced — cannot be reactivated',
   complaint: 'Spam complaint — cannot be reactivated',
   manual: 'Unsubscribed — cannot be reactivated',
+  soft_bounce: 'Soft-bounce cool-down — temporarily skipped from sends',
 };
 
 const reactivationBlockedLabel = (reason) =>
@@ -39,6 +40,7 @@ const reactivationBlockedLabel = (reason) =>
 
 const Contacts = () => {
   const { workspaceId } = useParams();
+  const [searchParams] = useSearchParams();
   const demoMode = isDemoMode();
   const workspace = JSON.parse(localStorage.getItem('currentWorkspace') || 'null');
   const [user, setUser] = useState(null);
@@ -55,7 +57,10 @@ const Contacts = () => {
   const fetchSeqRef = useRef(0);
 
   const [selectedTags, setSelectedTags] = useState([]);
-  const [statusFilter, setStatusFilter] = useState('all');
+  const initialStatus = ['active', 'inactive', 'subscribed', 'unsubscribed'].includes(searchParams.get('status'))
+    ? searchParams.get('status')
+    : 'all';
+  const [statusFilter, setStatusFilter] = useState(initialStatus);
   const [currentPage, setCurrentPage] = useState(1);
   const [perPage, setPerPage] = useState(25);
   const [totalRows, setTotalRows] = useState(0);
@@ -69,9 +74,14 @@ const Contacts = () => {
   const [importStats, setImportStats] = useState({ processed: 0, total: 0, successful: 0, failed: 0 });
   const [importError, setImportError] = useState(null);
   const [importFailedErrors, setImportFailedErrors] = useState([]);
+  const [importId, setImportId] = useState(null);
+  const [importStuck, setImportStuck] = useState(false);
+  const [cancellingImport, setCancellingImport] = useState(false);
   const pollRef = useRef(null);
   const importRowsRef = useRef([]);
   const importSessionRef = useRef(0); // incremented each import; stale callbacks check this
+  const importProgressAtRef = useRef(null);
+  const importLastProcessedRef = useRef(0);
 
   // Divider state
   const [showDivide, setShowDivide] = useState(false);
@@ -128,6 +138,10 @@ const Contacts = () => {
   const [contactToDelete, setContactToDelete] = useState(null);
 
   const [editingReactivationBlocked, setEditingReactivationBlocked] = useState(false);
+
+  const [hygiene, setHygiene] = useState(null);
+  const [hygieneOpen, setHygieneOpen] = useState(false);
+  const [hygieneLoading, setHygieneLoading] = useState(false);
   const [editingReactivationBlockedReason, setEditingReactivationBlockedReason] = useState(null);
 
   // Stop polling on unmount
@@ -181,6 +195,29 @@ const Contacts = () => {
   useEffect(() => { loadTags(); }, [workspaceId]);
   useEffect(() => { setCurrentPage(1); }, [searchTerm, selectedTags, statusFilter]);
   useEffect(() => { loadContacts(currentPage, perPage); }, [workspaceId, searchTerm, selectedTags, statusFilter, currentPage, perPage]);
+
+  useEffect(() => {
+    if (demoMode || !workspaceId) {
+      setHygiene(null);
+      return undefined;
+    }
+    let cancelled = false;
+    setHygieneLoading(true);
+    const token = localStorage.getItem('token');
+    axios.get(`${API_BASE}/workspaces/${workspaceId}/list-hygiene`, {
+      headers: { Authorization: `Bearer ${token}` },
+    })
+      .then((res) => {
+        if (!cancelled) setHygiene(res.data);
+      })
+      .catch(() => {
+        if (!cancelled) setHygiene(null);
+      })
+      .finally(() => {
+        if (!cancelled) setHygieneLoading(false);
+      });
+    return () => { cancelled = true; };
+  }, [workspaceId, demoMode]);
 
   const loadContacts = async (page = currentPage, size = perPage) => {
     const token = localStorage.getItem('token');
@@ -563,8 +600,14 @@ const Contacts = () => {
       if (importSessionRef.current !== session) return;
 
       const imp = response.data.import;
+      setImportId(imp.id);
+      setImportStuck(false);
       setImportPhase('processing');
       setImportStats({ processed: 0, total: imp.total_rows || 0, successful: 0, failed: 0 });
+      importProgressAtRef.current = Date.now();
+      importLastProcessedRef.current = 0;
+
+      const STUCK_MS = 3 * 60 * 1000;
 
       const intervalId = setInterval(async () => {
         // Stale interval from an old import — stop immediately
@@ -576,8 +619,19 @@ const Contacts = () => {
           );
           if (importSessionRef.current !== session) { clearInterval(intervalId); return; }
           const d = res.data;
+          const processed = d.processed_rows || 0;
+          if (processed !== importLastProcessedRef.current) {
+            importLastProcessedRef.current = processed;
+            importProgressAtRef.current = Date.now();
+            setImportStuck(false);
+          } else if (
+            importProgressAtRef.current
+            && Date.now() - importProgressAtRef.current >= STUCK_MS
+          ) {
+            setImportStuck(true);
+          }
           setImportStats({
-            processed: d.processed_rows || 0,
+            processed,
             total: d.total_rows || 0,
             successful: d.successful_imports || 0,
             failed: d.failed_imports || 0,
@@ -587,11 +641,13 @@ const Contacts = () => {
             pollRef.current = null;
             setImportFailedErrors(d.errors || []);
             setImportPhase('completed');
+            setImportStuck(false);
             loadContacts();
           } else if (d.status === 'failed') {
             clearInterval(intervalId);
             pollRef.current = null;
             setImportPhase('failed');
+            setImportStuck(false);
             setImportError(d.error_message || 'Import failed. Please check your file and try again.');
           }
         } catch { /* ignore transient poll errors */ }
@@ -603,6 +659,30 @@ const Contacts = () => {
       const msg = err.response?.data?.message || 'Upload failed. Please try again.';
       setImportError(msg);
       setImportPhase('failed');
+    }
+  };
+
+  const cancelImport = async () => {
+    if (!importId || cancellingImport) return;
+    const token = localStorage.getItem('token');
+    setCancellingImport(true);
+    try {
+      await axios.post(
+        `${API_BASE}/workspaces/${workspaceId}/imports/${importId}/cancel`,
+        {},
+        { headers: { Authorization: `Bearer ${token}` } },
+      );
+      if (pollRef.current) {
+        clearInterval(pollRef.current);
+        pollRef.current = null;
+      }
+      setImportPhase('failed');
+      setImportStuck(false);
+      setImportError('Import cancelled.');
+    } catch (err) {
+      setImportError(err.response?.data?.message || 'Could not cancel import.');
+    } finally {
+      setCancellingImport(false);
     }
   };
 
@@ -1000,6 +1080,81 @@ const Contacts = () => {
         </div>
       </div>
 
+      {!demoMode && (hygiene || hygieneLoading) && (
+        <div className="camp-card" style={{ marginBottom: 16, padding: '12px 16px' }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap', alignItems: 'center' }}>
+            <div style={{ display: 'flex', gap: 16, flexWrap: 'wrap', alignItems: 'center', fontSize: 13, color: 'var(--text-muted)' }}>
+              <strong style={{ color: 'var(--text-primary)' }}>List hygiene</strong>
+              {hygieneLoading ? (
+                <span>Loading…</span>
+              ) : (
+                <>
+                  <span>Inactive: <strong style={{ color: 'var(--text-primary)' }}>{(hygiene?.inactive_contacts || 0).toLocaleString()}</strong></span>
+                  <span>Suppressed: <strong style={{ color: 'var(--text-primary)' }}>{(hygiene?.suppressed_contacts || 0).toLocaleString()}</strong></span>
+                  <span>Soft cool-down: <strong style={{ color: 'var(--text-primary)' }}>{(hygiene?.soft_bounce_cooldowns || 0).toLocaleString()}</strong></span>
+                  <span>Bounces (30d): <strong style={{ color: 'var(--text-primary)' }}>{(hygiene?.bounces?.total || 0).toLocaleString()}</strong></span>
+                </>
+              )}
+            </div>
+            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+              {(hygiene?.inactive_contacts || 0) > 0 && (
+                <button
+                  type="button"
+                  className="btn btn--secondary btn--sm"
+                  onClick={() => setStatusFilter('inactive')}
+                >
+                  Show inactive
+                </button>
+              )}
+              <button
+                type="button"
+                className="btn btn--ghost btn--sm"
+                onClick={() => setHygieneOpen((v) => !v)}
+                disabled={hygieneLoading || !hygiene}
+              >
+                {hygieneOpen ? 'Hide details' : 'Details'}
+              </button>
+            </div>
+          </div>
+          {hygieneOpen && hygiene && (
+            <>
+              <p style={{ margin: '10px 0 0', fontSize: 13, color: 'var(--text-muted)' }}>{hygiene.advice}</p>
+              {(hygiene.recent_suppressions || []).length > 0 ? (
+                <div className="table-wrap" style={{ marginTop: 12 }}>
+                  <table className="camp-table">
+                    <thead>
+                      <tr>
+                        <th>Email</th>
+                        <th>Reason</th>
+                        <th>Seen</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {hygiene.recent_suppressions.slice(0, 8).map((row) => (
+                        <tr key={`${row.email}-${row.last_seen_at || ''}`}>
+                          <td className="camp-cell">{row.email}</td>
+                          <td className="camp-cell camp-cell--muted">
+                            {[row.reason, row.sub_type].filter(Boolean).join(' / ') || '—'}
+                            {row.expires_at ? ` · until ${new Date(row.expires_at).toLocaleDateString()}` : ''}
+                          </td>
+                          <td className="camp-cell camp-cell--muted" style={{ fontSize: 12 }}>
+                            {row.last_seen_at ? new Date(row.last_seen_at).toLocaleString() : '—'}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              ) : (
+                <p style={{ margin: '10px 0 0', fontSize: 13, color: 'var(--text-muted)' }}>
+                  No recent suppressions in this workspace.
+                </p>
+              )}
+            </>
+          )}
+        </div>
+      )}
+
       {/* Filter bar */}
       <div className="filter-bar">
         <div className="search-wrap">
@@ -1082,8 +1237,10 @@ const Contacts = () => {
           {importPhase === 'processing' && (
             <>
               <span className="import-bg-notice__dot import-bg-notice__dot--pulse" />
-              <span style={{color:"red"}}>
-                Importing contacts…{importStats.total > 0 ? ` ${importStats.processed.toLocaleString()} / ${importStats.total.toLocaleString()} rows` : ''}
+              <span className="import-bg-notice__text import-bg-notice__text--processing">
+                {importStuck
+                  ? 'Import may be stuck — queue workers might be down.'
+                  : <>Importing contacts…{importStats.total > 0 ? ` ${importStats.processed.toLocaleString()} / ${importStats.total.toLocaleString()} rows` : ''}</>}
               </span>
               <span className="import-bg-notice__action">View progress →</span>
             </>
@@ -1091,9 +1248,9 @@ const Contacts = () => {
           {importPhase === 'completed' && (
             <>
               <span className="import-bg-notice__dot import-bg-notice__dot--done" />
-              <span style={{color:"green"}}>
+              <span className="import-bg-notice__text import-bg-notice__text--done">
                 Import complete — <strong>{importStats.successful.toLocaleString()}</strong> imported
-                {importStats.failed > 0 && <>, <strong style={{ color: '#f87171' }}>{importStats.failed.toLocaleString()}</strong> failed</>}
+                {importStats.failed > 0 && <>, <strong className="import-bg-notice__failed">{importStats.failed.toLocaleString()}</strong> failed</>}
               </span>
               <span className="import-bg-notice__action">View &amp; download →</span>
             </>
@@ -1101,12 +1258,17 @@ const Contacts = () => {
           {importPhase === 'failed' && (
             <>
               <span className="import-bg-notice__dot import-bg-notice__dot--error" />
-              <span>Import failed</span>
+              <span className="import-bg-notice__text">Import failed</span>
               <span className="import-bg-notice__action">View details →</span>
             </>
           )}
         </div>
       )}
+      <style>{`
+        .import-bg-notice__text--processing { color: #b45309; }
+        .import-bg-notice__text--done { color: #15803d; }
+        .import-bg-notice__failed { color: #f87171; }
+      `}</style>
 
       {/* Table */}
       <div className="data-surface">
@@ -1360,7 +1522,7 @@ const Contacts = () => {
 
       {showDivide && (
         <div className="luxury-modal-overlay" onClick={() => dividePhase !== 'processing' && resetDivide()}>
-          <div className="luxury-modal" style={{ maxWidth: 520 }} onClick={e => e.stopPropagation()}>
+          <div className="luxury-modal" onClick={e => e.stopPropagation()}>
             <div className="luxury-modal-header">
               <h3 className="luxury-modal-title">Divider</h3>
               {dividePhase !== 'processing' && (
@@ -1473,7 +1635,7 @@ const Contacts = () => {
 
       {showImport && (
         <div className="luxury-modal-overlay" onClick={() => !['uploading','processing'].includes(importPhase) && setShowImport(false)}>
-          <div className="luxury-modal" style={{ maxWidth: 520 }} onClick={e => e.stopPropagation()}>
+          <div className="luxury-modal" onClick={e => e.stopPropagation()}>
             <div className="luxury-modal-header">
               <h3 className="luxury-modal-title">Import Contacts</h3>
               {!['uploading','processing'].includes(importPhase) && (
@@ -1583,20 +1745,55 @@ const Contacts = () => {
                 : null;
               return (
                 <div className="import-progress-body">
-                  <p className="import-progress-label">Processing rows…</p>
-                  <div className="import-progress-track">
-                    {pct !== null
-                      ? <div className="import-progress-fill" style={{ width: `${pct}%` }} />
-                      : <div className="import-progress-fill import-progress-fill--pulse" />
-                    }
+                  <div className="import-progress-status">
+                    <p className="import-progress-label">
+                      {importStuck ? 'Import may be stuck' : 'Processing rows…'}
+                    </p>
+                    <div className="import-progress-pct">
+                      {pct !== null ? `${pct}%` : '…'}
+                    </div>
+                    <div className="import-progress-track">
+                      {pct !== null
+                        ? <div className="import-progress-fill" style={{ width: `${pct}%` }} />
+                        : <div className="import-progress-fill import-progress-fill--pulse" />
+                      }
+                    </div>
+                    <div className="import-progress-meta">
+                      <span>
+                        {importStats.processed.toLocaleString()} / {importStats.total.toLocaleString()} rows
+                      </span>
+                      {importStats.successful > 0 || importStats.failed > 0 ? (
+                        <span>
+                          {importStats.successful.toLocaleString()} imported
+                          {importStats.failed > 0 ? ` · ${importStats.failed.toLocaleString()} failed` : ''}
+                        </span>
+                      ) : (
+                        <span>Working in the background</span>
+                      )}
+                    </div>
+                    {importStuck && (
+                      <div className="import-stuck-note" role="status">
+                        No progress for a few minutes. The queue may be down — wait, cancel and retry, or contact support.
+                      </div>
+                    )}
                   </div>
-                  <div className="import-progress-meta">
-                    <span>{importStats.processed.toLocaleString()} / {importStats.total.toLocaleString()} rows</span>
-                    {pct !== null && <span>{pct}%</span>}
+                  <div className="luxury-modal-actions">
+                    <button
+                      type="button"
+                      className="luxury-modal-delete"
+                      onClick={cancelImport}
+                      disabled={cancellingImport}
+                    >
+                      {cancellingImport ? 'Cancelling…' : 'Cancel import'}
+                    </button>
+                    <button
+                      type="button"
+                      className="luxury-modal-cancel"
+                      onClick={() => setShowImport(false)}
+                    >
+                      Run in background
+                    </button>
                   </div>
-                  <button type="button" onClick={() => setShowImport(false)} className="luxury-modal-cancel" style={{ alignSelf: 'flex-start' }}>
-                    Close (import continues in background)
-                  </button>
                 </div>
               );
             })()}
@@ -1680,7 +1877,7 @@ const Contacts = () => {
       {/* ── Bulk Tag Modal ── */}
       {showBulkTag && (
         <div className="luxury-modal-overlay" onClick={closeBulkTagModal}>
-          <div className="luxury-modal" style={{ maxWidth: 460 }} onClick={e => e.stopPropagation()}>
+          <div className="luxury-modal" onClick={e => e.stopPropagation()}>
             <div className="luxury-modal-header">
               <h3 className="luxury-modal-title">Manage Tags — {selectedRows.length} Contacts</h3>
               <button className="luxury-modal-close" onClick={closeBulkTagModal}><FiX /></button>
@@ -1784,7 +1981,7 @@ const Contacts = () => {
       {/* ── Bulk Status Modal ── */}
       {showBulkStatus && (
         <div className="luxury-modal-overlay" onClick={() => setShowBulkStatus(false)}>
-          <div className="luxury-modal" style={{ maxWidth: 400 }} onClick={e => e.stopPropagation()}>
+          <div className="luxury-modal" onClick={e => e.stopPropagation()}>
             <div className="luxury-modal-header">
               <h3 className="luxury-modal-title">Change Status — {selectedRows.length} Contacts</h3>
               <button className="luxury-modal-close" onClick={() => setShowBulkStatus(false)}><FiX /></button>
@@ -1843,7 +2040,7 @@ const Contacts = () => {
       {/* ── Bulk Move Modal ── */}
       {showBulkMove && (
         <div className="luxury-modal-overlay" onClick={() => setShowBulkMove(false)}>
-          <div className="luxury-modal" style={{ maxWidth: 420 }} onClick={e => e.stopPropagation()}>
+          <div className="luxury-modal" onClick={e => e.stopPropagation()}>
             <div className="luxury-modal-header">
               <h3 className="luxury-modal-title">Move Contacts — {selectedRows.length} Selected</h3>
               <button className="luxury-modal-close" onClick={() => setShowBulkMove(false)}><FiX /></button>
@@ -1881,7 +2078,7 @@ const Contacts = () => {
       {/* ── Export Modal ── */}
       {showExportModal && (
         <div className="luxury-modal-overlay" onClick={() => setShowExportModal(false)}>
-          <div className="luxury-modal" style={{ maxWidth: 480 }} onClick={e => e.stopPropagation()}>
+          <div className="luxury-modal" onClick={e => e.stopPropagation()}>
 
             <div className="luxury-modal-header">
               <h3 className="luxury-modal-title">Export Contacts</h3>

@@ -288,7 +288,7 @@ export default function EmailTemplates() {
 
   const metaModal = showMetaModal && (
     <div className="luxury-modal-overlay" style={{ zIndex: 1100 }} onClick={() => !saving && setShowMetaModal(false)}>
-      <div className="luxury-modal" style={{ maxWidth: 600 }} onClick={e => e.stopPropagation()}>
+      <div className="luxury-modal" onClick={e => e.stopPropagation()}>
         <div className="luxury-modal-header">
           <h3 className="luxury-modal-title">Save template</h3>
           <button type="button" className="luxury-modal-close" onClick={() => !saving && setShowMetaModal(false)}><FiX /></button>
@@ -635,7 +635,7 @@ export default function EmailTemplates() {
 
       {moveTemplate && (
         <div className="luxury-modal-overlay" style={{ zIndex: 1100 }} onClick={closeMoveModal}>
-          <div className="luxury-modal" style={{ maxWidth: 520 }} onClick={e => e.stopPropagation()}>
+          <div className="luxury-modal" onClick={e => e.stopPropagation()}>
             <div className="luxury-modal-header">
               <h3 className="luxury-modal-title">Move to tenant</h3>
               <button type="button" className="luxury-modal-close" onClick={closeMoveModal} disabled={moving}>

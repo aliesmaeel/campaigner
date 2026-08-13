@@ -7,6 +7,7 @@ use App\Models\Campaign;
 use App\Models\Contact;
 use App\Models\EmailSend;
 use App\Services\SendTimeOptimizationService;
+use App\Support\AsyncOutcomeNotifier;
 use App\Support\CampaignAudience;
 use App\Support\EmailHtml;
 use App\Support\WorkspaceSending;
@@ -399,6 +400,10 @@ class SendBlast implements ShouldQueue
                     ]);
                 }
 
+                if ($failed > 0) {
+                    static::notifyBlastOutcome($blast, 'partial', $sent, $failed);
+                }
+
                 return;
             }
 
@@ -408,7 +413,7 @@ class SendBlast implements ShouldQueue
                 'sent_count'     => 0,
                 'failed_count'   => $failed,
                 'failure_reason' => $failed > 0
-                    ? 'No emails were delivered. Check recipient addresses and sending domain.'
+                    ? static::zeroDeliveryReason($blast)
                     : 'No eligible recipients to send to.',
             ]);
 
@@ -418,9 +423,43 @@ class SendBlast implements ShouldQueue
                 'batch_id'   => $batch->id,
                 'failedJobs' => $batch->failedJobs,
             ]);
+
+            static::notifyBlastOutcome($blast, 'failed', 0, $failed);
         } finally {
             optional($lock)->release();
         }
+    }
+
+    private static function notifyBlastOutcome(Sendable $blast, string $outcome, int $sent, int $failed): void
+    {
+        $workspace = $blast->workspace ?? null;
+        if (! $workspace) {
+            return;
+        }
+
+        $name = e((string) ($blast->name ?? 'Campaign'));
+        $wsName = e($workspace->name);
+        if ($outcome === 'partial') {
+            $subject = "Campaign finished with failures: {$blast->name}";
+            $body = "<p><strong>{$name}</strong> in <strong>{$wsName}</strong> finished with "
+                . "<strong>{$sent}</strong> delivered and <strong>{$failed}</strong> failed.</p>";
+        } else {
+            $reason = e((string) ($blast->failure_reason ?: 'Send failed.'));
+            $subject = "Campaign failed: {$blast->name}";
+            $body = "<p><strong>{$name}</strong> in <strong>{$wsName}</strong> failed to send.</p><p>{$reason}</p>";
+        }
+
+        $path = $blast instanceof Campaign && $blast->is_test
+            ? "workspaces/{$workspace->id}/test-emails"
+            : "workspaces/{$workspace->id}/campaigns";
+
+        AsyncOutcomeNotifier::notifyWorkspaceOwner(
+            $workspace,
+            $subject,
+            $body,
+            'Open campaigns',
+            AsyncOutcomeNotifier::appUrl($path),
+        );
     }
 
     private static function shouldRescheduleSendTimeWaveB(Sendable $blast, ?string $onlyVariant): bool
@@ -483,6 +522,7 @@ class SendBlast implements ShouldQueue
             'failure_reason' => 'No eligible recipients to send to.',
         ]);
         Log::warning('Blast send skipped: no eligible recipients', $logCtx);
+        static::notifyBlastOutcome($blast->fresh() ?? $blast, 'failed', 0, $failed);
     }
 
     /**
@@ -513,6 +553,23 @@ class SendBlast implements ShouldQueue
         $failed = (int) (clone $base)->where('status', 'failed')->count();
 
         return [$sent, $failed];
+    }
+
+    public static function zeroDeliveryReason(Sendable $blast): string
+    {
+        $error = EmailSend::query()
+            ->where('sendable_type', $blast->getMorphClass())
+            ->where('sendable_id', $blast->getKey())
+            ->where('status', 'failed')
+            ->whereNotNull('error')
+            ->orderByDesc('id')
+            ->value('error');
+
+        $error = is_string($error) ? trim($error) : '';
+
+        return $error !== ''
+            ? $error
+            : 'No emails were delivered. Check recipient addresses and sending domain.';
     }
 
     private static function resolveBlast(string $type, int|string $id): ?Sendable
@@ -561,5 +618,6 @@ class SendBlast implements ShouldQueue
             'status'         => 'failed',
             'failure_reason' => mb_substr($reason, 0, 500),
         ]);
+        static::notifyBlastOutcome($blast->fresh() ?? $blast, 'failed', 0, (int) ($blast->failed_count ?? 0));
     }
 }

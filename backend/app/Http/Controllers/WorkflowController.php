@@ -134,12 +134,49 @@ class WorkflowController extends Controller
         $this->authorizeWorkspace($workspace, 'integrations.read');
         $this->assertWorkspace($workspace, $workflow);
 
+        $workflow->loadMissing(['steps' => fn ($q) => $q->orderBy('position')]);
+
         $rows = WorkflowEnrollment::query()
             ->where('workflow_id', $workflow->id)
-            ->with(['contact:id,email,first_name,last_name'])
+            ->with([
+                'contact:id,email,first_name,last_name',
+                'logs' => fn ($q) => $q->orderByDesc('id')->limit(1),
+            ])
             ->orderByDesc('id')
             ->limit(50)
-            ->get();
+            ->get()
+            ->map(function (WorkflowEnrollment $enrollment) use ($workflow) {
+                $lastLog = $enrollment->logs->first();
+                $detail = is_array($lastLog?->detail) ? $lastLog->detail : [];
+                $lastError = $detail['error'] ?? $detail['reason'] ?? null;
+                if (is_array($lastError)) {
+                    $lastError = $lastError['message'] ?? json_encode($lastError);
+                }
+
+                $nextStep = $workflow->steps
+                    ->firstWhere('position', (int) $enrollment->next_step_position);
+
+                return [
+                    'id' => $enrollment->id,
+                    'status' => $enrollment->status,
+                    'enrolled_at' => $enrollment->enrolled_at?->toIso8601String(),
+                    'completed_at' => $enrollment->completed_at?->toIso8601String(),
+                    'next_step_position' => $enrollment->next_step_position,
+                    'next_step_type' => $nextStep?->type,
+                    'contact' => $enrollment->contact ? [
+                        'id' => $enrollment->contact->id,
+                        'email' => $enrollment->contact->email,
+                        'first_name' => $enrollment->contact->first_name,
+                        'last_name' => $enrollment->contact->last_name,
+                    ] : null,
+                    'last_log' => $lastLog ? [
+                        'status' => $lastLog->status,
+                        'detail' => $lastLog->detail,
+                        'created_at' => $lastLog->created_at?->toIso8601String(),
+                    ] : null,
+                    'last_error' => $lastError,
+                ];
+            });
 
         return response()->json($rows);
     }

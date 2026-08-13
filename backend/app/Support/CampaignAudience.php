@@ -48,6 +48,7 @@ class CampaignAudience
             $sub->select(DB::raw(1))
                 ->from('email_suppressions')
                 ->whereColumn('email_suppressions.email', 'contacts.email');
+            \App\Models\EmailSuppression::constrainActive($sub);
         });
 
         return $query;

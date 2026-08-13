@@ -125,15 +125,35 @@ export function StatSection({ title, stats }) {
     <div className="camp-card camp-card--full">
       <h4 className="campaign-report__section-title">{title}</h4>
       <div className="campaign-stats-row" style={{ marginBottom: 0 }}>
-        {stats.map((s) => (
-          <div key={s.label} className="campaign-stat-card">
-            <div className="campaign-stat-card__value" style={s.color ? { color: s.color } : undefined}>
-              {s.value ?? 0}
+        {stats.map((s) => {
+          const clickable = typeof s.onClick === 'function' && Number(s.value) > 0;
+          return (
+            <div
+              key={s.label}
+              className="campaign-stat-card"
+              role={clickable ? 'button' : undefined}
+              tabIndex={clickable ? 0 : undefined}
+              onClick={clickable ? s.onClick : undefined}
+              onKeyDown={clickable ? (e) => {
+                if (e.key === 'Enter' || e.key === ' ') {
+                  e.preventDefault();
+                  s.onClick();
+                }
+              } : undefined}
+              style={clickable ? { cursor: 'pointer' } : undefined}
+              title={clickable ? `View ${s.label.toLowerCase()} recipients` : undefined}
+            >
+              <div className="campaign-stat-card__value" style={s.color ? { color: s.color } : undefined}>
+                {s.value ?? 0}
+              </div>
+              <div className="campaign-stat-card__label">{s.label}</div>
+              {s.sub && <div style={{ fontSize: 11, color: 'var(--text-muted)', marginTop: 4 }}>{s.sub}</div>}
+              {clickable && (
+                <div style={{ fontSize: 11, color: 'var(--accent, #2563eb)', marginTop: 6 }}>View list</div>
+              )}
             </div>
-            <div className="campaign-stat-card__label">{s.label}</div>
-            {s.sub && <div style={{ fontSize: 11, color: 'var(--text-muted)', marginTop: 4 }}>{s.sub}</div>}
-          </div>
-        ))}
+          );
+        })}
       </div>
     </div>
   );

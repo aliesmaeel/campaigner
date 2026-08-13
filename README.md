@@ -1,28 +1,200 @@
-# Campaigner
+# SwiftCampaign (Campaigner)
 
-Email-marketing SaaS (**SwiftCampaign**). **Laravel 13** API (`backend/`) + **React 19 (CRA)** SPA (`frontend/`). MySQL, AWS SES for sending, S3 optional for storage.
+**SwiftCampaign** is a multi-tenant email-marketing SaaS for small businesses, creators, and marketing teams. The monorepo code name is **Campaigner**.
 
-**Product overview (all features):** [`docs/app_description.md`](docs/app_description.md)
+One line: workspaces, opted-in contacts, drag-and-drop campaigns, and Amazon SES delivery — with tracking, automations, billing, and admin in one product.
 
-This README is a **production-deploy checklist** as much as a setup guide — it captures the things that are easy to forget and have already bitten in dev.
+| | |
+|---|---|
+| **Product** | [swiftcampaign.net](https://swiftcampaign.net) |
+| **Legal entity** | Sophion Ltd (UK) |
+| **Repo layout** | `backend/` (Laravel API) · `frontend/` (React SPA) |
+
+**For:** teams who need SES-backed sending, workspaces, and GDPR/ops tooling without stitching five vendors.  
+**Not for:** transactional-only mail APIs or pure ESP white-label resellers.
 
 ---
 
-## Stack
+## Contents
 
-| Layer       | Tech                                                          |
-|-------------|---------------------------------------------------------------|
-| Backend     | PHP 8.3, Laravel 13, Sanctum (token auth), Queue (database)   |
-| Frontend    | React 19, react-scripts 5 (CRA), react-router 7, axios, xlsx  |
-| Database    | MySQL                                                         |
-| Cache/Queue | Database driver (no Redis required, but supported)            |
-| Mail        | AWS SES (`MAIL_MAILER=ses`)                                   |
-| Storage     | Local disk for uploads (`storage/app/public`)                 |
-| Imports     | phpoffice/phpspreadsheet, streamed in 500-row chunks          |
+1. [What it does](#what-it-does)
+2. [Core features](#core-features)
+3. [Architecture](#architecture)
+4. [Repository layout](#repository-layout)
+5. [Local development](#local-development)
+6. [Queue workers](#queue-workers--must-run)
+7. [Environment](#environment-high-level)
+8. [Production notes](#production-notes)
+9. [Security](#security-highlights)
+10. [Tests](#tests)
+11. [Docs & scripts](#docs--scripts)
+12. [Common gotchas](#common-gotchas)
+
+---
+
+## What it does
+
+Typical flow:
+
+1. Sign up (email/password or Google) and start a free trial
+2. Create a **workspace** and verify a **sending domain** on SES
+3. Import contacts (CSV/XLSX) or capture via forms, API, Zapier/Make, or landing pages
+4. Design emails with the visual editor (Easy Email / MJML)
+5. Send or schedule **campaigns**, recurring **newsletters**, or **test emails**
+6. Measure opens, clicks, bounces, and complaints; automate follow-ups with workflows and form drips
+
+Free-tier defaults (no paid plan): **1 workspace**, **100 contacts**, **500 emails/month**. Paid plans raise or remove caps; optional **PAYG overage** meters extra sends.
+
+---
+
+## Core features
+
+### Email & campaigns
+
+- **Campaigns** — compose, preview, schedule, send; chunked blasts via Horizon
+- **Editor** — Easy Email + MJML; templates and image assets
+- **A/B testing** — subject or send-time variants with report comparison
+- **STO** — deliver in a window based on when contacts usually open
+- **Newsletters** — weekly/monthly cadence; optional RSS-to-email (skip unchanged feeds)
+- **Test emails** — QA sends without counting as full campaigns
+- **Pro template gallery** — curated designs; admin publish/retire
+
+### Audience
+
+- **Contacts** — create, search, tag, export; email/name/phone normalization
+- **Imports** — streamed PhpSpreadsheet import, queued in chunks (~500 rows)
+- **Tags, segments, suppressions** — behavioral audiences; bounce/complaint/unsubscribe from SES SNS
+- **Contact divide / transfer** — split or move lists between workspaces (ops)
+
+### Capture & automation
+
+- **Form embed** — field mapping, rate limits, GDPR consent; lifecycle drips after submit
+- **Behavior workflows** — triggers (tag, open/click, …), waits, conditions, send/tag actions
+- **API keys & webhooks** — Zapier, Make, n8n, Shopify, WooCommerce, etc.
+- **Landing pages** — `{subdomain}.pages.swiftcampaign.net/{slug}`; optional custom domain + Certbot SSL
+- **Purchase events** — ecommerce-style attribution
+
+### Analytics & assistant
+
+- **Engagement reports** — delivery, opens, clicks, per-link stats, engager lists, PDF export
+- **Workspace assistant** — NL Q&A over billing/campaigns/reports (Gemini or heuristic)
+- **Deliverability** — domain health / MXToolbox-backed SPF, DKIM, DMARC checks
+
+### Account, team & compliance
+
+- **Workspaces** — multi-workspace accounts; invitation membership
+- **Permissions** — contacts, campaigns, billing, GDPR, integrations (`App\Support\Permissions`)
+- **Billing** — Stripe (monthly/annual), invoices, cancel, usage dashboard; PAYG overage metering
+- **Sales / referral** — dashboard and commission attribution
+- **GDPR** — retention, consent, DSARs, per-workspace privacy policy, audit log
+- **Demo mode** — public `/demo` sandbox (isolated demo DB)
+
+### Platform admin
+
+Super admins (`php artisan admin:promote`) use `/admin` for users/workspaces, plans & overage, SEO, finance, SES usage, Horizon/Pulse, proposals, simulator contacts, and more.
+
+---
+
+## Architecture
+
+```
+┌─────────────────┐     Sanctum / Bearer      ┌──────────────────────┐
+│  React SPA      │ ─────────────────────────► │  Laravel 13 API      │
+│  (CRA, :3000)   │                            │  (PHP 8.3, :8000)   │
+└─────────────────┘                            └──────────┬───────────┘
+                                                          │
+                    ┌─────────────────────────────────────┼──────────────────┐
+                    │ MySQL          Redis/Horizon        │ AWS SES + SNS    │
+                    │ (app + demo)   (queues: default,    │ (send + events)  │
+                    │                mail)                │ Stripe webhooks  │
+                    └─────────────────────────────────────┴──────────────────┘
+```
+
+| Layer | Tech |
+|-------|------|
+| Backend | PHP 8.3, Laravel 13, Sanctum, Horizon, Pulse |
+| Frontend | React 18, CRA (`react-scripts` 5), React Router 7, axios, Easy Email, xlsx |
+| Database | MySQL (SQLite OK for local skeleton; production uses MySQL) |
+| Queue | Redis + Horizon (`default` + `mail`); database driver also works |
+| Mail | AWS SES (`MAIL_MAILER=ses`); SNS for bounce/complaint/delivery |
+| Payments | Stripe (Checkout, Customer Portal, webhooks) |
+| Storage | Local `storage/app/public` (optional S3) |
+| Auth | Email/password + Google OAuth (Socialite); workspace API keys |
+
+**Hosted landing pages** are server-rendered by Laravel (not the SPA). Point `*.pages.swiftcampaign.net` at `backend/public`.
+
+### Critical paths (code)
+
+| Flow | Start here |
+|------|------------|
+| Blast send | [`SendBlast`](backend/app/Jobs/SendBlast.php) → [`SendBlastChunk`](backend/app/Jobs/SendBlastChunk.php) |
+| SES events → suppressions | [`SesWebhookController`](backend/app/Http/Controllers/SesWebhookController.php) → [`SesWebhookProcessor`](backend/app/Services/SesWebhookProcessor.php) |
+| Billing / Stripe | [`SubscriptionController`](backend/app/Http/Controllers/SubscriptionController.php) |
+| Plan caps | [`PlanLimits`](backend/app/Support/PlanLimits.php) |
+| Workspace authz | [`WorkspacePermission`](backend/app/Http/Middleware/WorkspacePermission.php) |
+
+---
+
+## Repository layout
+
+```
+campaigner/
+├── backend/                 # Laravel API, jobs, SES/Stripe webhooks, page hosting
+│   ├── app/Http/Controllers/
+│   ├── app/Jobs/            # imports, SendBlast*, workflows, SES webhooks, SSL
+│   ├── app/Services/        # SES, PAYG, GDPR, engagement, DNS, assistant, …
+│   ├── app/Support/         # Permissions, PlanLimits, segment rules, …
+│   ├── routes/api.php
+│   └── database/migrations/
+├── frontend/                # Marketing site + authenticated app
+│   ├── src/pages/
+│   ├── src/email-editor/
+│   └── public/
+├── docs/
+│   ├── proposal/            # Enterprise HTML proposal
+│   └── iam/                 # AWS IAM notes
+├── scripts/                 # deploy.sh, dev-start/stop, redis helpers
+├── start-project            # one-shot local bootstrap
+└── stop-project
+```
 
 ---
 
 ## Local development
+
+### Prerequisites
+
+- PHP 8.3+, Composer, Node.js 18+, MySQL (or SQLite for smoke tests)
+- Redis recommended for Horizon (`QUEUE_CONNECTION=redis`)
+- AWS SES credentials **or** `MAIL_MAILER=log` for non-sending local work
+
+### Quick start
+
+```bash
+./start-project
+# Frontend  http://localhost:3000
+# Backend   http://127.0.0.1:8000
+# Horizon   http://127.0.0.1:8000/horizon
+# Stop with ./stop-project
+```
+
+`./start-project` runs [`scripts/dev-start.sh`](scripts/dev-start.sh) (API, queue, frontend; ngrok when configured). Logs land in `.dev-logs/`.
+
+### Minimum env to actually send mail
+
+Copy `backend/.env.example` → `backend/.env`, then set at least:
+
+| Need | Variables |
+|------|-----------|
+| App URLs | `APP_URL`, `FRONTEND_URL`, `APP_KEY` |
+| Database | `DB_*` |
+| Queue | `QUEUE_CONNECTION=redis`, `REDIS_*` (and run Horizon) |
+| SES send | `MAIL_MAILER=ses`, `AWS_*`, verified domain / `MAIL_FROM_ADDRESS` |
+| Bounce handling | `SES_SNS_TOPIC_ARN`, `SES_CONFIG_SET_PREFIX` (plus public webhook URL) |
+
+Local without SES: `MAIL_MAILER=log` — mail is written to the log, not delivered.
+
+### Manual setup
 
 ```bash
 # Backend
@@ -30,287 +202,152 @@ cd backend
 composer install
 cp .env.example .env
 php artisan key:generate
-# edit .env — set DB_*, AWS_*, MAIL_FROM_ADDRESS
+# Edit .env — DB_*, AWS_*, MAIL_*, Stripe, REDIS_* as needed
 php artisan migrate
 php artisan storage:link
-php artisan serve            # http://localhost:8000
+php artisan serve
 
-# Queue worker — REQUIRED, see "Queue worker" below
-php artisan queue:work --tries=1 --timeout=3600
+# Queue — REQUIRED for imports, blasts, workflows, webhooks
+php artisan horizon
+# or: php artisan queue:work --tries=1 --timeout=3600
+
+# Scheduler (Pulse / Horizon snapshots / newsletter cadence)
+# * * * * * php artisan schedule:run
 
 # Frontend
 cd ../frontend
 npm install
-npm start                    # http://localhost:3000
+npm start
 ```
 
-One-shot dev: `cd backend && composer dev` runs `artisan serve`, `queue:listen`, `pail`, and `npm run dev` together (the `npm run dev` script doesn't exist in `frontend/package.json` — use `npm start` instead, or add a `dev` alias).
-
-### Bootstrap a super admin
+### Super admin
 
 ```bash
 cd backend
-php artisan admin:promote your@email.com           # grant
-php artisan admin:promote your@email.com --demote  # revoke
+php artisan admin:promote your@email.com
+php artisan admin:promote your@email.com --demote
 ```
 
-The super admin can then manage workspaces, promote/demote other admins, and edit any user's profile/password from `/admin` in the UI.
+### Frontend API URL
+
+Prefer `frontend/src/config.js` / `REACT_APP_API_URL` at **build** time:
+
+```bash
+REACT_APP_API_URL=https://api.your-domain.com/api npm run build
+```
+
+CRA bakes env vars at build time — they cannot change after the build.
 
 ---
 
-## Queue worker — MUST RUN
+## Queue workers — must run
 
-`ProcessContactImport implements ShouldQueue` and `QUEUE_CONNECTION=database`. Dispatching only inserts into the `jobs` table — **nothing happens until a worker picks it up**. Symptoms when missing: imports stay `pending` forever, no rows ever appear.
+Async work: contact imports, blast sends (`SendBlast` / `SendBlastChunk`), SES webhooks, workflows, form drips, MXToolbox refresh, custom-domain SSL.
 
-In production, run under supervisor/systemd:
+| Supervisor | Queue | Workload |
+|------------|-------|----------|
+| `supervisor-default` | `default` | webhooks, MXToolbox, imports, workflows |
+| `supervisor-mail` | `mail` | campaign/newsletter blasts |
 
-```ini
-; /etc/supervisor/conf.d/campaigner-worker.conf
-[program:campaigner-worker]
-process_name=%(program_name)s_%(process_num)02d
-command=php /var/www/campaigner/backend/artisan queue:work --tries=1 --timeout=3600 --sleep=2
-autostart=true
-autorestart=true
-user=www-data
-numprocs=2
-stopwaitsecs=3700
-```
+After deploy: `php artisan horizon:terminate` so workers reload. Keep the scheduler cron for `pulse:check` and `horizon:snapshot`.
 
-Alternatives (dev only): set `QUEUE_CONNECTION=sync` to run jobs inline with the HTTP request — fine for tiny CSVs, blocks the request for large XLSX (75k row limit).
-
-Diagnose backlog:
 ```bash
 php artisan tinker --execute="echo DB::table('jobs')->count();"
 php artisan queue:failed
 tail -f storage/logs/laravel.log
 ```
 
----
-
-## Monitoring — Horizon + Pulse
-
-- **Horizon** (`/horizon`) — queue workers, failed jobs. Open from Admin → Monitoring → Horizon.
-- **Pulse** (`/pulse`) — slow requests/jobs/queries, exceptions, usage. Open from Admin → Monitoring → Pulse.
-- Inline queue stats live under Admin → Monitoring → Queue.
-
-Horizon runs two supervisors: **`supervisor-default`** (`default` queue — webhooks, MXToolbox, imports; prod max 3 processes) and **`supervisor-mail`** (`mail` queue — `SendBlast` / `SendBlastChunk`; prod max 4). After deploy, run `php artisan horizon:terminate` so both supervisors reload. During large sends, SES SNS still hits PHP-FPM briefly for signature checks; keep `pm.max_children` modest so idle workers do not inflate memory.
-
-Both dashboards require a **super-admin** web session (the SPA issues a one-time launch URL). Logging out of the SPA also hits `/admin/queue/end-monitoring-session` to clear that cookie (proxied with your existing `location ^~ /admin/queue` block). Run migrations so Pulse tables exist (`php artisan migrate`). Keep the scheduler running so `pulse:check` (every minute) and `horizon:snapshot` fire:
-
-```bash
-# cron (production)
-* * * * * cd /var/www/campaigner/backend && php artisan schedule:run >> /dev/null 2>&1
-```
-
-Disable recording in tests via `PULSE_ENABLED=false` (already set in `phpunit.xml`).
+Symptom of a missing worker: imports stuck at **pending** / “Processing rows…”.
 
 ---
 
-## Environment variables
+## Environment (high level)
 
-Required in `backend/.env`:
+Common `backend/.env` groups — full list and comments in [`backend/.env.example`](backend/.env.example):
 
-```
-APP_NAME=Campaigner
-APP_ENV=production           # change from "local"
-APP_DEBUG=false              # never true in prod
-APP_URL=https://your-domain.com
-APP_KEY=                     # php artisan key:generate
+| Area | Variables |
+|------|-----------|
+| App | `APP_URL`, `FRONTEND_URL`, `APP_KEY`, `APP_DEBUG=false` in prod |
+| DB | `DB_*` (+ optional `DB_DEMO_DATABASE` for `/demo`) |
+| Queue | `QUEUE_CONNECTION=redis`, `REDIS_*`, `REDIS_QUEUE_RETRY_AFTER` |
+| Mail / SES | `MAIL_MAILER=ses`, `AWS_*`, `SES_SNS_TOPIC_ARN`, `SES_CONFIG_SET_PREFIX` |
+| Stripe | keys + webhook secret (see Subscription controller / config) |
+| Pages | `PAGES_DOMAIN`, `PAGES_SCHEME`, `PUBLIC_API_URL`, optional Certbot vars |
+| Assistant | `ASSISTANT_DRIVER`, `GEMINI_API_KEY` |
+| DNS checks | `MXTOOLBOX_API_KEY`, `DNS_CHECK_RESOLVER` |
+| Demo | `DEMO_ENABLED`, `DEMO_USER_EMAIL`, `DEMO_WORKSPACE_SLUG` |
+| PAYG | `PAYG_INVOICE_ENABLED`, `PAYG_INVOICE_USER_IDS` |
 
-DB_CONNECTION=mysql
-DB_HOST=...
-DB_DATABASE=campaigner
-DB_USERNAME=...
-DB_PASSWORD=...
+---
 
-QUEUE_CONNECTION=database    # or redis if you wire it
-SESSION_DRIVER=database
-CACHE_STORE=database
+## Production notes
 
-# Mail (AWS SES)
-MAIL_MAILER=ses
-MAIL_FROM_ADDRESS="noreply@your-domain.com"
-MAIL_FROM_NAME="Campaigner"
+- Cache config/routes/views; `php artisan migrate --force`; `storage:link`
+- Run Horizon under supervisor/systemd; cron for `schedule:run`
+- Build frontend with `REACT_APP_API_URL` / `REACT_APP_SITE_URL`, then `php artisan seo:render-html` (also in [`scripts/deploy.sh`](scripts/deploy.sh))
+- Nginx SPA: `try_files $uri $uri/ $uri/index.html /index.html;`
+- Pages hosts: Laravel `public/` + wildcard TLS for `*.pages.swiftcampaign.net`
+- Custom domains: CNAME → workspace pages subdomain → DNS verify → Certbot when `PAGES_SSL_ENABLED=true`
+- Prefer IAM roles over long-lived AWS keys; keep SES out of sandbox and domains verified
+- Align CORS + `SANCTUM_STATEFUL_DOMAINS` / `SESSION_DOMAIN` with the real frontend origin
 
-AWS_ACCESS_KEY_ID=...        # PREFER IAM role on EC2/ECS — see Security
-AWS_SECRET_ACCESS_KEY=...
-AWS_DEFAULT_REGION=us-east-1
-AWS_BUCKET=                  # set if uploads go to S3
-
-# Sanctum
-SANCTUM_STATEFUL_DOMAINS=your-domain.com
-SESSION_DOMAIN=.your-domain.com
+```ini
+[program:campaigner-horizon]
+command=php /var/www/campaigner/backend/artisan horizon
+autostart=true
+autorestart=true
+user=www-data
+stopwaitsecs=3900
 ```
 
 ---
 
-## Frontend → backend URL
+## Security highlights
 
-The frontend currently has `http://localhost:8000/api` hardcoded in ~40 places (grep `localhost:8000` under `frontend/src`). **Before production, replace these with a single config:**
-
-```js
-// frontend/src/config.js
-export const API = process.env.REACT_APP_API_URL || 'http://localhost:8000/api';
-```
-
-Then set `REACT_APP_API_URL=https://api.your-domain.com/api` at build time and `npm run build`. CRA bakes env vars in at build time — you can't change them after the build.
-
----
-
-## Production deploy checklist
-
-- [ ] `APP_DEBUG=false`, `APP_ENV=production`
-- [ ] `php artisan config:cache && php artisan route:cache && php artisan view:cache`
-- [ ] `php artisan migrate --force`
-- [ ] `php artisan storage:link`
-- [ ] Storage/logs writable by web user: `chown -R www-data:www-data storage bootstrap/cache`
-- [ ] Queue worker running under supervisor (see above)
-- [ ] Scheduler cron running (`schedule:run`) for Pulse (`pulse:check`) and Horizon snapshots
-- [ ] Frontend `REACT_APP_API_URL` set, then `npm run build` → serve `frontend/build/` via nginx/Apache
-- [ ] After frontend build, run `php artisan seo:render-html` (included in `scripts/deploy.sh`) so admin SEO appears in raw HTML
-- [ ] Nginx SPA fallback serves per-path shells: `try_files $uri $uri/ $uri/index.html /index.html;`
-- [ ] HTTPS terminated at the load balancer / nginx — Sanctum requires same-site cookies over HTTPS in prod
-- [ ] SES sandbox lifted + sender domain verified (otherwise sends silently fail to non-verified recipients)
-- [ ] Rotate AWS keys if any were committed; prefer IAM instance role
-- [ ] CORS: `config/cors.php` allows your frontend domain; `SANCTUM_STATEFUL_DOMAINS` matches
-- [ ] Backups: dump MySQL nightly, retain at least 7 days
-- [ ] Log rotation on `storage/logs/laravel.log`
-- [ ] Disable user signup if this is a closed-beta — currently `POST /api/auth/signup` is public
-
-### Nginx (frontend static + per-path SEO shells)
-
-Document root: `frontend/build/` (see `scripts/deploy.sh`). Admin SEO is baked into `index.html` files by `php artisan seo:render-html` after each build and whenever SEO is saved in admin.
-
-```nginx
-root /var/www/campaigner/frontend/build;
-
-location / {
-  try_files $uri $uri/ $uri/index.html /index.html;
-}
-```
-
-`$uri/index.html` serves path-specific shells (e.g. `build/about/index.html` for `/about`) so View Page Source and crawlers see the correct meta tags before React loads.
-
-Optional env: `FRONTEND_BUILD_PATH` in `backend/.env` if the build directory is not `../frontend/build` relative to Laravel.
-
-### Nginx (hosted landing pages — `*.pages.swiftcampaign.net`)
-
-Landing pages are **server-rendered by Laravel**, not the React SPA. Point the wildcard host at the Laravel `public/` directory (same app as the API).
-
-DNS: `*.pages.swiftcampaign.net` → your load balancer / server. Issue a wildcard TLS cert for `*.pages.swiftcampaign.net`.
-
-```nginx
-# Example server block for pages hosts only
-server {
-  server_name *.pages.swiftcampaign.net;
-  root /var/www/campaigner/backend/public;
-
-  location / {
-    try_files $uri $uri/ /index.php?$query_string;
-  }
-
-  location ~ \.php$ {
-    include fastcgi_params;
-    fastcgi_pass unix:/run/php/php8.3-fpm.sock; # adjust
-    fastcgi_param SCRIPT_FILENAME $realpath_root$fastcgi_script_name;
-  }
-}
-```
-
-Env on the API host:
-
-```
-PAGES_DOMAIN=pages.swiftcampaign.net
-PAGES_SCHEME=https
-PUBLIC_API_URL=https://swiftcampaign.net   # form submit fetch target
-```
-
-Local: set `PAGES_DOMAIN=pages.localhost` and `PAGES_SCHEME=http`, map `*.pages.localhost` to `127.0.0.1`. The React app stays on `localhost:3000` (editor only). Published page URLs use the Laravel host/port from `APP_URL` (or `PAGES_PORT`), e.g. `http://{workspace-subdomain}.pages.localhost:8000/join` while `php artisan serve` is running.
-
-### Custom domains for landing pages (CNAME + Certbot)
-
-Workspaces can attach one custom hostname (e.g. `pages.yourbrand.com`). Flow:
-
-1. Customer adds a **CNAME** → `{pages_subdomain}.pages.swiftcampaign.net`
-2. App verifies DNS (`POST .../pages-domain/check`)
-3. If `PAGES_SSL_ENABLED=true`, a queued job runs **Certbot** (`--nginx`), writes an nginx snippet under `PAGES_NGINX_SNIPPET_PATH`, and reloads nginx
-4. If SSL is disabled (local/dev), DNS verify marks the domain **active** without Certbot
-
-See [docs/nginx-pages-custom-domain.conf.example](docs/nginx-pages-custom-domain.conf.example).
-
-Production env extras:
-
-```
-PAGES_SSL_ENABLED=true
-PAGES_CERTBOT_BIN=certbot
-PAGES_NGINX_SNIPPET_PATH=/etc/nginx/sites-enabled/pages-custom
-PAGES_NGINX_RELOAD_CMD=sudo nginx -s reload
-PAGES_WEBROOT=/var/www/campaigner/backend/public
-PAGES_PHP_FPM_SOCK=unix:/run/php/php8.3-fpm.sock
-# Or TCP (CloudPanel-style): PAGES_PHP_FPM_SOCK=127.0.0.1:20008
-```
-
-Grant the app deploy user permission to write the snippet directory and run Certbot + nginx reload (e.g. sudoers). Include the snippet directory from the main nginx config (`include /etc/nginx/sites-enabled/pages-custom/*.conf;`).
-
----
-
-## Security — read before pushing public
-
-1. **AWS keys in `backend/.env`**. Real `AKIA…` keys live there. The file is gitignored, but if it ever leaks, rotate immediately in IAM. In production, **use an IAM role attached to the instance/task** instead of long-lived keys.
-2. **Super admin self-demote** is blocked, but a super admin can delete other super admins — keep at least two.
-3. **Password resets**: `POST /api/auth/forgot-password` uses Laravel's default mailer — requires SES to be working and sender verified, otherwise the email is silently dropped.
-4. **Permission middleware**: every workspace-scoped endpoint is gated by `workspace.permission:*`. New endpoints must include the relevant permission key — see `App\Support\Permissions`.
-
----
-
-## Project structure
-
-```
-backend/
-  app/
-    Http/Controllers/        # AdminController, AuthController, ContactImportController, ...
-    Jobs/ProcessContactImport.php   # the import job — needs the queue worker
-    Console/Commands/Admin/PromoteUser.php   # php artisan admin:promote
-    Support/Permissions.php  # canonical list of permission keys
-  routes/api.php             # all API routes (Sanctum-guarded except /auth/*)
-  database/migrations/
-
-frontend/
-  public/
-    favicon.svg              # brand mark (FaBullhorn, #2563eb)
-    index.html               # title "Campaigner"
-  src/
-    pages/                   # AdminPanel, Campaigns, Contacts, Workspaces, ...
-    components/Layout.js     # sidebar + topbar shell
-    App.css                  # design system: glassmorphism, Poppins + Open Sans
-```
-
----
-
-## Common gotchas
-
-| Symptom                                    | Cause                                                  |
-|--------------------------------------------|--------------------------------------------------------|
-| Import stuck at "Processing rows…" forever | No `queue:work` running                                |
-| Login works, but `/api/auth/me` 401s       | Token not sent — check `Authorization: Bearer …`       |
-| Favicon won't update after change          | Browser cache — hard-refresh or open `/favicon.svg`    |
-| Emails silently not delivered              | SES sandbox or unverified `MAIL_FROM_ADDRESS`          |
-| 419 on POST after deploy                   | Sanctum / `SESSION_DOMAIN` / CORS mismatch with domain |
-| `storage/app/public/...` 404               | Forgot `php artisan storage:link`                      |
-| Frontend hits `localhost:8000` in prod     | `REACT_APP_API_URL` not set at build time              |
+- Workspace endpoints gated by `workspace.permission:*` — new routes must declare the right permission key
+- SES SNS and Stripe webhooks verify signatures; do not expose unsigned handlers
+- Password reset and invitations need a working mailer + verified sender
+- Super-admin self-demote is blocked; keep more than one super admin in production
+- Never commit `.env` or AWS/Stripe secrets
 
 ---
 
 ## Tests
 
-Backend Feature and Unit tests run with PHPUnit (MySQL `campaigner_testing`):
-
 ```bash
 cd backend
-php artisan test
-# or: composer test
+php artisan test   # or: composer test
 ```
 
-**Convention:** Prefer Laravel Feature (HTTP) tests per domain under `backend/tests/Feature/`, using helpers on `Tests\TestCase` (`createUserWithWorkspace`, `actingAsUser`, `enableSending`, factories for Workspace/Contact/Campaign). Cover happy path, workspace isolation / permissions, and 1–2 critical edges. Mock external APIs (Stripe, SES SNS signatures); call processors/jobs directly when signature verification is out of scope. Unit tests stay for pure logic (attribution, STO, trigger match).
+Prefer Feature (HTTP) tests under `backend/tests/Feature/`, using `Tests\TestCase` helpers (`createUserWithWorkspace`, `actingAsUser`, factories). Mock Stripe/SES. Unit tests cover pure logic (attribution, STO, triggers). CI runs backend PHPUnit; frontend CRA tests are not the primary suite.
 
-CI runs `php artisan test` on the backend job. Frontend tests are CRA defaults (`npm test`) and are not currently maintained.
+---
+
+## Docs & scripts
+
+| Path | Purpose |
+|------|---------|
+| [`docs/proposal/`](docs/proposal/) | Enterprise proposal HTML (also Admin → Proposal) |
+| [`docs/iam/`](docs/iam/) | AWS IAM guidance |
+| [`scripts/deploy.sh`](scripts/deploy.sh) | Post-pull deploy steps |
+| [`scripts/dev-start.sh`](scripts/dev-start.sh) / `dev-stop.sh` | Local process orchestration |
+| [`scripts/embed-example.html`](scripts/embed-example.html) | Form embed example |
+
+---
+
+## Common gotchas
+
+| Symptom | Likely cause |
+|---------|----------------|
+| Import stuck forever | No Horizon / `queue:work` |
+| Emails never arrive | SES sandbox or unverified domain/`MAIL_FROM_ADDRESS` |
+| 419 after deploy | Sanctum / session domain / CORS mismatch |
+| Storage 404 | Missing `php artisan storage:link` |
+| Prod SPA still hits localhost | `REACT_APP_API_URL` not set at build |
+| Long sends fail mid-run | `REDIS_QUEUE_RETRY_AFTER` shorter than job timeout |
+
+---
+
+## License / ownership
+
+Proprietary product of **Sophion Ltd**. Nested `backend/README.md` and `frontend/README.md` are framework boilerplate — **this file is the source of truth** for the application.

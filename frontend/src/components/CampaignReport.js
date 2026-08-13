@@ -65,10 +65,15 @@ export default function CampaignReport({
   const [linkFilter, setLinkFilter] = useState('all');
   const [relaunching, setRelaunching] = useState(false);
   const [relaunchingNonOpeners, setRelaunchingNonOpeners] = useState(false);
+  const [problemType, setProblemType] = useState(null); // 'failed' | 'bounced' | null
+  const [problemRows, setProblemRows] = useState([]);
+  const [problemTotal, setProblemTotal] = useState(0);
+  const [problemLoading, setProblemLoading] = useState(false);
 
   const isMerged = Array.isArray(mergedCampaignIds) && mergedCampaignIds.length >= 2;
   const resource = resourcePath || `campaigns/${campaignId}`;
   const hasTarget = !!(engagementOverride || resourcePath || campaignId);
+  const canLoadDeliveryProblems = !isMerged && !resourcePath?.includes('/runs/');
 
   const token = () => localStorage.getItem('token');
   const headers = () => ({ Authorization: `Bearer ${token()}` });
@@ -122,6 +127,30 @@ export default function CampaignReport({
       onError?.('Failed to download CSV');
     } finally {
       setExportingType(null);
+    }
+  };
+
+  const openDeliveryProblems = async (type) => {
+    if (!canLoadDeliveryProblems) {
+      downloadEngagementCsv(type);
+      return;
+    }
+    setProblemType(type);
+    setProblemLoading(true);
+    setProblemRows([]);
+    setProblemTotal(0);
+    try {
+      const res = await axios.get(
+        `${API_BASE}/workspaces/${workspaceId}/${resource}/engagement/delivery-problems`,
+        { headers: headers(), params: { type, per_page: 100 } }
+      );
+      setProblemRows(res.data?.data || []);
+      setProblemTotal(res.data?.total || 0);
+    } catch {
+      onError?.(`Could not load ${type} recipients.`);
+      setProblemType(null);
+    } finally {
+      setProblemLoading(false);
     }
   };
 
@@ -409,10 +438,82 @@ export default function CampaignReport({
               stats={[
                 { label: 'Recipients', value: summary.recipients },
                 { label: 'Delivered', value: summary.delivered, sub: pct(summary.delivery_rate) },
-                { label: 'Failed', value: summary.failed, color: '#a855f7' },
-                { label: 'Bounced', value: summary.bounced, sub: pct(summary.bounce_rate), color: '#ef4444' },
+                {
+                  label: 'Failed',
+                  value: summary.failed,
+                  color: '#a855f7',
+                  onClick: showCsvExport ? () => openDeliveryProblems('failed') : undefined,
+                },
+                {
+                  label: 'Bounced',
+                  value: summary.bounced,
+                  sub: pct(summary.bounce_rate),
+                  color: '#ef4444',
+                  onClick: showCsvExport ? () => openDeliveryProblems('bounced') : undefined,
+                },
               ]}
             />
+
+            {problemType && (
+              <div className="camp-card camp-card--full">
+                <div style={{ display: 'flex', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap', alignItems: 'center' }}>
+                  <h4 className="campaign-report__section-title" style={{ margin: 0 }}>
+                    {problemType === 'failed' ? 'Failed recipients' : 'Bounced recipients'}
+                    {problemTotal ? ` (${problemTotal.toLocaleString()})` : ''}
+                  </h4>
+                  <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                    <button
+                      type="button"
+                      className="btn btn--secondary btn--sm"
+                      disabled={exportingType === problemType || !problemTotal}
+                      onClick={() => downloadEngagementCsv(problemType)}
+                    >
+                      {exportingType === problemType ? 'Downloading…' : 'Download CSV'}
+                    </button>
+                    <button type="button" className="btn btn--ghost btn--sm" onClick={() => setProblemType(null)}>
+                      Close
+                    </button>
+                  </div>
+                </div>
+                <p style={{ margin: '8px 0 12px', fontSize: 13, color: 'var(--text-muted)' }}>
+                  {problemType === 'failed'
+                    ? 'These addresses never left SES successfully. Fix the address or sending domain, then retry or remove them from the list.'
+                    : 'Hard bounces are suppressed automatically. Soft bounces may recover — clean chronic offenders before the next send.'}
+                </p>
+                {problemLoading ? (
+                  <p style={{ color: 'var(--text-muted)', fontSize: 13 }}>Loading…</p>
+                ) : (
+                  <div className="table-wrap">
+                    <table className="camp-table">
+                      <thead>
+                        <tr>
+                          <th>Email</th>
+                          <th>Reason</th>
+                          <th>Type</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {problemRows.length === 0 ? (
+                          <tr>
+                            <td colSpan={3} style={{ color: 'var(--text-muted)' }}>No rows.</td>
+                          </tr>
+                        ) : problemRows.map((row) => (
+                          <tr key={`${row.email}-${row.occurred_at || ''}`}>
+                            <td className="camp-cell">{row.email}</td>
+                            <td className="camp-cell camp-cell--muted" style={{ maxWidth: 320 }}>
+                              {row.reason || '—'}
+                            </td>
+                            <td className="camp-cell camp-cell--muted">
+                              {[row.bounce_type, row.bounce_sub_type].filter(Boolean).join(' / ') || row.status || '—'}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </div>
+            )}
 
             <StatSection
               title="Engagement"
@@ -519,12 +620,14 @@ export default function CampaignReport({
               <div className="camp-card camp-card--full">
                 <h4 className="campaign-report__section-title">Export contacts</h4>
                 <p style={{ margin: '0 0 12px', fontSize: 13, color: 'var(--text-muted)' }}>
-                  Download who opened, clicked, unsubscribed, or reported spam — one row per contact.
+                  Download who opened, clicked, failed, bounced, unsubscribed, or reported spam — one row per contact.
                 </p>
                 <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
                   {[
                     { type: 'opens', label: 'Opens CSV', count: summary.unique_opens },
                     { type: 'clicks', label: 'Clicks CSV', count: summary.unique_clicks },
+                    { type: 'failed', label: 'Failed CSV', count: summary.failed },
+                    { type: 'bounced', label: 'Bounced CSV', count: summary.bounced },
                     { type: 'unsubscribes', label: 'Unsubscribes CSV', count: summary.unsubscribes },
                     { type: 'spam_reports', label: 'Spam reports CSV', count: summary.spam_reports },
                   ].map(({ type, label, count }) => (

@@ -1662,6 +1662,7 @@ class AssistantQueryExecutor
                     $sub->selectRaw('1')
                         ->from('email_suppressions')
                         ->whereColumn('email_suppressions.email', 'contacts.email');
+                    \App\Models\EmailSuppression::constrainActive($sub);
                 });
             SegmentRuleEvaluator::apply($query, $rules, $workspace->id);
             $sample = $query->orderBy('id')->limit(10)->pluck('email')->all();
