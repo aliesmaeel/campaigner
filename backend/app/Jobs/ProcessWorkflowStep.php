@@ -3,11 +3,13 @@
 namespace App\Jobs;
 
 use App\Mail\FormTemplateMail;
+use App\Models\EmailSend;
 use App\Models\EmailTemplate;
 use App\Models\WorkflowEnrollment;
 use App\Models\WorkflowStep;
 use App\Models\WorkflowStepLog;
 use App\Services\ContactTaggingService;
+use App\Support\ContactIntakeGuard;
 use App\Support\EmailHtml;
 use App\Support\PlanLimits;
 use App\Support\SegmentRuleEvaluator;
@@ -65,7 +67,12 @@ class ProcessWorkflowStep implements ShouldQueue
         }
 
         $contact = $enrollment->contact;
-        if (! $contact || ! $contact->is_active || $contact->unsubscribed_at) {
+        if (
+            ! $contact
+            || ! $contact->is_active
+            || $contact->unsubscribed_at
+            || ContactIntakeGuard::isSuppressed((string) $contact->email)
+        ) {
             $enrollment->update([
                 'status' => WorkflowEnrollment::STATUS_CANCELLED,
                 'completed_at' => now(),
@@ -191,11 +198,8 @@ class ProcessWorkflowStep implements ShouldQueue
         $workspace = $workflow->workspace;
 
         if (! WorkspaceSending::canSendCampaigns($workspace)) {
-            WorkflowStepLog::create([
-                'workflow_enrollment_id' => $enrollment->id,
-                'workflow_step_id' => $step->id,
-                'status' => 'failed',
-                'detail' => ['error' => 'SES not verified'],
+            $this->failAndCancelEnrollment($enrollment, $step, [
+                'error' => 'SES not verified',
             ]);
 
             return;
@@ -217,11 +221,9 @@ class ProcessWorkflowStep implements ShouldQueue
         $fromName = $workflow->from_name ?: ($workspace->owner?->ses_sender_name ?: $workspace->name);
 
         if (! $fromEmail || WorkspaceSending::fromEmailError($workspace, $fromEmail)) {
-            WorkflowStepLog::create([
-                'workflow_enrollment_id' => $enrollment->id,
-                'workflow_step_id' => $step->id,
-                'status' => 'failed',
-                'detail' => ['error' => 'invalid from email', 'from' => $fromEmail],
+            $this->failAndCancelEnrollment($enrollment, $step, [
+                'error' => 'invalid from email',
+                'from' => $fromEmail,
             ]);
 
             return;
@@ -273,19 +275,53 @@ class ProcessWorkflowStep implements ShouldQueue
             }
         });
 
+        $sesMessageId = SesMessageIds::fromSentMessage($sentMessage);
+
         WorkflowStepLog::create([
             'workflow_enrollment_id' => $enrollment->id,
             'workflow_step_id' => $step->id,
             'status' => 'ran',
             'detail' => [
                 'action' => 'send_email',
-                'ses_message_id' => SesMessageIds::fromSentMessage($sentMessage),
+                'ses_message_id' => $sesMessageId,
             ],
+        ]);
+
+        // Meter workflow sends the same way as campaigns (PlanLimits / PAYG).
+        EmailSend::create([
+            'sendable_type' => $workflow->getMorphClass(),
+            'sendable_id' => $workflow->id,
+            'workspace_id' => $workspace->id,
+            'contact_id' => $contact->id,
+            'email' => $contact->email,
+            'status' => 'sent',
+            'ses_message_id' => $sesMessageId,
+            'sent_at' => now(),
         ]);
 
         \App\Support\CampaignSendGuard::refreshPaygMeter($workspace);
 
         $this->advance($enrollment, $step->position, 0);
+    }
+
+    /**
+     * @param  array<string, mixed>  $detail
+     */
+    private function failAndCancelEnrollment(
+        WorkflowEnrollment $enrollment,
+        WorkflowStep $step,
+        array $detail,
+    ): void {
+        WorkflowStepLog::create([
+            'workflow_enrollment_id' => $enrollment->id,
+            'workflow_step_id' => $step->id,
+            'status' => 'failed',
+            'detail' => $detail,
+        ]);
+        $enrollment->update([
+            'status' => WorkflowEnrollment::STATUS_CANCELLED,
+            'completed_at' => now(),
+        ]);
     }
 
     /**

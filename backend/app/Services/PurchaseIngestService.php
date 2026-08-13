@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Models\Contact;
 use App\Models\PurchaseEvent;
 use App\Models\WorkspaceApiKey;
+use App\Support\ContactIntakeGuard;
 use Illuminate\Support\Carbon;
 use Illuminate\Validation\ValidationException;
 
@@ -72,13 +73,47 @@ class PurchaseIngestService
             $source = 'zapier';
         }
 
-        $contact = Contact::firstOrCreate(
-            ['workspace_id' => $workspace->id, 'email' => $email],
-            [
-                'is_active'     => true,
-                'subscribed_at' => now(),
-            ],
-        );
+        $existing = Contact::where('workspace_id', $workspace->id)
+            ->where('email', $email)
+            ->first();
+
+        if (! $existing) {
+            $workspace->loadMissing('owner');
+            $owner = $workspace->owner;
+            if ($owner) {
+                $limitCheck = ContactIntakeGuard::newContactLimitCheck($owner);
+                if (! $limitCheck['allowed']) {
+                    return [
+                        'ok' => false,
+                        'status' => 402,
+                        'body' => [
+                            'error' => $limitCheck['message'] ?? 'Contact limit reached',
+                            'limit' => $limitCheck['limit'] ?? null,
+                            'used' => $limitCheck['used'] ?? null,
+                            'plan_name' => $limitCheck['plan_name'] ?? null,
+                        ],
+                    ];
+                }
+            }
+
+            if (ContactIntakeGuard::isSuppressed($email)) {
+                $contact = Contact::create([
+                    'workspace_id' => $workspace->id,
+                    'email' => $email,
+                    'is_active' => false,
+                    'subscribed_at' => null,
+                ]);
+            } else {
+                $contact = Contact::create([
+                    'workspace_id' => $workspace->id,
+                    'email' => $email,
+                    'is_active' => true,
+                    'subscribed_at' => now(),
+                ]);
+            }
+        } else {
+            $contact = $existing;
+        }
 
         $attr = $this->attribution->attributeCampaignClick(
             (int) $workspace->id,

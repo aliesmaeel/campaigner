@@ -5,8 +5,10 @@ namespace App\Jobs;
 use App\Models\Contact;
 use App\Models\ContactImport;
 use App\Models\ContactTag;
+use App\Models\User;
 use App\Services\ContactNormalizationService;
 use App\Services\ContactTaggingService;
+use App\Support\ContactIntakeGuard;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
 use Illuminate\Support\Facades\Log;
@@ -58,6 +60,10 @@ class ProcessContactImport implements ShouldQueue
             $successful = 0;
             $failed = 0;
             $processed = 0;
+            $createdInRun = 0;
+
+            $this->import->loadMissing('workspace.owner');
+            $owner = $this->import->workspace?->owner;
 
             $chunkSize = 100;
             $chunk = [];
@@ -67,9 +73,17 @@ class ProcessContactImport implements ShouldQueue
                 $processed++;
 
                 if (count($chunk) >= $chunkSize) {
-                    $result = $this->processChunk($chunk, $this->import->field_mapping, $normalizer, $tagging);
+                    $result = $this->processChunk(
+                        $chunk,
+                        $this->import->field_mapping,
+                        $normalizer,
+                        $tagging,
+                        $owner,
+                        $createdInRun,
+                    );
                     $successful += $result['successful'];
                     $failed += $result['failed'];
+                    $createdInRun += $result['created'];
                     $errors = array_merge($errors, $result['errors']);
                     $chunk = [];
 
@@ -83,7 +97,14 @@ class ProcessContactImport implements ShouldQueue
             }
 
             if (!empty($chunk)) {
-                $result = $this->processChunk($chunk, $this->import->field_mapping, $normalizer, $tagging);
+                $result = $this->processChunk(
+                    $chunk,
+                    $this->import->field_mapping,
+                    $normalizer,
+                    $tagging,
+                    $owner,
+                    $createdInRun,
+                );
                 $successful += $result['successful'];
                 $failed += $result['failed'];
                 $errors = array_merge($errors, $result['errors']);
@@ -122,14 +143,20 @@ class ProcessContactImport implements ShouldQueue
         }
     }
 
+    /**
+     * @return array{successful: int, failed: int, created: int, errors: list<array<string, mixed>>}
+     */
     private function processChunk(
         array $chunk,
         array $fieldMapping,
         ContactNormalizationService $normalizer,
         ContactTaggingService $tagging,
+        ?User $owner,
+        int $createdInRun,
     ): array {
         $successful = 0;
         $failed = 0;
+        $created = 0;
         $errors = [];
 
         foreach ($chunk as $rowIndex => $row) {
@@ -146,20 +173,39 @@ class ProcessContactImport implements ShouldQueue
                     throw new \Exception('Invalid email format');
                 }
 
+                $email = strtolower(trim((string) $contactData['email']));
+                $contactData['email'] = $email;
+
                 $existingContact = Contact::where('workspace_id', $this->import->workspace_id)
-                    ->where('email', $contactData['email'])
+                    ->where('email', $email)
                     ->first();
 
                 if ($existingContact) {
+                    // Never reactivate suppressed addresses via import.
+                    unset($contactData['is_active'], $contactData['subscribed_at'], $contactData['unsubscribed_at']);
                     $existingContact->update(array_filter($contactData));
                     $contact = $existingContact;
                     $successful++;
                 } else {
+                    if (ContactIntakeGuard::isSuppressed($email)) {
+                        throw new \Exception(ContactIntakeGuard::blockedMessage(
+                            ContactIntakeGuard::suppressionReason($email)
+                        ));
+                    }
+
+                    if ($owner) {
+                        $limitCheck = ContactIntakeGuard::newContactLimitCheck($owner, $createdInRun + $created);
+                        if (! $limitCheck['allowed']) {
+                            throw new \Exception($limitCheck['message'] ?? 'Contact limit reached');
+                        }
+                    }
+
                     $contact = Contact::create(array_merge($contactData, [
                         'workspace_id' => $this->import->workspace_id,
                         'subscribed_at' => now(),
                         'is_active' => true,
                     ]));
+                    $created++;
                     $successful++;
                 }
 
@@ -177,7 +223,12 @@ class ProcessContactImport implements ShouldQueue
             }
         }
 
-        return ['successful' => $successful, 'failed' => $failed, 'errors' => $errors];
+        return [
+            'successful' => $successful,
+            'failed' => $failed,
+            'created' => $created,
+            'errors' => $errors,
+        ];
     }
 
     private function parseCsvHeaders(string $filePath): array

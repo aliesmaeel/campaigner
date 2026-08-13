@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Jobs\ProcessContactImport;
 use App\Models\Contact;
 use App\Models\ContactImport;
+use App\Models\EmailSuppression;
 use App\Services\ContactNormalizationService;
 use App\Services\ContactTaggingService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -76,6 +77,40 @@ class ContactImportTest extends TestCase
                 'Accept' => 'application/json',
             ])
             ->assertForbidden();
+    }
+
+    public function test_import_does_not_create_suppressed_contact(): void
+    {
+        ['user' => $user, 'workspace' => $workspace] = $this->createUserWithWorkspace();
+        EmailSuppression::suppress('hard@bounce.com', 'hard_bounce');
+
+        $csv = "email,first_name\nhard@bounce.com,Hard\nok@example.com,Ok\n";
+        $file = UploadedFile::fake()->createWithContent('contacts.csv', $csv);
+
+        $response = $this->actingAsUser($user)
+            ->post("/api/workspaces/{$workspace->id}/imports", [
+                'file' => $file,
+            ], [
+                'Accept' => 'application/json',
+            ]);
+
+        $response->assertCreated();
+        $import = ContactImport::findOrFail($response->json('import.id'));
+        if ($import->status !== 'completed') {
+            (new ProcessContactImport($import))->handle(
+                app(ContactNormalizationService::class),
+                app(ContactTaggingService::class),
+            );
+            $import->refresh();
+        }
+
+        $this->assertSame('completed', $import->status);
+        $this->assertFalse(Contact::where('email', 'hard@bounce.com')->exists());
+        $this->assertTrue(Contact::where('email', 'ok@example.com')->exists());
+
+        if ($import->file_path && Storage::disk('public')->exists($import->file_path)) {
+            Storage::disk('public')->delete($import->file_path);
+        }
     }
 
     public function test_import_index_isolated_by_workspace(): void

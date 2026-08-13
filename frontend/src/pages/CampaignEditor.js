@@ -585,6 +585,12 @@ export default function CampaignEditor() {
 
       {error && <div className="import-error-msg" style={{ marginBottom: 16 }}>{error}</div>}
 
+      {campaign?.status === 'failed' && campaign?.failure_reason && (
+        <div className="import-error-msg" style={{ marginBottom: 16 }} role="alert">
+          Send failed: {campaign.failure_reason} Fix the issue below and try sending again.
+        </div>
+      )}
+
       {!viewOnly && (
         <SendingDomainBanner status={sendingStatus} />
       )}

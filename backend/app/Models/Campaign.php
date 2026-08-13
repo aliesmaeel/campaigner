@@ -22,7 +22,7 @@ class Campaign extends Model implements Sendable
     protected $fillable = [
         'workspace_id', 'user_id', 'is_test', 'name', 'subject', 'ab_enabled', 'ab_type', 'subject_b', 'ab_split_percent',
         'from_name', 'from_email',
-        'reply_to', 'content_html', 'content_json', 'content_fingerprint', 'design_theme_name', 'status', 'audience_type',
+        'reply_to', 'content_html', 'content_json', 'content_fingerprint', 'design_theme_name', 'status', 'failure_reason', 'audience_type',
         'audience_tag_ids', 'audience_segment_id', 'audience_rules', 'audience_emails', 'scheduled_at', 'scheduled_at_b', 'timezone',
         'optimize_send_time', 'sent_at',
         'sending_started_at', 'total_recipients', 'sent_count', 'failed_count',

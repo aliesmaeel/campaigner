@@ -66,6 +66,7 @@ class AppServiceProvider extends ServiceProvider
         Relation::enforceMorphMap([
             'campaign'       => Campaign::class,
             'newsletter_run' => NewsletterRun::class,
+            'workflow'       => Workflow::class,
             'user'           => User::class,
         ]);
 

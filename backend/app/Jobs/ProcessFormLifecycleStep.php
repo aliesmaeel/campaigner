@@ -6,6 +6,7 @@ use App\Mail\FormTemplateMail;
 use App\Models\FormLifecycleEnrollment;
 use App\Models\FormLifecycleSend;
 use App\Models\FormLifecycleStep;
+use App\Support\ContactIntakeGuard;
 use App\Support\EmailHtml;
 use App\Support\PlanLimits;
 use App\Support\SesMessageIds;
@@ -52,7 +53,12 @@ class ProcessFormLifecycleStep implements ShouldQueue
         }
 
         $contact = $enrollment->contact;
-        if (! $contact || ! $contact->is_active || $contact->unsubscribed_at) {
+        if (
+            ! $contact
+            || ! $contact->is_active
+            || $contact->unsubscribed_at
+            || ContactIntakeGuard::isSuppressed((string) $contact->email)
+        ) {
             $enrollment->update(['status' => 'cancelled', 'completed_at' => now()]);
 
             return;
@@ -60,14 +66,6 @@ class ProcessFormLifecycleStep implements ShouldQueue
 
         $apiKey = $enrollment->apiKey;
         $workspace = $apiKey->workspace;
-
-        if (! WorkspaceSending::canSendCampaigns($workspace)) {
-            Log::warning('Form lifecycle send skipped: SES not verified', [
-                'enrollment' => $enrollment->id,
-            ]);
-
-            return;
-        }
 
         $step = $apiKey->lifecycleSteps
             ->where('is_active', true)
@@ -86,14 +84,22 @@ class ProcessFormLifecycleStep implements ShouldQueue
             return;
         }
 
+        if (! WorkspaceSending::canSendCampaigns($workspace)) {
+            $this->failAndCancelLifecycle($enrollment, $step, $contact, 'SES not verified');
+
+            return;
+        }
+
         $fromEmail = $apiKey->lifecycle_from_email;
         $fromName = $apiKey->lifecycle_from_name ?: $workspace->name;
 
         if (! $fromEmail || WorkspaceSending::fromEmailError($workspace, $fromEmail)) {
-            Log::warning('Form lifecycle send skipped: invalid from email', [
-                'enrollment' => $enrollment->id,
-                'from' => $fromEmail,
-            ]);
+            $this->failAndCancelLifecycle(
+                $enrollment,
+                $step,
+                $contact,
+                'Invalid from email: '.($fromEmail ?: '(empty)'),
+            );
 
             return;
         }
@@ -191,6 +197,33 @@ class ProcessFormLifecycleStep implements ShouldQueue
         }
 
         $this->advanceOrComplete($enrollment, $apiKey, $this->stepPosition);
+    }
+
+    private function failAndCancelLifecycle(
+        FormLifecycleEnrollment $enrollment,
+        FormLifecycleStep $step,
+        $contact,
+        string $error,
+    ): void {
+        FormLifecycleSend::create([
+            'form_lifecycle_enrollment_id' => $enrollment->id,
+            'form_lifecycle_step_id' => $step->id,
+            'contact_id' => $contact->id,
+            'email' => $contact->email,
+            'status' => 'failed',
+            'error' => $error,
+            'scheduled_for' => now(),
+        ]);
+
+        $enrollment->update([
+            'status' => 'cancelled',
+            'completed_at' => now(),
+        ]);
+
+        Log::warning('Form lifecycle enrollment cancelled', [
+            'enrollment' => $enrollment->id,
+            'error' => $error,
+        ]);
     }
 
     private function advanceOrComplete(

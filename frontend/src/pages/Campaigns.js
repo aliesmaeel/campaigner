@@ -16,6 +16,7 @@ const STATUS_META = {
   sending:   { label: 'Sending',   color: '#3b82f6' },
   sent:      { label: 'Sent',      color: '#22c55e' },
   cancelled: { label: 'Cancelled', color: '#ef4444' },
+  failed:    { label: 'Failed',    color: '#dc2626' },
 };
 
 const SEND_POLL_MS = 5000;
@@ -388,6 +389,11 @@ export default function Campaigns() {
                       <span className="camp-badge" style={{ background: meta.color + '22', color: meta.color, border: `1px solid ${meta.color}44` }}>
                         {meta.label}
                       </span>
+                      {c.status === 'failed' && c.failure_reason && (
+                        <div className="camp-subject" style={{ color: '#dc2626', marginTop: 4 }} title={c.failure_reason}>
+                          {c.failure_reason}
+                        </div>
+                      )}
                     </td>
                     <td className="camp-cell camp-cell--muted">
                       {c.audience_type === 'all'

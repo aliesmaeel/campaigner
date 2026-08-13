@@ -21,7 +21,9 @@ class PlanLimits
     public static function for(User $user): array
     {
         $plan = $user->plan;
-        $isPaid = $plan && $user->subscription_status === 'active';
+        // active + trialing get plan caps. past_due keeps paid caps during Stripe grace
+        // (matches User::ACTIVE_SUBSCRIPTION_STATUSES) so billing UI and limits agree.
+        $isPaid = $plan && in_array($user->subscription_status, User::ACTIVE_SUBSCRIPTION_STATUSES, true);
 
         if ($isPaid) {
             // On a paid plan: null = unlimited. Don't fall back to free-tier defaults.
@@ -33,7 +35,7 @@ class PlanLimits
                 'workspaces_limit' => $plan->workspaces_limit,
             ];
         } else {
-            // Free / trial / canceled — fall back to free defaults.
+            // Free / canceled / incomplete — fall back to free defaults.
             $limits = [
                 'plan' => $plan?->slug ?? 'free',
                 'plan_name' => $plan?->name ?? 'Free',
@@ -66,37 +68,70 @@ class PlanLimits
 
     public static function emailsUsedThisMonth(User $user): int
     {
-        return self::campaignEmailsUsedThisMonth($user) + self::integrationEmailsUsedThisMonth($user);
+        return self::emailsUsedBetween($user, Carbon::now()->startOfMonth(), Carbon::now()->endOfMonth());
+    }
+
+    /**
+     * Count metered sends in an inclusive window (campaigns, newsletter runs,
+     * workflow EmailSend rows, and form lifecycle sends).
+     */
+    public static function emailsUsedBetween(User $user, Carbon $start, Carbon $end): int
+    {
+        return self::campaignEmailsUsedBetween($user, $start, $end)
+            + self::integrationEmailsUsedBetween($user, $start, $end);
     }
 
     public static function campaignEmailsUsedThisMonth(User $user): int
+    {
+        return self::campaignEmailsUsedBetween(
+            $user,
+            Carbon::now()->startOfMonth(),
+            Carbon::now()->endOfMonth(),
+        );
+    }
+
+    public static function campaignEmailsUsedBetween(User $user, Carbon $start, Carbon $end): int
     {
         $workspaceIds = $user->ownedWorkspaces()->pluck('id');
         if ($workspaceIds->isEmpty()) {
             return 0;
         }
 
-        $start = Carbon::now()->startOfMonth();
-
         return (int) EmailSend::whereIn('workspace_id', $workspaceIds)
-            ->where('created_at', '>=', $start)
             ->where('status', 'sent')
+            ->whereBetween('created_at', [$start, $end])
+            ->whereIn('sendable_type', ['campaign', 'newsletter_run'])
             ->count();
     }
 
     public static function integrationEmailsUsedThisMonth(User $user): int
     {
+        return self::integrationEmailsUsedBetween(
+            $user,
+            Carbon::now()->startOfMonth(),
+            Carbon::now()->endOfMonth(),
+        );
+    }
+
+    public static function integrationEmailsUsedBetween(User $user, Carbon $start, Carbon $end): int
+    {
         $workspaceIds = $user->ownedWorkspaces()->pluck('id');
         if ($workspaceIds->isEmpty()) {
             return 0;
         }
 
-        $start = Carbon::now()->startOfMonth();
-
-        return (int) FormLifecycleSend::where('status', 'sent')
-            ->where('created_at', '>=', $start)
+        $lifecycle = (int) FormLifecycleSend::where('status', 'sent')
+            ->whereBetween('created_at', [$start, $end])
             ->whereHas('enrollment', fn ($q) => $q->whereIn('workspace_id', $workspaceIds))
             ->count();
+
+        $workflows = (int) EmailSend::whereIn('workspace_id', $workspaceIds)
+            ->where('status', 'sent')
+            ->whereBetween('created_at', [$start, $end])
+            ->where('sendable_type', 'workflow')
+            ->count();
+
+        return $lifecycle + $workflows;
     }
 
     /**

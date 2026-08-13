@@ -13,7 +13,7 @@ class SendBlastTest extends TestCase
 {
     use RefreshDatabase;
 
-    public function test_aborts_to_draft_when_ses_not_verified(): void
+    public function test_aborts_to_failed_when_ses_not_verified(): void
     {
         ['user' => $user, 'workspace' => $workspace] = $this->createUserWithWorkspace();
         $this->makeContact($workspace);
@@ -24,10 +24,12 @@ class SendBlastTest extends TestCase
 
         (new SendBlast($campaign))->handle();
 
-        $this->assertSame('draft', $campaign->fresh()->status);
+        $fresh = $campaign->fresh();
+        $this->assertSame('failed', $fresh->status);
+        $this->assertNotEmpty($fresh->failure_reason);
     }
 
-    public function test_finalizes_draft_when_no_eligible_recipients(): void
+    public function test_finalizes_failed_when_no_eligible_recipients(): void
     {
         Bus::fake();
 
@@ -41,7 +43,9 @@ class SendBlastTest extends TestCase
 
         (new SendBlast($campaign))->handle();
 
-        $this->assertSame('draft', $campaign->fresh()->status);
+        $fresh = $campaign->fresh();
+        $this->assertSame('failed', $fresh->status);
+        $this->assertNotEmpty($fresh->failure_reason);
         Bus::assertNothingBatched();
     }
 

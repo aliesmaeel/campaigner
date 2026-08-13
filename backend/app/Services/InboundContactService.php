@@ -5,7 +5,10 @@ namespace App\Services;
 use App\Models\Contact;
 use App\Models\ContactTag;
 use App\Models\FormSubmission;
+use App\Models\User;
+use App\Models\Workspace;
 use App\Models\WorkspaceApiKey;
+use App\Support\ContactIntakeGuard;
 
 class InboundContactService
 {
@@ -101,31 +104,19 @@ class InboundContactService
             $tagNames = $this->coerceTagNames(array_merge($tagNames, $normalized['_tags']));
         }
 
-        $existing = Contact::where('workspace_id', $workspace->id)
-            ->where('email', $email)
-            ->first();
+        $upsert = $this->upsertInboundContact(
+            workspace: $workspace,
+            email: $email,
+            normalized: $normalized,
+            subscribe: $subscribe,
+        );
 
-        $created = $existing === null;
-
-        $contactAttributes = array_filter([
-            'first_name' => $normalized['first_name'] ?? null,
-            'last_name' => $normalized['last_name'] ?? null,
-            'phone' => $normalized['phone'] ?? null,
-            'notes' => $normalized['notes'] ?? null,
-            'date_of_birth' => $normalized['date_of_birth'] ?? null,
-            'custom_fields' => $this->mergeCustomFields($existing?->custom_fields, $normalized['custom_fields'] ?? []),
-        ], fn ($v) => $v !== null);
-
-        if ($subscribe && ! $existing?->subscribed_at) {
-            $contactAttributes['subscribed_at'] = now();
-            $contactAttributes['unsubscribed_at'] = null;
-            $contactAttributes['is_active'] = true;
+        if (! $upsert['ok']) {
+            return $upsert;
         }
 
-        $contact = Contact::updateOrCreate(
-            ['workspace_id' => $workspace->id, 'email' => $email],
-            $contactAttributes,
-        );
+        $contact = $upsert['contact'];
+        $created = $upsert['created'];
 
         if ($gdprConsent) {
             $this->gdprService->recordConsent(
@@ -167,13 +158,19 @@ class InboundContactService
 
         $apiKey->update(['last_used_at' => now()]);
 
-        return [
+        $result = [
             'ok' => true,
             'contact' => $contact->fresh(),
             'created' => $created,
             'normalized' => $normalized,
             'status' => $created ? 201 : 200,
         ];
+
+        if (! empty($upsert['warning'])) {
+            $result['warning'] = $upsert['warning'];
+        }
+
+        return $result;
     }
 
     /**
@@ -253,31 +250,19 @@ class InboundContactService
 
         $email = $normalized['email'] ?? $email;
 
-        $existing = Contact::where('workspace_id', $workspace->id)
-            ->where('email', $email)
-            ->first();
+        $upsert = $this->upsertInboundContact(
+            workspace: $workspace,
+            email: $email,
+            normalized: $normalized,
+            subscribe: $subscribe,
+        );
 
-        $created = $existing === null;
-
-        $contactAttributes = array_filter([
-            'first_name' => $normalized['first_name'] ?? null,
-            'last_name' => $normalized['last_name'] ?? null,
-            'phone' => $normalized['phone'] ?? null,
-            'notes' => $normalized['notes'] ?? null,
-            'date_of_birth' => $normalized['date_of_birth'] ?? null,
-            'custom_fields' => $this->mergeCustomFields($existing?->custom_fields, $normalized['custom_fields'] ?? []),
-        ], fn ($v) => $v !== null);
-
-        if ($subscribe && ! $existing?->subscribed_at) {
-            $contactAttributes['subscribed_at'] = now();
-            $contactAttributes['unsubscribed_at'] = null;
-            $contactAttributes['is_active'] = true;
+        if (! $upsert['ok']) {
+            return $upsert;
         }
 
-        $contact = Contact::updateOrCreate(
-            ['workspace_id' => $workspace->id, 'email' => $email],
-            $contactAttributes,
-        );
+        $contact = $upsert['contact'];
+        $created = $upsert['created'];
 
         if ($gdprConsent) {
             $this->gdprService->recordConsent(
@@ -323,13 +308,114 @@ class InboundContactService
             ],
         );
 
-        return [
+        $result = [
             'ok' => true,
             'contact' => $contact->fresh(),
             'created' => $created,
             'normalized' => $normalized,
             'status' => $created ? 201 : 200,
         ];
+
+        if (! empty($upsert['warning'])) {
+            $result['warning'] = $upsert['warning'];
+        }
+
+        return $result;
+    }
+
+    /**
+     * @param  array<string, mixed>  $normalized
+     * @return array{
+     *   ok: true,
+     *   contact: Contact,
+     *   created: bool,
+     *   warning?: string
+     * }|array{
+     *   ok: false,
+     *   status: int,
+     *   body: array<string, mixed>
+     * }
+     */
+    private function upsertInboundContact(
+        Workspace $workspace,
+        string $email,
+        array $normalized,
+        bool $subscribe,
+    ): array {
+        $workspace->loadMissing('owner');
+        $owner = $workspace->owner;
+
+        $existing = Contact::where('workspace_id', $workspace->id)
+            ->where('email', $email)
+            ->first();
+
+        $created = $existing === null;
+
+        if ($created && $owner instanceof User) {
+            $limitCheck = ContactIntakeGuard::newContactLimitCheck($owner);
+            if (! $limitCheck['allowed']) {
+                return [
+                    'ok' => false,
+                    'status' => 402,
+                    'body' => [
+                        'error' => $limitCheck['message'] ?? 'Contact limit reached',
+                        'limit' => $limitCheck['limit'] ?? null,
+                        'used' => $limitCheck['used'] ?? null,
+                        'plan_name' => $limitCheck['plan_name'] ?? null,
+                    ],
+                ];
+            }
+        }
+
+        if ($created && ContactIntakeGuard::isSuppressed($email)) {
+            return [
+                'ok' => false,
+                'status' => 422,
+                'body' => [
+                    'error' => ContactIntakeGuard::blockedMessage(
+                        ContactIntakeGuard::suppressionReason($email)
+                    ),
+                    'field' => 'email',
+                    'reason' => ContactIntakeGuard::suppressionReason($email),
+                ],
+            ];
+        }
+
+        $contactAttributes = array_filter([
+            'first_name' => $normalized['first_name'] ?? null,
+            'last_name' => $normalized['last_name'] ?? null,
+            'phone' => $normalized['phone'] ?? null,
+            'notes' => $normalized['notes'] ?? null,
+            'date_of_birth' => $normalized['date_of_birth'] ?? null,
+            'custom_fields' => $this->mergeCustomFields($existing?->custom_fields, $normalized['custom_fields'] ?? []),
+        ], fn ($v) => $v !== null);
+
+        $warning = null;
+        if ($subscribe && ! $existing?->subscribed_at) {
+            $activation = ContactIntakeGuard::activationAttributes($email, true);
+            if ($activation['blocked']) {
+                $warning = ContactIntakeGuard::blockedMessage($activation['reason']);
+            } else {
+                $contactAttributes = array_merge($contactAttributes, $activation['attributes']);
+            }
+        }
+
+        $contact = Contact::updateOrCreate(
+            ['workspace_id' => $workspace->id, 'email' => $email],
+            $contactAttributes,
+        );
+
+        $out = [
+            'ok' => true,
+            'contact' => $contact,
+            'created' => $created,
+        ];
+
+        if ($warning) {
+            $out['warning'] = $warning;
+        }
+
+        return $out;
     }
 
     /**

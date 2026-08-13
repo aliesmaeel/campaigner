@@ -59,21 +59,21 @@ class SendBlast implements ShouldQueue
 
         if (!$workspace || !WorkspaceSending::canSendCampaigns($workspace)) {
             Log::warning('Blast send aborted: sending domain not verified', $logCtx);
-            $blast->update(['status' => 'draft']);
+            $this->markFailed($blast, 'Sending domain is not verified.');
 
             return;
         }
 
         if (\App\Support\Demo::isDemoWorkspace($workspace)) {
             Log::warning('Blast send aborted: demo workspace', $logCtx);
-            $blast->update(['status' => 'draft']);
+            $this->markFailed($blast, 'Demo workspaces cannot send live campaigns.');
 
             return;
         }
 
         if (WorkspaceSending::fromEmailError($workspace, $blast->from_email)) {
             Log::warning('Blast send aborted: from_email does not match verified domain', $logCtx);
-            $blast->update(['status' => 'draft']);
+            $this->markFailed($blast, 'From email does not match your verified sending domain.');
 
             return;
         }
@@ -89,9 +89,10 @@ class SendBlast implements ShouldQueue
             [$sent, $failed] = static::reconcileCounts($blast);
 
             $sendingUpdate = [
-                'status'       => 'sending',
-                'sent_count'   => $sent,
-                'failed_count' => $failed,
+                'status'         => 'sending',
+                'sent_count'     => $sent,
+                'failed_count'   => $failed,
+                'failure_reason' => null,
             ];
             // Fallback when click-time stamp was not set (older rows / edge paths).
             if ($blast instanceof Campaign && $blast->sending_started_at === null) {
@@ -351,7 +352,7 @@ class SendBlast implements ShouldQueue
                 return;
             }
 
-            if ($blast->status === 'sent') {
+            if (in_array($blast->status, ['sent', 'failed'], true)) {
                 return;
             }
 
@@ -361,10 +362,11 @@ class SendBlast implements ShouldQueue
                 if (static::shouldRescheduleSendTimeWaveB($blast, $onlyVariant)) {
                     /** @var Campaign $blast */
                     $blast->update([
-                        'status'       => 'scheduled',
-                        'scheduled_at' => $blast->scheduled_at_b,
-                        'sent_count'   => $sent,
-                        'failed_count' => $failed,
+                        'status'         => 'scheduled',
+                        'scheduled_at'   => $blast->scheduled_at_b,
+                        'sent_count'     => $sent,
+                        'failed_count'   => $failed,
+                        'failure_reason' => null,
                     ]);
 
                     Log::info('Send-time A/B wave A complete; scheduled wave B', [
@@ -378,10 +380,13 @@ class SendBlast implements ShouldQueue
                 }
 
                 $blast->update([
-                    'status'       => 'sent',
-                    'sent_at'      => $blast->sent_at ?? static::lastEmailSentAt($blast) ?? now(),
-                    'sent_count'   => $sent,
-                    'failed_count' => $failed,
+                    'status'         => 'sent',
+                    'sent_at'        => $blast->sent_at ?? static::lastEmailSentAt($blast) ?? now(),
+                    'sent_count'     => $sent,
+                    'failed_count'   => $failed,
+                    'failure_reason' => $failed > 0
+                        ? "Completed with {$failed} failed recipient(s)."
+                        : null,
                 ]);
 
                 if ($batch->hasFailures()) {
@@ -398,10 +403,13 @@ class SendBlast implements ShouldQueue
             }
 
             $blast->update([
-                'status'       => 'draft',
-                'sent_at'      => null,
-                'sent_count'   => 0,
-                'failed_count' => $failed,
+                'status'         => 'failed',
+                'sent_at'        => null,
+                'sent_count'     => 0,
+                'failed_count'   => $failed,
+                'failure_reason' => $failed > 0
+                    ? 'No emails were delivered. Check recipient addresses and sending domain.'
+                    : 'No eligible recipients to send to.',
             ]);
 
             Log::warning('Blast batch finished with zero successful sends', [
@@ -446,30 +454,33 @@ class SendBlast implements ShouldQueue
             if (static::shouldRescheduleSendTimeWaveB($blast, $onlyVariant)) {
                 /** @var Campaign $blast */
                 $blast->update([
-                    'status'       => 'scheduled',
-                    'scheduled_at' => $blast->scheduled_at_b,
-                    'sent_count'   => $sent,
-                    'failed_count' => $failed,
+                    'status'         => 'scheduled',
+                    'scheduled_at'   => $blast->scheduled_at_b,
+                    'sent_count'     => $sent,
+                    'failed_count'   => $failed,
+                    'failure_reason' => null,
                 ]);
 
                 return;
             }
 
             $blast->update([
-                'status'       => 'sent',
-                'sent_at'      => $blast->sent_at ?? static::lastEmailSentAt($blast) ?? now(),
-                'sent_count'   => $sent,
-                'failed_count' => $failed,
+                'status'         => 'sent',
+                'sent_at'        => $blast->sent_at ?? static::lastEmailSentAt($blast) ?? now(),
+                'sent_count'     => $sent,
+                'failed_count'   => $failed,
+                'failure_reason' => null,
             ]);
 
             return;
         }
 
         $blast->update([
-            'status'       => 'draft',
-            'sent_at'      => null,
-            'sent_count'   => 0,
-            'failed_count' => $failed,
+            'status'         => 'failed',
+            'sent_at'        => null,
+            'sent_count'     => 0,
+            'failed_count'   => $failed,
+            'failure_reason' => 'No eligible recipients to send to.',
         ]);
         Log::warning('Blast send skipped: no eligible recipients', $logCtx);
     }
@@ -528,18 +539,27 @@ class SendBlast implements ShouldQueue
 
         if ($sent > 0) {
             $blast->update([
-                'status'       => 'sending',
-                'sent_count'   => $sent,
-                'failed_count' => $failed,
+                'status'         => 'sending',
+                'sent_count'     => $sent,
+                'failed_count'   => $failed,
+                'failure_reason' => null,
             ]);
 
             return;
         }
 
+        $this->markFailed($blast, 'Send failed before any emails were delivered. Check logs and try again.');
         $blast->update([
-            'status'       => 'draft',
             'sent_count'   => 0,
             'failed_count' => $failed,
+        ]);
+    }
+
+    private function markFailed(Sendable $blast, string $reason): void
+    {
+        $blast->update([
+            'status'         => 'failed',
+            'failure_reason' => mb_substr($reason, 0, 500),
         ]);
     }
 }

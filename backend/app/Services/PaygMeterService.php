@@ -85,7 +85,12 @@ class PaygMeterService
     public function syncMeterFromActualUsage(User $user): UsageMeter
     {
         $meter = $this->ensureMeter($user);
-        $used = PlanLimits::emailsUsedThisMonth($user);
+        // Align with PAYG meter period (Stripe billing window), not calendar month.
+        $used = PlanLimits::emailsUsedBetween(
+            $user,
+            Carbon::parse($meter->period_start)->startOfDay(),
+            Carbon::parse($meter->period_end)->endOfDay(),
+        );
         $included = (int) $meter->included_quantity;
         $overage = $included > 0 ? max(0, $used - $included) : 0;
 
@@ -316,6 +321,8 @@ class PaygMeterService
         if (!$hasPendingCancel && !$hasPendingDowngrade) {
             return 0;
         }
+
+        [$start, $end] = $this->periodBounds($user);
 
         $remainingSeconds = max(0, $end->getTimestamp() - now()->getTimestamp());
         if ($remainingSeconds <= 0) {

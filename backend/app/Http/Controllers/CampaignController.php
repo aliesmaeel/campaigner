@@ -127,6 +127,7 @@ class CampaignController extends Controller
         if (in_array($campaign->status, ['sending', 'sent'])) {
             return response()->json(['message' => 'Cannot edit a campaign that has already been sent'], 422);
         }
+        // failed stays editable so the user can fix domain/from/audience and retry.
 
         $rules = [
             'name'              => 'sometimes|string|max:255',
@@ -341,7 +342,7 @@ class CampaignController extends Controller
         $this->authorizeCampaignSend($workspace);
         $this->authorizeCampaign($workspace, $campaign);
 
-        if (!in_array($campaign->status, ['draft', 'scheduled'])) {
+        if (!in_array($campaign->status, ['draft', 'scheduled', 'failed'], true)) {
             return response()->json([
                 'message' => ($this->isTestMode ? 'Test email' : 'Campaign') . ' cannot be sent in its current status',
             ], 422);
@@ -756,6 +757,7 @@ class CampaignController extends Controller
         $copy->name             = $name;
         $copy->is_test          = $campaign->is_test;
         $copy->status           = 'draft';
+        $copy->failure_reason   = null;
         $copy->scheduled_at        = null;
         $copy->scheduled_at_b      = null;
         $copy->sent_at             = null;
