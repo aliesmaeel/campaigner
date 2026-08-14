@@ -6,8 +6,12 @@ use App\Models\Contact;
 use App\Models\ContactConsent;
 use App\Models\ContactDataRequest;
 use App\Models\EmailEngagementEvent;
+use App\Models\FormSubmission;
+use App\Models\FormSubmissionBlock;
 use App\Models\GdprAuditLog;
+use App\Models\PurchaseEvent;
 use App\Models\Workspace;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Str;
 
@@ -92,7 +96,6 @@ class GdprService
         ]);
 
         $this->auditLog($request->workspace_id, $contact->id, 'data_accessed', [
-            'email' => $request->email,
             'request_id' => $request->id,
         ]);
 
@@ -115,19 +118,36 @@ class GdprService
             return true;
         }
 
-        $this->auditLog(
-            $request->workspace_id,
-            $contact->id,
-            'data_deleted',
-            ['email' => $contact->email, 'data' => $contact->toArray()],
-        );
-
-        $contact->consents()->delete();
-        $contact->delete();
+        $this->eraseContact($contact, 'data_deleted', [
+            'request_id' => $request->id,
+        ]);
 
         $request->update(['status' => 'completed', 'completed_at' => now()]);
 
         return true;
+    }
+
+    /**
+     * Remove a contact and leftover personal data that FK cascades do not cover.
+     *
+     * @param  array<string, mixed>  $auditExtra
+     */
+    public function eraseContact(Contact $contact, string $auditAction, array $auditExtra = []): void
+    {
+        DB::transaction(function () use ($contact, $auditAction, $auditExtra) {
+            $workspaceId = (int) $contact->workspace_id;
+            $contactId = (int) $contact->id;
+            $email = strtolower(trim((string) $contact->email));
+
+            $deleted = $this->deleteRelatedPersonalData($contact, $email);
+            $this->forgetStoredExports($workspaceId, $email);
+            $this->redactAuditLogPii($workspaceId, $contactId, $email);
+
+            $this->auditLog($workspaceId, $contactId, $auditAction, array_merge($deleted, $auditExtra));
+
+            $contact->consents()->delete();
+            $contact->delete();
+        });
     }
 
     public function withdrawConsent(Contact $contact, string $consentType = 'marketing'): void
@@ -167,7 +187,7 @@ class GdprService
             'workspace_id' => $workspaceId,
             'contact_id' => $contactId,
             'action' => $action,
-            'details' => $details,
+            'details' => $this->withoutPii($details),
             'triggered_by' => $triggeredBy ?? 'system',
             'ip_address' => $ipAddress,
         ]);
@@ -232,7 +252,6 @@ class GdprService
         });
 
         $this->auditLog($workspace->id, null, "data_{$type}_requested", [
-            'email' => $email,
             'request_id' => $request->id,
         ]);
 
@@ -271,16 +290,144 @@ class GdprService
             }
 
             foreach ($query->get() as $contact) {
-                $this->auditLog($workspace->id, $contact->id, 'auto_deleted_retention', [
+                $this->eraseContact($contact, 'auto_deleted_retention', [
                     'policy_type' => $policy->policy_type,
                     'retention_days' => $policy->retention_days,
                 ]);
-                $contact->consents()->delete();
-                $contact->delete();
                 $deleted++;
             }
         }
 
         return $deleted;
+    }
+
+    /**
+     * @return array{
+     *   form_submissions_deleted: int,
+     *   form_submission_blocks_deleted: int,
+     *   purchase_events_deleted: int,
+     *   engagement_events_deleted: int
+     * }
+     */
+    private function deleteRelatedPersonalData(Contact $contact, string $email): array
+    {
+        $workspaceId = (int) $contact->workspace_id;
+
+        return [
+            'form_submissions_deleted' => $this->deleteFormSubmissions($contact, $email),
+            'form_submission_blocks_deleted' => $this->deleteFormSubmissionBlocks($workspaceId, $email),
+            'purchase_events_deleted' => $this->deletePurchaseEvents($contact, $email),
+            'engagement_events_deleted' => $this->deleteEngagementEvents($contact, $email),
+        ];
+    }
+
+    private function deleteFormSubmissions(Contact $contact, string $email): int
+    {
+        return FormSubmission::query()
+            ->where('workspace_id', $contact->workspace_id)
+            ->where(function ($query) use ($contact, $email) {
+                $query->where('contact_id', $contact->id);
+                if ($email !== '') {
+                    $query->orWhere('normalized_data->email', $email)
+                        ->orWhere('raw_data->email', $email);
+                }
+            })
+            ->delete();
+    }
+
+    private function deleteFormSubmissionBlocks(int $workspaceId, string $email): int
+    {
+        if ($email === '') {
+            return 0;
+        }
+
+        return FormSubmissionBlock::query()
+            ->where('workspace_id', $workspaceId)
+            ->where(function ($query) use ($email) {
+                $query->where('blocked_value', $email)
+                    ->orWhere('request_data->email', $email);
+            })
+            ->delete();
+    }
+
+    private function deletePurchaseEvents(Contact $contact, string $email): int
+    {
+        return PurchaseEvent::query()
+            ->where('workspace_id', $contact->workspace_id)
+            ->where(function ($query) use ($contact, $email) {
+                $query->where('contact_id', $contact->id);
+                if ($email !== '') {
+                    $query->orWhere('email', $email);
+                }
+            })
+            ->delete();
+    }
+
+    private function deleteEngagementEvents(Contact $contact, string $email): int
+    {
+        return EmailEngagementEvent::query()
+            ->where(function ($query) use ($contact, $email) {
+                $query->where('contact_id', $contact->id);
+                if ($email !== '') {
+                    $query->orWhere(function ($inner) use ($contact, $email) {
+                        $inner->where('workspace_id', $contact->workspace_id)
+                            ->where('email', $email);
+                    });
+                }
+            })
+            ->delete();
+    }
+
+    private function forgetStoredExports(int $workspaceId, string $email): void
+    {
+        if ($email === '') {
+            return;
+        }
+
+        ContactDataRequest::query()
+            ->where('workspace_id', $workspaceId)
+            ->where('email', $email)
+            ->whereNotNull('response_data')
+            ->update(['response_data' => null]);
+    }
+
+    private function redactAuditLogPii(int $workspaceId, int $contactId, string $email): void
+    {
+        $logs = GdprAuditLog::query()
+            ->where('workspace_id', $workspaceId)
+            ->where(function ($query) use ($contactId, $email) {
+                $query->where('contact_id', $contactId);
+                if ($email !== '') {
+                    $query->orWhere('details->email', $email);
+                }
+            })
+            ->get();
+
+        foreach ($logs as $log) {
+            $details = is_array($log->details) ? $log->details : [];
+            $clean = $this->withoutPii($details);
+            if ($clean !== $details) {
+                $log->update(['details' => $clean]);
+            }
+        }
+    }
+
+    /**
+     * @param  array<string, mixed>  $details
+     * @return array<string, mixed>
+     */
+    private function withoutPii(array $details): array
+    {
+        unset(
+            $details['email'],
+            $details['data'],
+            $details['first_name'],
+            $details['last_name'],
+            $details['phone'],
+            $details['custom_fields'],
+            $details['notes'],
+        );
+
+        return $details;
     }
 }
