@@ -1677,7 +1677,10 @@ const SubscriptionsPanel = ({ data, loading, onOpenInvoices }) => {
                   <td style={{ fontVariantNumeric: 'tabular-nums' }}>{planAmount(s.plan)}</td>
                   <td><span className="role-pill role-pill--member">{s.status || '—'}</span></td>
                   <td style={{ color: 'var(--text-muted)', fontSize: 13 }}>
-                    {s.current_period_end ? new Date(s.current_period_end).toLocaleString() : '—'}
+                    {s.current_period_end ? new Date(s.current_period_end).toLocaleString('en-GB', {
+                      day: 'numeric', month: 'numeric', year: 'numeric',
+                      hour: 'numeric', minute: '2-digit', second: '2-digit', hour12: true,
+                    }) : '—'}
                   </td>
                   <td style={{ fontSize: 13 }}>
                     {s.canceled_at
