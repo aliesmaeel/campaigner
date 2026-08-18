@@ -727,7 +727,7 @@ const fallbackPlans = [
     price_cents: 0,
     currency: 'usd',
     interval: 'month',
-    description: 'Try Campaigner with no credit card.',
+    description: 'Try SwiftCampaign with no credit card.',
     contacts_limit: 100,
     emails_per_month_limit: 500,
     workspaces_limit: 1,

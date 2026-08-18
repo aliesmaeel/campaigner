@@ -1,5 +1,5 @@
 /**
- * Campaigner form handler — embed on customer websites.
+ * SwiftCampaign form handler — embed on customer websites.
  * Usage:
  *   window.CampaignerConfig = { apiKey: 'pk_live_...', apiUrl: 'https://yoursite.com/api', formType: 'contact_form' };
  *   <script src="https://yoursite.com/js/form-handler.js"></script>

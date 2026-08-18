@@ -28,7 +28,7 @@ class AsyncOutcomeMail extends Mailable
     public function envelope(): Envelope
     {
         $fromEmail = $this->fromEmail ?: (string) config('mail.from.address');
-        $fromName = $this->fromName ?: (string) config('mail.from.name', 'Campaigner');
+        $fromName = $this->fromName ?: (string) config('mail.from.name', 'SwiftCampaign');
 
         return new Envelope(
             from: new Address($fromEmail, $fromName),

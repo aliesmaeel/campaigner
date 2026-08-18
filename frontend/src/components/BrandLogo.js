@@ -1,7 +1,7 @@
 import React from 'react';
 import { SITE_NAME } from '../constants/site';
 
-/** Campaigner mark — use in marketing header, dashboard sidebar, etc. */
+/** SwiftCampaign mark — use in marketing header, dashboard sidebar, etc. */
 export default function BrandLogo({ size = 28, className = '', showName = false, nameClassName = '' }) {
   return (
     <>

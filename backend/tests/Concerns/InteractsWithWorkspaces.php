@@ -72,7 +72,7 @@ trait InteractsWithWorkspaces
             'ses_domain' => $domain,
             'ses_verified' => true,
             'ses_sender_email' => 'noreply@'.$domain,
-            'ses_sender_name' => 'Campaigner Test',
+            'ses_sender_name' => 'SwiftCampaign Test',
         ])->save();
     }
 

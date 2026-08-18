@@ -318,7 +318,7 @@ export default function IntegrationsConnectPanel({
   const embedSnippet = () => {
     const origin = typeof window !== 'undefined' ? window.location.origin : 'https://your-domain.com';
     const keyPlaceholder = plainKey || 'YOUR_API_KEY';
-    return `<!-- Campaigner form integration -->
+    return `<!-- SwiftCampaign form integration -->
 <script>
 window.CampaignerConfig = {
   apiKey: '${keyPlaceholder}',

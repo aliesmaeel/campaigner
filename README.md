@@ -1,6 +1,6 @@
-# SwiftCampaign (Campaigner)
+# SwiftCampaign
 
-**SwiftCampaign** is a multi-tenant email-marketing SaaS for small businesses, creators, and marketing teams. The monorepo code name is **Campaigner**.
+**SwiftCampaign** is a multi-tenant email-marketing SaaS for small businesses, creators, and marketing teams.
 
 One line: workspaces, opted-in contacts, drag-and-drop campaigns, and Amazon SES delivery — with tracking, automations, billing, and admin in one product.
 

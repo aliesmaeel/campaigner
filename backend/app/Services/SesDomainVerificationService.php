@@ -77,7 +77,7 @@ class SesDomainVerificationService
         } catch (QueryException $e) {
             if ($this->isUniqueConstraintViolation($e)) {
                 throw new \InvalidArgumentException(
-                    'This domain is already connected to another Campaigner account. '
+                    'This domain is already connected to another SwiftCampaign account. '
                     . 'Use a domain you own, or contact support if you believe this is a mistake.'
                 );
             }
@@ -135,7 +135,7 @@ class SesDomainVerificationService
 
         $verified = strtoupper($status) === 'SUCCESS';
 
-        // Shared SES account: never trust SES SUCCESS alone if another Campaigner
+        // Shared SES account: never trust SES SUCCESS alone if another SwiftCampaign
         // account already owns this domain claim (blocks piggybacking).
         if ($verified && WorkspaceSending::domainClaimedByAnotherUser($domain, $user)) {
             Log::warning('SES domain verified in AWS but claimed by another user; denying local verification', [

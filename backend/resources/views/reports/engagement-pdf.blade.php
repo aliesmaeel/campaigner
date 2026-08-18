@@ -426,6 +426,6 @@
         </div>
     @endif
 
-    <div class="footer">Campaigner engagement report</div>
+    <div class="footer">SwiftCampaign engagement report</div>
 </body>
 </html>

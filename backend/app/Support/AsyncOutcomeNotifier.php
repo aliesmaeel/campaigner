@@ -78,7 +78,7 @@ class AsyncOutcomeNotifier
      */
     public static function resolveFrom(User $user): array
     {
-        $name = (string) ($user->ses_sender_name ?: config('mail.from.name', 'Campaigner'));
+        $name = (string) ($user->ses_sender_name ?: config('mail.from.name', 'SwiftCampaign'));
 
         if ($user->ses_sender_email) {
             return [$user->ses_sender_email, $name];

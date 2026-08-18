@@ -107,7 +107,7 @@ class WorkspaceSending
 
         if (self::domainClaimedByAnotherUser($domain, $user)) {
             throw new \InvalidArgumentException(
-                'This domain is already connected to another Campaigner account. '
+                'This domain is already connected to another SwiftCampaign account. '
                 . 'Use a domain you own, or contact support if you believe this is a mistake.'
             );
         }

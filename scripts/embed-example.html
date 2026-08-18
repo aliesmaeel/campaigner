@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="utf-8" />
-  <title>Your site — connect to Campaigner</title>
+  <title>Your site — connect to SwiftCampaign</title>
   <style>
     body { font-family: system-ui, sans-serif; max-width: 520px; margin: 2rem auto; line-height: 1.5; }
     code { background: #f1f5f9; padding: 0.15rem 0.35rem; border-radius: 4px; }
@@ -12,7 +12,7 @@
 <body>
   <h1>Contact form</h1>
   <p class="note">
-    <strong>Production:</strong> Replace <code>apiUrl</code> with your public Campaigner API
+    <strong>Production:</strong> Replace <code>apiUrl</code> with your public SwiftCampaign API
     (deployed domain or ngrok HTTPS URL). Do not use <code>localhost</code> on a live domain.
   </p>
 
@@ -64,7 +64,7 @@
 
       // Local dev: http://localhost:8000/api
       // ngrok (your machine): https://sauciness-matching-sphinx.ngrok-free.dev/api
-      // Production: https://app.your-campaigner-domain.com/api
+      // Production: https://app.swiftcampaign.net/api
       apiUrl: 'https://YOUR_PUBLIC_API_HOST/api',
 
       formType: 'contact_form',
@@ -75,7 +75,7 @@
   </script>
 
   <!-- Option A: host form-handler.js on your site at /js/form-handler.js -->
-  <!-- Option B: load from Campaigner app (must be HTTPS in production) -->
-  <script src="https://YOUR_CAMPAIGNER_HOST/js/form-handler.js"></script>
+  <!-- Option B: load from SwiftCampaign app (must be HTTPS in production) -->
+  <script src="https://YOUR_SWIFTCAMPAIGN_HOST/js/form-handler.js"></script>
 </body>
 </html>

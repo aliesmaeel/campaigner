@@ -13,7 +13,7 @@ class PlanSeeder extends Seeder
             [
                 'slug' => 'free',
                 'name' => 'Free',
-                'description' => 'Try Campaigner with no credit card.',
+                'description' => 'Try SwiftCampaign with no credit card.',
                 'price_cents' => 0,
                 'currency' => 'usd',
                 'interval' => 'month',
