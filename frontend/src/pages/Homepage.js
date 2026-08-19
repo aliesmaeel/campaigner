@@ -163,48 +163,98 @@ const Homepage = () => {
         </div>
       </section>
 
-      <section id="who-we-are" style={styles.section}>
-        <h2 style={styles.h2}>Who we are</h2>
-        <div style={styles.aboutCard}>
-          <p style={styles.aboutLead}>{WHO_WE_ARE}</p>
-          <p style={styles.aboutBody}>{HOMEPAGE_ABOUT_TEASER}</p>
-          <Link to="/about" style={styles.aboutLink}>Read more about {SITE_NAME} →</Link>
+      <section id="assistant" style={styles.assistantSection}>
+        <div style={styles.assistantInner} className="tracking-inner">
+          <div style={styles.trackingCopy}>
+            <span style={styles.assistantEyebrow}>Workspace assistant</span>
+            <h2 style={styles.trackingH2}>Ask your workspace in plain English</h2>
+            <p style={styles.trackingLead}>
+              Check your plan, pull campaign reports, or add a contact — without digging through menus.
+              Most tools at this price do not have this.
+            </p>
+            <div style={styles.assistantPromptRow}>
+              {['What is my current plan?', 'Who clicked last campaign?', 'Add jane@acme.com'].map((prompt) => (
+                <span key={prompt} style={styles.assistantPromptChip}>{prompt}</span>
+              ))}
+            </div>
+            <Link to="/demo" style={{ ...styles.btnPrimaryLg, display: 'inline-block', marginTop: 28 }}>
+              Try the live demo →
+            </Link>
+          </div>
+
+          <div style={styles.assistantShotWrap}>
+            <MarketingShot
+              src={MARKETING_SHOTS.assistant}
+              alt="Workspace assistant chat answering plan, campaigns, and report questions"
+              style={{ borderRadius: 16, border: '1px solid var(--pub-border-md)', boxShadow: '0 18px 50px rgba(15, 23, 42, 0.12)' }}
+              fallback={(
+                <div style={styles.shotFrame} className="assistant-shot-fallback">
+                  <div style={styles.shotBar}>
+                    <span style={{ ...styles.dot, background: '#ef4444' }} />
+                    <span style={{ ...styles.dot, background: '#f59e0b' }} />
+                    <span style={{ ...styles.dot, background: '#10b981' }} />
+                    <span style={styles.shotUrl}>Workspace assistant</span>
+                  </div>
+                  <div style={styles.assistantChatBody}>
+                    <div style={styles.assistantBubbleUser}>What is my current plan?</div>
+                    <div style={styles.assistantBubbleBot}>
+                      You&apos;re on Growth ($29 / month). Next renewal: Mon, Sep 1, 2026.
+                      <div style={styles.assistantChipRow}>
+                        <span style={styles.assistantChip}>Subscription</span>
+                        <span style={styles.assistantChip}>Plans</span>
+                      </div>
+                    </div>
+                    <div style={styles.assistantBubbleUser}>Most clickable link in campaign number 1</div>
+                    <div style={styles.assistantBubbleBot}>
+                      Most clicked link in “april (Non-openers relaunch)”:
+                      <br />
+                      yourbrand.com/shop — 48 unique clicks
+                    </div>
+                    <div style={styles.assistantInputRow}>
+                      <span style={styles.assistantInputPlaceholder}>Ask a question…</span>
+                      <span style={styles.assistantSend}>↑</span>
+                    </div>
+                  </div>
+                </div>
+              )}
+            />
+          </div>
         </div>
       </section>
 
       <section id="features" style={styles.section}>
-        <h2 style={styles.h2}>Everything you need to scale your email program</h2>
-        <div style={styles.featureGrid}>
+        <h2 style={styles.h2}>Write it, send it, see who engaged</h2>
+        <p style={styles.lead2}>The core of SwiftCampaign — then everything else you need to grow the list.</p>
+        <div className="pillar-grid" style={styles.pillarGrid}>
           {[
             { t: 'Drag-and-drop editor', d: 'Build responsive MJML emails with merge tags, pro templates, and reusable layouts.', i: '✏️' },
-            { t: 'AWS SES delivery', d: 'Industry-grade deliverability with per-workspace sender identities, domain verification, and sender-health checks for SPF, DKIM, and DMARC.', i: '✉️' },
-            { t: 'Open & click tracking', d: 'Automatically record who opens your emails and which links they click — powered by SES engagement events.', i: '👁️' },
-            { t: 'Campaign reports', d: 'Dedicated reports page with delivery funnels, per-link click rates, and audience breakdown charts.', i: '📊' },
-            { t: 'A/B testing', d: 'Split-test subject lines or send times, then compare open rates by variant in the campaign report.', i: '⚗️', isNew: true },
-            { t: 'Send-time optimization', d: 'Send each contact when they usually open — within a 24-hour window — so campaigns land at peak engagement, not just a fixed clock time.', i: '⏱️', isNew: true },
-            { t: 'Send test emails', d: 'Preview any template or campaign in real inboxes before you go live, then review opens, clicks, and link performance on the test send.', i: '🧪', isNew: true },
-            { t: 'Smart segments', d: 'Build audiences from tags and behavior — opened but didn’t click, never engaged, subscribed recently — with AND/OR rules for every campaign.', i: '🎯', isNew: true },
-            { t: 'Contact import & list tools', d: 'Import CSV or Excel lists (up to 75k rows), divide contacts into tagged groups, run bulk tag/status updates, and export your list when you need it.', i: '📋', isNew: true },
-            { t: 'Export engagement data', d: 'Download CSV lists of contacts who opened, clicked, unsubscribed, or reported spam.', i: '📥' },
-            { t: 'Website form integration', d: 'Connect any website form with one embed snippet. Submissions flow straight into your contacts with smart field mapping, rate limiting, and GDPR consent tracking.', i: '🔗', isNew: true },
-            { t: 'Landing page builder', d: 'Host a branded signup page on a SwiftCampaign subdomain or your own custom domain — headline, image, form, and thank-you. Leads land in your list instantly.', i: '🌐', isNew: true },
-            { t: 'Custom page domains', d: 'Point pages.yourbrand.com (or any domain) at SwiftCampaign with DNS + SSL. Publish on a subdomain first, then go live on your own hostname when ready.', i: '🔐', isNew: true },
-            { t: 'Workspace assistant', d: 'Ask in plain English: plan & next payment, how to create a campaign, list campaigns, top openers, most-clicked links, create contacts, and more — right inside your workspace.', i: '💬', isNew: true },
-            { t: 'Zapier, Make & webhooks', d: 'Push contacts from Shopify, WooCommerce, and other apps via Zapier, Make, n8n, or raw webhooks — create or update by email with tags and automation.', i: '⚡', isNew: true },
-            { t: 'Automated email cycles', d: 'Trigger a welcome email and a full drip sequence the moment someone submits your form — with tags, custom delays, and your own templates.', i: '🔄', isNew: true },
-            { t: 'Behavior workflows', d: 'Automate beyond form drips: when a tag is added or someone opens/clicks a campaign, wait, branch on conditions, then send email or update tags.', i: '🔀', isNew: true },
-            { t: 'Privacy & GDPR tools', d: 'Manage retention policies, consent records, DSARs, compliance scores, and an audit log from one privacy console — not just a checkbox on forms.', i: '🛡️', isNew: true },
-            { t: 'Scheduled newsletters', d: 'Set up recurring newsletters that send themselves every week or month — pick the day, time, and timezone once, then let them run on autopilot.', i: '🗞️', isNew: true },
-            { t: 'RSS-to-email digests', d: 'Point a newsletter at your blog feed. New posts become a digest email on your schedule — with field mapping for custom XML tags, and skips when nothing is new.', i: '📡', isNew: true },
-            { t: 'Pay-as-you-go overage', d: 'On paid plans, optionally keep sending past your monthly email quota. Extra emails are billed per send, with a spend cap you control — contacts and workspaces stay plan-capped.', i: '📈', isNew: true },
-          ].map(f => (
-            <div key={f.t} style={{ ...styles.featureCard, ...(f.isNew ? styles.featureCardNew : {}) }}>
-              <div style={styles.featureIconRow}>
-                <div style={styles.featureIcon}>{f.i}</div>
-                {f.isNew && <span style={styles.newBadge}>New</span>}
-              </div>
+            { t: 'AWS SES delivery', d: 'Industry-grade deliverability with per-workspace sender identities and SPF, DKIM, and DMARC checks.', i: '✉️' },
+            { t: 'Automation', d: 'Welcome drips, behavior workflows, and scheduled newsletters — so the next email goes out without you.', i: '🔄' },
+            { t: 'Campaign reports', d: 'See who opened, which links they clicked, and how each campaign performed — then export the list.', i: '📊' },
+          ].map((f) => (
+            <div key={f.t} style={styles.featureCard}>
+              <div style={styles.featureIcon}>{f.i}</div>
               <h3 style={styles.featureTitle}>{f.t}</h3>
               <p style={styles.featureDesc}>{f.d}</p>
+            </div>
+          ))}
+        </div>
+        <h3 style={styles.moreHeading}>And more</h3>
+        <div className="more-grid" style={styles.moreGrid}>
+          {[
+            { t: 'A/B testing', d: 'Split subject lines or send times, then compare open rates.' },
+            { t: 'Send-time optimization', d: 'Deliver when each contact usually opens, within a 24-hour window.' },
+            { t: 'Test emails', d: 'Preview in real inboxes before you go live.' },
+            { t: 'Smart segments', d: 'Audiences from tags and behavior, with AND/OR rules.' },
+            { t: 'Import & list tools', d: 'CSV or Excel up to 75k rows, bulk tags, divide, and export.' },
+            { t: 'Forms & landing pages', d: 'Embed on any site, or host a signup page on your domain.' },
+            { t: 'Zapier, Make & webhooks', d: 'Create or update contacts from Shopify, WooCommerce, and more.' },
+            { t: 'Privacy & GDPR', d: 'Consent records, DSARs, retention, and an audit log.' },
+            { t: 'Newsletters & RSS', d: 'Weekly or monthly sends, or a digest from your blog feed.' },
+          ].map((f) => (
+            <div key={f.t} style={styles.moreCard}>
+              <h4 style={styles.moreTitle}>{f.t}</h4>
+              <p style={styles.moreDesc}>{f.d}</p>
             </div>
           ))}
         </div>
@@ -284,76 +334,6 @@ const Homepage = () => {
         </div>
       </section>
 
-      <section id="assistant" style={styles.assistantSection}>
-        <div style={styles.assistantInner} className="tracking-inner">
-          <div style={styles.trackingCopy}>
-            <span style={styles.assistantEyebrow}>New · Workspace assistant</span>
-            <h2 style={styles.trackingH2}>Ask your workspace — get answers and actions</h2>
-            <p style={styles.trackingLead}>
-              A chat assistant built into SwiftCampaign. Ask about billing, campaign reports,
-              how-tos, and contacts — or have it create a contact in the right workspace for you.
-            </p>
-            <ul style={styles.trackingList}>
-              {[
-                { t: 'Billing at a glance', d: '“What is my current plan?” and “When is my next payment?” with amount, renewal date, and credit when available.' },
-                { t: 'Reports in plain English', d: 'Top openers, most-clicked links, last campaigns, engagement summaries, and CSV exports — without digging through menus.' },
-                { t: 'Guided how-tos', d: 'Step-by-step help for creating campaigns, importing contacts, tags, email setup, and more — with deep links into the app.' },
-                { t: 'Create contacts (with workspace choice)', d: 'Tell it the email and name; it asks which workspace when you have more than one, then saves the contact there.' },
-              ].map((item) => (
-                <li key={item.t} style={styles.trackingListItem}>
-                  <span style={styles.trackingCheck}>✓</span>
-                  <div>
-                    <div style={styles.trackingItemTitle}>{item.t}</div>
-                    <div style={styles.trackingItemDesc}>{item.d}</div>
-                  </div>
-                </li>
-              ))}
-            </ul>
-            <Link to="/demo" style={{ ...styles.btnPrimaryLg, display: 'inline-block', marginTop: 28 }}>
-              Try the live demo →
-            </Link>
-          </div>
-
-          <div style={styles.assistantShotWrap}>
-            <MarketingShot
-              src={MARKETING_SHOTS.assistant}
-              alt="Workspace assistant chat answering plan, campaigns, and report questions"
-              style={{ borderRadius: 16, border: '1px solid var(--pub-border-md)', boxShadow: '0 18px 50px rgba(15, 23, 42, 0.12)' }}
-              fallback={(
-                <div style={styles.shotFrame} className="assistant-shot-fallback">
-                  <div style={styles.shotBar}>
-                    <span style={{ ...styles.dot, background: '#ef4444' }} />
-                    <span style={{ ...styles.dot, background: '#f59e0b' }} />
-                    <span style={{ ...styles.dot, background: '#10b981' }} />
-                    <span style={styles.shotUrl}>Workspace assistant</span>
-                  </div>
-                  <div style={styles.assistantChatBody}>
-                    <div style={styles.assistantBubbleUser}>What is my current plan?</div>
-                    <div style={styles.assistantBubbleBot}>
-                      You&apos;re on Growth ($29 / month). Next renewal: Mon, Sep 1, 2026.
-                      <div style={styles.assistantChipRow}>
-                        <span style={styles.assistantChip}>Subscription</span>
-                        <span style={styles.assistantChip}>Plans</span>
-                      </div>
-                    </div>
-                    <div style={styles.assistantBubbleUser}>Most clickable link in campaign number 1</div>
-                    <div style={styles.assistantBubbleBot}>
-                      Most clicked link in “april (Non-openers relaunch)”:
-                      <br />
-                      yourbrand.com/shop — 48 unique clicks
-                    </div>
-                    <div style={styles.assistantInputRow}>
-                      <span style={styles.assistantInputPlaceholder}>Ask a question…</span>
-                      <span style={styles.assistantSend}>↑</span>
-                    </div>
-                  </div>
-                </div>
-              )}
-            />
-          </div>
-        </div>
-      </section>
-
       <section id="forms" style={styles.formsSection}>
         <div style={styles.formsInner} className="tracking-inner">
           <div style={styles.formsPreview}>
@@ -411,7 +391,7 @@ const Homepage = () => {
             </div>
           </div>
           <div style={styles.trackingCopy}>
-            <span style={styles.formsEyebrow}>New · Forms &amp; automation</span>
+            <span style={styles.formsEyebrow}>Forms &amp; automation</span>
             <h2 style={styles.trackingH2}>Turn website visitors into nurtured contacts — automatically</h2>
             <p style={styles.trackingLead}>
               Connect any website form to SwiftCampaign and let new leads flow straight into your audience.
@@ -444,7 +424,7 @@ const Homepage = () => {
       <section id="landing-pages" style={styles.landingSection}>
         <div style={styles.landingInner} className="tracking-inner">
           <div style={styles.trackingCopy}>
-            <span style={styles.landingEyebrow}>New · Landing pages &amp; custom domains</span>
+            <span style={styles.landingEyebrow}>Landing pages &amp; custom domains</span>
             <h2 style={styles.trackingH2}>Grow your list on your subdomain — or your own domain</h2>
             <p style={styles.trackingLead}>
               Publish a hosted signup page with hero, copy, image, and form in minutes. Start on a
@@ -530,7 +510,7 @@ const Homepage = () => {
       <section id="newsletters" style={styles.newsletterSection}>
         <div style={styles.newsletterInner} className="tracking-inner">
           <div style={styles.trackingCopy}>
-            <span style={styles.newsletterEyebrow}>New · Recurring newsletters</span>
+            <span style={styles.newsletterEyebrow}>Recurring newsletters</span>
             <h2 style={styles.trackingH2}>Schedule a newsletter once — it sends itself, forever</h2>
             <p style={styles.trackingLead}>
               Design your email or connect an RSS feed, choose how often it goes out, and SwiftCampaign
@@ -614,10 +594,22 @@ const Homepage = () => {
 
       <DesignShowcase />
 
+      <section id="who-we-are" style={styles.section}>
+        <h2 style={styles.h2}>Who we are</h2>
+        <div style={styles.aboutCard}>
+          <p style={styles.aboutLead}>{WHO_WE_ARE}</p>
+          <p style={styles.aboutBody}>{HOMEPAGE_ABOUT_TEASER}</p>
+          <Link to="/about" style={styles.aboutLink}>Read more about {SITE_NAME} →</Link>
+        </div>
+      </section>
+
       <section id="pricing" style={styles.section}>
         <h2 style={styles.h2}>Simple, transparent pricing</h2>
-        <p style={styles.lead2}>
-          Start free. Upgrade when you grow. Paid plans can enable pay-as-you-go if you need more emails.
+        <p style={styles.lead2}>Start free. Upgrade when you grow.</p>
+        <p style={styles.paygTrust}>
+          Need extra emails? Enable pay-as-you-go on any paid plan — billed per send
+          {paygRateSummary ? ` at ${paygRateSummary}/email` : ''}, <strong>capped at 2× your monthly price</strong> (or lower).
+          Contacts and workspaces stay hard-capped.
         </p>
         <div style={styles.billingToggle}>
           {['month', 'year'].map((iv) => (
@@ -664,7 +656,7 @@ const Homepage = () => {
                 {p.emails_per_month_limit ? <li style={styles.priceListItem}>✓ {Number(p.emails_per_month_limit).toLocaleString()} emails / month</li> : null}
                 {isPaid && (
                   <li style={styles.priceListItem}>
-                    ✓ Optional PAYG overage{overageLabel ? ` · ${overageLabel}/email` : ''}
+                    ✓ PAYG emails · spend cap you control{overageLabel ? ` · ${overageLabel}/email` : ''}
                   </li>
                 )}
               </ul>
@@ -676,12 +668,12 @@ const Homepage = () => {
           })}
         </div>
         <div style={styles.paygNote}>
-          <div style={styles.paygNoteEyebrow}>Pay-as-you-go</div>
-          <h3 style={styles.paygNoteTitle}>Send past your included quota without upgrading contacts</h3>
+          <div style={styles.paygNoteEyebrow}>No bill shock</div>
+          <h3 style={styles.paygNoteTitle}>Extra emails, with a spend cap you control</h3>
           <p style={styles.paygNoteBody}>
-            On any paid plan, enable PAYG from Billing when you need extra emails. Overage is billed per send
+            Enable PAYG from Billing when you need to send past your included quota. Overage is billed per send
             {paygRateSummary ? ` at ${paygRateSummary}/email` : ''}, capped at 2× your monthly plan price
-            (or a lower spend cap you set). Contact and workspace limits stay hard-capped.
+            (or a lower cap you set). Contact and workspace limits never lift.
           </p>
         </div>
       </section>
@@ -823,6 +815,17 @@ const globalCss = `
     .landing-shot-editor-body { grid-template-columns: 1fr !important; }
     .landing-shot-editor-body > :last-child { display: none !important; }
   }
+
+  .pillar-grid { display: grid; grid-template-columns: 1fr; gap: 20px; }
+  .more-grid { display: grid; grid-template-columns: 1fr; gap: 12px; }
+  @media (min-width: 640px) {
+    .pillar-grid { grid-template-columns: 1fr 1fr; }
+    .more-grid { grid-template-columns: 1fr 1fr; }
+  }
+  @media (min-width: 1000px) {
+    .pillar-grid { grid-template-columns: repeat(4, 1fr); }
+    .more-grid { grid-template-columns: repeat(3, 1fr); }
+  }
 `;
 
 const styles = {
@@ -895,6 +898,16 @@ const styles = {
   assistantSection: { padding: '80px 24px', background: 'linear-gradient(180deg, var(--pub-section-a) 0%, rgba(37,99,235,0.06) 45%, var(--pub-section-b) 100%)' },
   assistantInner: { maxWidth: 1100, margin: '0 auto', display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 48, alignItems: 'center' },
   assistantEyebrow: { display: 'inline-block', padding: '6px 14px', borderRadius: 999, background: 'var(--pub-accent-soft-md)', color: '#2563EB', fontWeight: 700, fontSize: 12, letterSpacing: 0.3, marginBottom: 16 },
+  assistantPromptRow: { display: 'flex', flexWrap: 'wrap', gap: 8, marginTop: 4 },
+  assistantPromptChip: {
+    fontSize: 13,
+    fontWeight: 600,
+    color: '#2563EB',
+    background: 'var(--pub-surface)',
+    border: '1px solid var(--pub-accent-border-md)',
+    borderRadius: 999,
+    padding: '8px 12px',
+  },
   assistantShotWrap: { display: 'flex', flexDirection: 'column', gap: 10 },
   assistantChatBody: { padding: 16, background: 'var(--pub-surface)', display: 'flex', flexDirection: 'column', gap: 10, minHeight: 320 },
   assistantBubbleUser: {
@@ -1156,6 +1169,18 @@ const styles = {
   aboutLink: { color: '#2563EB', fontWeight: 600, fontSize: 14 },
   h2: { fontSize: 36, fontWeight: 700, textAlign: 'center', marginBottom: 16, letterSpacing: -0.5 },
   lead2: { fontSize: 17, color: 'var(--pub-text-muted)', textAlign: 'center', marginBottom: 24 },
+  paygTrust: {
+    maxWidth: 720,
+    margin: '0 auto 28px',
+    textAlign: 'center',
+    fontSize: 15,
+    lineHeight: 1.6,
+    color: 'var(--pub-text)',
+    background: 'var(--pub-accent-soft)',
+    border: '1px solid var(--pub-accent-border)',
+    borderRadius: 14,
+    padding: '14px 20px',
+  },
   billingToggle: { display: 'flex', justifyContent: 'center', gap: 8, marginBottom: 32, flexWrap: 'wrap' },
   billingToggleBtn: {
     padding: '10px 18px',
@@ -1178,13 +1203,29 @@ const styles = {
   },
   billingToggleSave: { color: '#16a34a', fontSize: 12, fontWeight: 600 },
   featureGrid: { display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: 20 },
+  pillarGrid: { marginBottom: 8 },
   featureCard: { background: 'var(--pub-surface)', backdropFilter: 'blur(12px)', border: '1px solid var(--pub-border)', borderRadius: 16, padding: 28 },
-  featureCardNew: { border: '1px solid var(--pub-accent-border-strong)', boxShadow: 'var(--pub-shadow-sm)' },
-  featureIconRow: { display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 12 },
-  newBadge: { background: '#2563EB', color: '#fff', fontSize: 11, fontWeight: 700, letterSpacing: 0.4, padding: '3px 10px', borderRadius: 999, textTransform: 'uppercase' },
-  featureIcon: { fontSize: 32 },
+  featureIcon: { fontSize: 32, marginBottom: 12 },
   featureTitle: { fontSize: 18, fontWeight: 700, marginBottom: 8 },
-  featureDesc: { fontSize: 14, color: 'var(--pub-text-muted)', lineHeight: 1.6 },
+  featureDesc: { fontSize: 14, color: 'var(--pub-text-muted)', lineHeight: 1.6, margin: 0 },
+  moreHeading: {
+    fontSize: 15,
+    fontWeight: 700,
+    letterSpacing: 0.08,
+    textTransform: 'uppercase',
+    color: 'var(--pub-text-subtle)',
+    textAlign: 'center',
+    margin: '48px 0 16px',
+  },
+  moreGrid: {},
+  moreCard: {
+    background: 'var(--pub-surface)',
+    border: '1px solid var(--pub-border)',
+    borderRadius: 12,
+    padding: '16px 18px',
+  },
+  moreTitle: { fontSize: 14, fontWeight: 700, margin: '0 0 6px', color: 'var(--pub-text)' },
+  moreDesc: { fontSize: 13, color: 'var(--pub-text-muted)', lineHeight: 1.5, margin: 0 },
   pricingGrid: { display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))', gap: 24 },
   priceCard: { background: 'var(--pub-surface-strong)', backdropFilter: 'blur(12px)', border: '1px solid var(--pub-border-md)', borderRadius: 18, padding: 28, position: 'relative', display: 'flex', flexDirection: 'column' },
   priceCardFeatured: { border: '2px solid #2563EB', boxShadow: '0 20px 50px rgba(37,99,235,0.18)' },

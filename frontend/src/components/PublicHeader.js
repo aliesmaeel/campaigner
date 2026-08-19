@@ -8,7 +8,7 @@ import PublicAssistant from './PublicAssistant';
 
 /** Same marketing nav on every public page. Section links use /#id so they work off the homepage. */
 export const PUBLIC_NAV_ITEMS = [
-  { label: 'Who we are', hash: 'who-we-are' },
+  { label: 'Assistant', hash: 'assistant' },
   { label: 'Features', hash: 'features' },
   { label: 'Forms', hash: 'forms' },
   { label: 'Pages', hash: 'landing-pages' },
