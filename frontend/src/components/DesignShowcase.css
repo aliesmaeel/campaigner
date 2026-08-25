@@ -60,6 +60,22 @@
   text-align: left;
 }
 
+.design-showcase__grid--cols-3 {
+  grid-template-columns: 1fr;
+}
+
+@media (min-width: 640px) {
+  .design-showcase__grid--cols-3 {
+    grid-template-columns: repeat(2, 1fr);
+  }
+}
+
+@media (min-width: 900px) {
+  .design-showcase__grid--cols-3 {
+    grid-template-columns: repeat(3, 1fr);
+  }
+}
+
 .design-showcase__card {
   background: rgba(255, 255, 255, 0.85);
   backdrop-filter: blur(12px);

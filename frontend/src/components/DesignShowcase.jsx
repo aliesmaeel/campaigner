@@ -6,7 +6,7 @@ import { FEATURED_DESIGN_IDS } from '../email-editor/templatePreview';
 import DesignPreviewModal from './DesignPreviewModal';
 import './DesignShowcase.css';
 
-export default function DesignShowcase() {
+export default function DesignShowcase({ limit, columns } = {}) {
   const [designs, setDesigns] = useState([]);
   const [loading, setLoading] = useState(true);
   const [preview, setPreview] = useState(null);
@@ -19,7 +19,8 @@ export default function DesignShowcase() {
         const featured = FEATURED_DESIGN_IDS
           .map((id) => items.find((t) => t.id === id))
           .filter(Boolean);
-        setDesigns(featured.length > 0 ? featured : items.slice(0, 8));
+        const pool = featured.length > 0 ? featured : items.slice(0, 8);
+        setDesigns(typeof limit === 'number' ? pool.slice(0, limit) : pool);
       })
       .catch(() => {
         if (!cancelled) setDesigns([]);
@@ -28,7 +29,7 @@ export default function DesignShowcase() {
         if (!cancelled) setLoading(false);
       });
     return () => { cancelled = true; };
-  }, []);
+  }, [limit]);
 
   const countLabel = useMemo(() => {
     if (!designs.length) return '';
@@ -52,7 +53,7 @@ export default function DesignShowcase() {
         ) : (
           <>
             <p className="design-showcase__count">{countLabel}</p>
-            <div className="design-showcase__grid">
+            <div className={`design-showcase__grid${columns === 3 ? ' design-showcase__grid--cols-3' : ''}`}>
               {designs.map((design) => (
                 <article key={design.id} className="design-showcase__card">
                   <button
