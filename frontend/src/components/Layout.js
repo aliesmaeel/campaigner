@@ -18,6 +18,8 @@ import {
   buildDashboardNav,
   navPathMatches,
   isSendPath,
+  isContactsPath,
+  isDesignPath,
   isSettingsPath,
   isNavItemActive,
 } from '../constants/dashboardNav';
@@ -240,9 +242,28 @@ const Layout = ({ children, title }) => {
     if (isSendPath(location.pathname)) setSendOpen(true);
   }, [location.pathname]);
 
-  const groupOpen = { send: sendOpen, billing: billingOpen, settings: settingsOpen, admin: adminOpen };
+  const [contactsOpen, setContactsOpen] = useState(() => isContactsPath(location.pathname));
+  useEffect(() => {
+    if (isContactsPath(location.pathname)) setContactsOpen(true);
+  }, [location.pathname]);
+
+  const [designOpen, setDesignOpen] = useState(() => isDesignPath(location.pathname));
+  useEffect(() => {
+    if (isDesignPath(location.pathname)) setDesignOpen(true);
+  }, [location.pathname]);
+
+  const groupOpen = {
+    contacts: contactsOpen,
+    send: sendOpen,
+    design: designOpen,
+    billing: billingOpen,
+    settings: settingsOpen,
+    admin: adminOpen,
+  };
   const setGroupOpen = {
+    contacts: setContactsOpen,
     send: setSendOpen,
+    design: setDesignOpen,
     billing: setBillingOpen,
     settings: setSettingsOpen,
     admin: setAdminOpen,
@@ -276,9 +297,14 @@ const Layout = ({ children, title }) => {
               <SenderHealthBadge enabled={!isSalesOnly && (demoMode || canAny('sending.read', 'sending.write'))} />
             </li>
             <li className="nav-item">
-              <button type="button" className="nav-link" onClick={() => navigate('/')} title="Back to homepage">
-                <i className="bi bi-house me-1" />
-                <span className="d-none d-md-inline">Homepage</span>
+              <button
+                type="button"
+                className="nav-link"
+                onClick={() => navigate('/')}
+                title="Homepage"
+                aria-label="Homepage"
+              >
+                <i className="bi bi-house" />
               </button>
             </li>
             <li className="nav-item d-flex align-items-center">
@@ -340,8 +366,8 @@ const Layout = ({ children, title }) => {
       <aside className="app-sidebar bg-body-secondary shadow" data-bs-theme="dark">
         <div className="sidebar-brand">
           <Link to={brandPath} className="brand-link" title={SITE_NAME}>
-            <BrandLogo size={32} className="brand-image opacity-80 shadow" />
-            <span className="brand-text fw-light">{SITE_NAME}</span>
+            <BrandLogo size={36} className="brand-logo-wordmark" />
+            <BrandLogo variant="icon" size={32} className="brand-logo-icon" />
           </Link>
         </div>
         <div className="sidebar-wrapper">
@@ -422,6 +448,12 @@ const Layout = ({ children, title }) => {
       <div className="sidebar-overlay" onClick={closeSidebar} aria-hidden="true" />
 
       <main className="app-main">
+        {!demoMode && billing?.usage && (
+          <PlanStrip
+            billing={billing}
+            onManage={() => navigate('/usage')}
+          />
+        )}
         <div className="app-content-header">
           <div className="container-fluid">
             <div className="row">
@@ -468,11 +500,7 @@ const Layout = ({ children, title }) => {
         )}
 
         {!demoMode && billing?.usage && (
-          <PlanStrip
-            billing={billing}
-            userId={user?.id}
-            onManage={() => navigate('/usage')}
-          />
+          <PaygNudge billing={billing} userId={user?.id} />
         )}
 
         <div className="app-content">
@@ -511,23 +539,15 @@ const paygNudgeStorageKey = (userId) => {
   return `payg_nudge_dismissed_${userId || 'anon'}_${ym}`;
 };
 
-const PlanStrip = ({ billing, userId, onManage }) => {
-  const u = billing.usage;
-  const planName = billing.plan?.name || u.plan_name || 'Free';
-  const isActive = isPaidSubscription(billing.subscription_status);
-  const credit = ((billing.available_credit ?? 0) > 0)
-    ? billing.available_credit / 100
-    : ((billing.customer_balance ?? 0) < 0 ? Math.abs(billing.customer_balance) / 100 : 0);
-  const currency = billing.plan?.currency || 'usd';
-
+const usePaygNudge = (billing, userId) => {
   const emailQuota = resolveEmailQuota(billing);
   const emailsUsed = emailQuota.used ?? 0;
   const emailsLimit = emailQuota.limit;
   const emailPct = emailsLimit > 0 ? emailsUsed / emailsLimit : 0;
+  const isActive = isPaidSubscription(billing.subscription_status);
   const isPaidPlan = isActive && (billing.plan?.price_cents ?? 0) > 0;
   const paygOff = !billing.payg?.payg_enabled;
   const eligibleForNudge = isPaidPlan && paygOff && emailsLimit > 0 && emailPct >= 0.8;
-  const emailLabel = emailQuota.period === 'billing_period' ? 'Emails' : 'Emails / mo';
 
   const [nudgeDismissed, setNudgeDismissed] = useState(() => {
     try {
@@ -552,51 +572,65 @@ const PlanStrip = ({ billing, userId, onManage }) => {
     setNudgeDismissed(true);
   };
 
-  const showPaygNudge = eligibleForNudge && !nudgeDismissed;
+  return { showPaygNudge: eligibleForNudge && !nudgeDismissed, dismissNudge };
+};
+
+const PaygNudge = ({ billing, userId }) => {
+  const { showPaygNudge, dismissNudge } = usePaygNudge(billing, userId);
+  if (!showPaygNudge) return null;
+  return (
+    <div className="container-fluid">
+      <Callout theme="warning" title="Email quota">
+        <div className="d-flex flex-wrap align-items-center justify-content-between gap-2">
+          <span>You&apos;ve used 80%+ of your included emails. Enable Pay-As-You-Go to keep sending past your quota.</span>
+          <div className="d-flex align-items-center gap-2">
+            <Link to="/usage#payg" className="btn btn-warning btn-sm">Enable PAYG</Link>
+            <button type="button" className="btn btn-outline-secondary btn-sm" onClick={dismissNudge} aria-label="Dismiss">
+              ×
+            </button>
+          </div>
+        </div>
+      </Callout>
+    </div>
+  );
+};
+
+const PlanStrip = ({ billing, onManage }) => {
+  const u = billing.usage;
+  const planName = billing.plan?.name || u.plan_name || 'Free';
+  const isActive = isPaidSubscription(billing.subscription_status);
+  const credit = ((billing.available_credit ?? 0) > 0)
+    ? billing.available_credit / 100
+    : ((billing.customer_balance ?? 0) < 0 ? Math.abs(billing.customer_balance) / 100 : 0);
+  const currency = billing.plan?.currency || 'usd';
+
+  const emailQuota = resolveEmailQuota(billing);
+  const emailsUsed = emailQuota.used ?? 0;
+  const emailsLimit = emailQuota.limit;
+  const emailLabel = emailQuota.period === 'billing_period' ? 'Emails' : 'Emails / mo';
 
   return (
     <div className="plan-strip">
-      <div className="d-flex flex-wrap align-items-center gap-3">
-        <span className={`badge text-bg-${isActive ? 'success' : 'warning'}`}>
+      <div className="plan-strip__row">
+        <span className={`badge ${isActive ? 'text-bg-success' : 'plan-strip__badge'}`}>
           <i className="bi bi-credit-card me-1" />
           {planName}{isActive ? '' : ' · trial'}
         </span>
         {credit > 0 && (
           <button type="button" className="badge text-bg-primary border-0" onClick={onManage}>
             <i className="bi bi-wallet2 me-1" />
-            {symbolFor(currency)}{credit.toFixed(2)} credit
+            {symbolFor(currency)}{credit.toFixed(2)}
           </button>
         )}
-        <div className="flex-grow-1" style={{ minWidth: 220 }}>
-          <div className="row g-2">
-            <div className="col-md-4">
-              <Metric label="Workspaces" used={u.workspaces.used} limit={u.workspaces.limit} />
-            </div>
-            <div className="col-md-4">
-              <Metric label="Contacts" used={u.contacts.used} limit={u.contacts.limit} />
-            </div>
-            <div className="col-md-4">
-              <Metric label={emailLabel} used={emailsUsed} limit={emailsLimit} />
-            </div>
-          </div>
+        <div className="plan-strip__metrics">
+          <Metric label="Workspaces" used={u.workspaces.used} limit={u.workspaces.limit} />
+          <Metric label="Contacts" used={u.contacts.used} limit={u.contacts.limit} />
+          <Metric label={emailLabel} used={emailsUsed} limit={emailsLimit} />
         </div>
-        <button type="button" className="btn btn-outline-secondary btn-sm" onClick={onManage}>
+        <button type="button" className="btn btn-outline-secondary btn-sm plan-strip__link" onClick={onManage}>
           Plan & usage <i className="bi bi-chevron-right" />
         </button>
       </div>
-      {showPaygNudge && (
-        <Callout theme="warning" title="Email quota">
-          <div className="d-flex flex-wrap align-items-center justify-content-between gap-2">
-            <span>You’ve used 80%+ of your included emails. Enable Pay-As-You-Go to keep sending past your quota.</span>
-            <div className="d-flex align-items-center gap-2">
-              <Link to="/usage#payg" className="btn btn-warning btn-sm">Enable PAYG</Link>
-              <button type="button" className="btn btn-outline-secondary btn-sm" onClick={dismissNudge} aria-label="Dismiss">
-                ×
-              </button>
-            </div>
-          </div>
-        </Callout>
-      )}
     </div>
   );
 };
@@ -611,9 +645,9 @@ const Metric = ({ label, used, limit }) => {
   const warn = !unlimited && pct >= 80 && !danger;
   const theme = danger ? 'danger' : warn ? 'warning' : unlimited ? 'success' : 'primary';
   return (
-    <div>
+    <div className="plan-strip__metric">
       <div className="d-flex justify-content-between small mb-1">
-        <span className="text-body-secondary text-uppercase fw-semibold" style={{ fontSize: 11 }}>{label}</span>
+        <span className="plan-strip__metric-label">{label}</span>
         <span className={danger ? 'text-danger' : ''} style={{ fontVariantNumeric: 'tabular-nums' }}>
           {used.toLocaleString()}/{unlimited ? '∞' : cap.toLocaleString()}
         </span>

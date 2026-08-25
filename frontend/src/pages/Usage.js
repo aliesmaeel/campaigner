@@ -216,7 +216,7 @@ export default function Usage() {
             <InfoBox
               title={`${u.contacts.used.toLocaleString()}${u.contacts.limit == null ? '' : ` / ${u.contacts.limit.toLocaleString()}`}`}
               text="Contacts"
-              theme="info"
+              theme="primary"
               icon="bi-person-lines-fill"
               progress={u.contacts.limit == null ? undefined : Math.min(100, Math.round((u.contacts.used / Math.max(u.contacts.limit, 1)) * 100))}
             />

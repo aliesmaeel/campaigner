@@ -3,9 +3,10 @@ import { Link } from 'react-router-dom';
 
 /**
  * Banner shown when workspace sending domain is not verified.
+ * Hidden while status is still loading so verified workspaces do not flash this warning.
  */
 export default function SendingDomainBanner({ status, compact }) {
-  if (status?.verified) {
+  if (!status || status.verified) {
     return null;
   }
 
@@ -29,7 +30,7 @@ export default function SendingDomainBanner({ status, compact }) {
             ? `Domain ${domain} is ${verificationStatus === 'pending' ? 'pending verification' : 'not verified yet'}.`
             : 'Set up your sending domain before you can send campaigns.'}
           {' '}
-          <Link to={setupPath} style={{ color: '#2563eb', fontWeight: 600 }}>
+          <Link to={setupPath} style={{ color: 'var(--accent, #f09e2e)', fontWeight: 600 }}>
             Email setup →
           </Link>
         </span>

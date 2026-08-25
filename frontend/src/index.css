@@ -17,7 +17,12 @@ body:not(.layout-fixed) {
   text-rendering: optimizeLegibility;
 }
 
-h1, h2, h3, h4, h5, h6 {
+body:not(.layout-fixed) h1,
+body:not(.layout-fixed) h2,
+body:not(.layout-fixed) h3,
+body:not(.layout-fixed) h4,
+body:not(.layout-fixed) h5,
+body:not(.layout-fixed) h6 {
   font-family: 'Poppins', system-ui, -apple-system, sans-serif;
   font-weight: 600;
   letter-spacing: -0.01em;

@@ -30,8 +30,28 @@ export function isSendPath(path) {
   return path.includes('/campaigns') || path.includes('/newsletters') || path.includes('/test-emails');
 }
 
+export function isContactsPath(path) {
+  return /\/workspaces\/[^/]+\/(contacts|tags|segments|members)(\/|$)/.test(path);
+}
+
+export function isDesignPath(path) {
+  return /\/workspaces\/[^/]+\/(templates|pages)(\/|$)/.test(path);
+}
+
 export function isSettingsPath(path) {
   return path.startsWith('/email-setup') || path.includes('/integrations');
+}
+
+function navGroup({ icon, label, group, children, tourKey }) {
+  if (!children.length) return [];
+  return [{
+    icon,
+    label,
+    path: children[0].path,
+    tourKey,
+    group,
+    children,
+  }];
 }
 
 export function isNavItemActive(item, location, wsId) {
@@ -75,24 +95,59 @@ export function buildDashboardNav({
     ] : []),
   ] : [];
 
+  const contactsChildren = wsId ? [
+    ...(demoMode || can('contacts.read') ? [
+      { icon: 'bi-person-lines-fill', label: 'Contacts', path: `/workspaces/${wsId}/contacts`, tourKey: NAV_TOUR.Contacts },
+    ] : []),
+    ...(demoMode || can('tags.read') ? [
+      { icon: 'bi-tag', label: 'Tags', path: `/workspaces/${wsId}/tags` },
+    ] : []),
+    ...(demoMode || can('segments.read') ? [
+      { icon: 'bi-funnel', label: 'Segments', path: `/workspaces/${wsId}/segments` },
+    ] : []),
+    ...(demoMode || can('members.read') ? [
+      { icon: 'bi-person-badge', label: 'Members', path: `/workspaces/${wsId}/members` },
+    ] : []),
+  ] : [];
+
+  const designChildren = wsId ? [
+    ...(demoMode || can('templates.read') ? [
+      { icon: 'bi-layout-text-window', label: 'Templates', path: `/workspaces/${wsId}/templates`, tourKey: NAV_TOUR.Templates },
+    ] : []),
+    ...(demoMode || canAny('pages.read', 'pages.write', 'pages.delete') ? [
+      { icon: 'bi-globe', label: 'Pages', path: `/workspaces/${wsId}/pages` },
+    ] : []),
+  ] : [];
+
+  const contactsGroup = navGroup({
+    icon: 'bi-people',
+    label: 'Contacts',
+    group: 'contacts',
+    tourKey: NAV_TOUR.Contacts,
+    children: contactsChildren,
+  });
+  const sendGroup = navGroup({
+    icon: 'bi-send',
+    label: 'Send',
+    group: 'send',
+    tourKey: NAV_TOUR.Campaigns,
+    children: sendChildren,
+  });
+  const designGroup = navGroup({
+    icon: 'bi-palette',
+    label: 'Design',
+    group: 'design',
+    tourKey: NAV_TOUR.Templates,
+    children: designChildren,
+  });
+
   if (demoMode) {
     return [
       ...(wsId ? [
-        { icon: 'bi-person-lines-fill', label: 'Contacts', path: `/workspaces/${wsId}/contacts`, tourKey: NAV_TOUR.Contacts },
-        { icon: 'bi-tag', label: 'Tags', path: `/workspaces/${wsId}/tags` },
-        { icon: 'bi-funnel', label: 'Segments', path: `/workspaces/${wsId}/segments` },
-        {
-          icon: 'bi-send',
-          label: 'Send',
-          path: `/workspaces/${wsId}/campaigns`,
-          tourKey: NAV_TOUR.Campaigns,
-          group: 'send',
-          children: sendChildren,
-        },
+        ...contactsGroup,
+        ...sendGroup,
         { icon: 'bi-graph-up', label: 'Reports', path: `/workspaces/${wsId}/reports${sentCampaignId ? `/${sentCampaignId}` : ''}` },
-        { icon: 'bi-palette', label: 'Templates', path: `/workspaces/${wsId}/templates`, tourKey: NAV_TOUR.Templates },
-        { icon: 'bi-globe', label: 'Pages', path: `/workspaces/${wsId}/pages` },
-        { icon: 'bi-people', label: 'Members', path: `/workspaces/${wsId}/members` },
+        ...designGroup,
       ] : []),
       { icon: 'bi-bar-chart', label: 'Plan & usage', path: '/usage' },
       ...(settingsChildren.length > 0 ? [{
@@ -107,41 +162,18 @@ export function buildDashboardNav({
   }
 
   if (isSalesOnly) {
-    return [{ icon: 'bi-handshake', label: 'Sales', path: '/sales' }];
+    return [{ icon: 'bi-briefcase', label: 'Sales', path: '/sales' }];
   }
 
   return [
     { icon: 'bi-building', label: 'Workspaces', path: '/workspaces' },
     ...(wsId ? [
-      ...(can('contacts.read') ? [
-        { icon: 'bi-person-lines-fill', label: 'Contacts', path: `/workspaces/${wsId}/contacts`, tourKey: NAV_TOUR.Contacts },
-      ] : []),
-      ...(can('tags.read') ? [
-        { icon: 'bi-tag', label: 'Tags', path: `/workspaces/${wsId}/tags` },
-      ] : []),
-      ...(can('segments.read') ? [
-        { icon: 'bi-funnel', label: 'Segments', path: `/workspaces/${wsId}/segments` },
-      ] : []),
-      ...(sendChildren.length > 0 ? [{
-        icon: 'bi-send',
-        label: 'Send',
-        path: `/workspaces/${wsId}/campaigns`,
-        tourKey: NAV_TOUR.Campaigns,
-        group: 'send',
-        children: sendChildren,
-      }] : []),
+      ...contactsGroup,
+      ...sendGroup,
       ...(can('reports.read') ? [
         { icon: 'bi-graph-up', label: 'Reports', path: `/workspaces/${wsId}/reports` },
       ] : []),
-      ...(can('templates.read') ? [
-        { icon: 'bi-palette', label: 'Templates', path: `/workspaces/${wsId}/templates`, tourKey: NAV_TOUR.Templates },
-      ] : []),
-      ...(canAny('pages.read', 'pages.write', 'pages.delete') ? [
-        { icon: 'bi-globe', label: 'Pages', path: `/workspaces/${wsId}/pages` },
-      ] : []),
-      ...(can('members.read') ? [
-        { icon: 'bi-people', label: 'Members', path: `/workspaces/${wsId}/members` },
-      ] : []),
+      ...designGroup,
     ] : []),
     ...(canAny('usage.read', 'billing.read') ? [
       { icon: 'bi-bar-chart', label: 'Plan & usage', path: '/usage' },
@@ -158,7 +190,7 @@ export function buildDashboardNav({
       ],
     }] : []),
     ...(user?.is_sales ? [
-      { icon: 'bi-handshake', label: 'Sales', path: '/sales' },
+      { icon: 'bi-briefcase', label: 'Sales', path: '/sales' },
     ] : []),
     ...(settingsChildren.length > 0 ? [{
       icon: 'bi-gear',
@@ -179,7 +211,7 @@ export function buildDashboardNav({
         { icon: 'bi-envelope', label: 'Contact', path: '/admin/contacts/contact' },
         { icon: 'bi-file-earmark-text', label: 'Proposal', path: '/admin/contacts/proposal' },
         { icon: 'bi-search', label: 'SEO', path: '/admin/marketing/seo' },
-        { icon: 'bi-handshake', label: 'Sales', path: '/admin/sales' },
+        { icon: 'bi-briefcase', label: 'Sales', path: '/admin/sales' },
         { icon: 'bi-cash-stack', label: 'Billing & Finance', path: '/admin/billing' },
       ],
     }] : []),

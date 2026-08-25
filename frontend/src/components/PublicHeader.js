@@ -1,7 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { FaBars, FaTimes, FaSun, FaMoon } from 'react-icons/fa';
-import { SITE_NAME } from '../constants/site';
 import { useTheme } from '../hooks/useTheme';
 import BrandLogo from './BrandLogo';
 import PublicAssistant from './PublicAssistant';
@@ -67,8 +66,7 @@ export default function PublicHeader({ minimal = false }) {
 
       <div className="public-header__bar" style={S.bar}>
         <Link to="/" className="public-header__logo" style={S.logo} onClick={closeMenu}>
-          <BrandLogo size={46} />
-          {SITE_NAME}
+          <BrandLogo size={42} />
         </Link>
 
         <nav className="public-header__desktop" aria-label="Primary">
@@ -224,6 +222,9 @@ const headerCss = `
   .public-header__logo img {
     background: transparent;
     object-fit: contain;
+    height: 42px;
+    width: auto;
+    max-width: min(200px, 52vw);
   }
   .public-header__desktop {
     display: none;

@@ -127,7 +127,7 @@ export default function SalesDashboard() {
             <InfoBox title={String(data?.active_customers_count ?? 0)} text="Active subscribed" theme="success" icon="bi-person-check" />
           </div>
           <div className="col-lg-4 col-6">
-            <InfoBox title={money(data?.monthly_revenue_cents)} text="Monthly revenue" theme="info" icon="bi-currency-dollar" />
+            <InfoBox title={money(data?.monthly_revenue_cents)} text="Monthly revenue" theme="primary" icon="bi-currency-dollar" />
           </div>
           <div className="col-lg-6 col-6">
             <InfoBox title={money(data?.commission_pending_cents)} text="Pending commission" theme="warning" icon="bi-clock" />

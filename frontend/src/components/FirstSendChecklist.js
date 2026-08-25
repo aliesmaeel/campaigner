@@ -137,7 +137,7 @@ const css = `
 }
 .first-send-checklist__fill {
   height: 100%;
-  background: #2563eb;
+  background: var(--accent, #f09e2e);
   transition: width 0.25s ease;
 }
 .first-send-checklist__steps {
@@ -159,7 +159,7 @@ const css = `
   text-decoration: line-through;
 }
 .first-send-checklist__steps a {
-  color: #2563eb;
+  color: var(--accent, #f09e2e);
   font-weight: 600;
   text-decoration: none;
 }

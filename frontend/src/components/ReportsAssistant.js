@@ -298,8 +298,8 @@ export default function ReportsAssistant({ workspaceId, workspaceName, enabled, 
                 {readOnlyDemo
                   ? 'Demo preview · sign up to use the assistant'
                   : workspaceName
-                    ? `Using “${workspaceName}” · billing, how-tos, reports`
-                    : 'Uses this workspace · billing, how-tos, reports'}
+                    ? `Workspace “${workspaceName}”`
+                    : 'Uses the current workspace'}
               </span>
             </h3>
             <div className="card-tools">

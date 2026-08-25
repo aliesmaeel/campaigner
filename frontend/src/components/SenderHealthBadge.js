@@ -61,7 +61,7 @@ export default function SenderHealthBadge({ enabled = true }) {
       aria-label={title}
     >
       <span className="topbar__sender-health-dot" style={{ background: color }} aria-hidden />
-      <span className="topbar__sender-health-label">Sender health</span>
+      <span className="topbar__sender-health-label">Health</span>
       <span className="topbar__sender-health-score" style={{ color }}>{latest.score}</span>
     </button>
   );

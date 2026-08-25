@@ -3288,7 +3288,7 @@ html[data-bs-theme="dark"] { color-scheme: dark; }
   width: 40px; height: 40px; border-radius: 10px;
   background: var(--ws-icon-bg);
   display: flex; align-items: center; justify-content: center;
-  color: var(--accent); font-size: 18px;
+  color: gray; font-size: 18px;
 }
 
 .ws-card__name { font-size: 16px; font-weight: 700; color: var(--text-primary); margin: 0; }

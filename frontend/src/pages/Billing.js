@@ -167,7 +167,7 @@ export default function Billing() {
                 style={{
                   padding: '8px 14px',
                   borderRadius: 8,
-                  border: billingInterval === iv ? '2px solid var(--accent, #2563EB)' : '1px solid var(--border)',
+                  border: billingInterval === iv ? '2px solid var(--sc-blue, #2563EB)' : '1px solid var(--border)',
                   background: billingInterval === iv ? 'rgba(37,99,235,0.08)' : 'transparent',
                   fontWeight: billingInterval === iv ? 700 : 500,
                   cursor: 'pointer',
@@ -353,17 +353,17 @@ const S = {
     width: 'auto',
   },
   planCardActive: {
-    border: '2px solid var(--accent, #2563EB)',
+    border: '2px solid var(--sc-blue, #2563EB)',
     boxShadow: '0 12px 30px rgba(37,99,235,0.18)',
     transform: 'translateY(-2px)',
   },
   planCardFeatured: {
-    border: '2px solid var(--accent, #2563EB)',
+    border: '2px solid var(--sc-blue, #2563EB)',
     boxShadow: '0 12px 30px rgba(37,99,235,0.18)',
   },
   featuredTag: {
     position: 'absolute', top: -12, left: '50%', transform: 'translateX(-50%)',
-    background: 'var(--accent, #2563EB)', color: '#fff',
+    background: 'var(--sc-blue, #2563EB)', color: '#fff',
     padding: '4px 12px', borderRadius: 999, fontSize: 11, fontWeight: 700, letterSpacing: 0.4,
     whiteSpace: 'nowrap',
   },
@@ -385,9 +385,9 @@ const S = {
   planDesc: { fontSize: 13, color: 'var(--text-muted)', marginBottom: 12, lineHeight: 1.5 },
   featureList: { listStyle: 'none', padding: 0, margin: '0 0 8px 0', display: 'flex', flexDirection: 'column', gap: 6 },
   featureItem: { fontSize: 13, display: 'flex', alignItems: 'center', gap: 8, lineHeight: 1.3 },
-  checkIcon: { color: 'var(--accent, #2563EB)', fontSize: 11, flexShrink: 0 },
+  checkIcon: { color: 'var(--sc-blue, #2563EB)', fontSize: 11, flexShrink: 0 },
   selectedTag: {
-    marginTop: 12, alignSelf: 'flex-start', fontSize: 12, fontWeight: 600, color: 'var(--accent, #2563EB)',
+    marginTop: 12, alignSelf: 'flex-start', fontSize: 12, fontWeight: 600, color: 'var(--sc-blue, #2563EB)',
     display: 'inline-flex', alignItems: 'center', gap: 6,
   },
 
