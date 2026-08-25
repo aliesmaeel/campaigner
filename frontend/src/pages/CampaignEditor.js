@@ -511,6 +511,7 @@ export default function CampaignEditor() {
             initialHtml={editorInit.html}
             initialJson={editorInit.json || null}
             subject={details.subject}
+            subTitle={details.name}
             onSave={viewOnly ? undefined : handleDesignSave}
             onSaveTemplate={viewOnly ? undefined : handleSaveTemplate}
             workspaceId={workspaceId}
@@ -1361,6 +1362,7 @@ export default function CampaignEditor() {
         onClose={() => setImportHtmlOpen(false)}
         onImport={handleHtmlImport}
         subject={details.subject}
+        subTitle={details.name}
       />
     </Layout>
   );

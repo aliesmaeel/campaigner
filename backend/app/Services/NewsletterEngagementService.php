@@ -6,16 +6,19 @@ use App\Models\EmailEngagementEvent;
 use App\Models\EmailSend;
 use App\Models\Newsletter;
 use App\Models\NewsletterRun;
+use App\Support\ReportPeriod;
 
 class NewsletterEngagementService
 {
-    public function engagement(Newsletter $newsletter): array
+    public function engagement(Newsletter $newsletter, ?ReportPeriod $period = null): array
     {
-        $runs = $this->sentRuns($newsletter);
+        $period = $period ?? ReportPeriod::unbounded();
+        $runs = $this->sentRuns($newsletter, $period);
 
         return [
-            'summary' => $this->summary($newsletter, $runs),
-            'runs'    => $this->runs($runs),
+            'summary' => $this->summary($newsletter, $runs, $period),
+            'runs'    => $this->runs($runs, $period),
+            'period'  => $period->toArray(),
         ];
     }
 
@@ -24,22 +27,26 @@ class NewsletterEngagementService
      *
      * @return \Illuminate\Support\Collection<int, NewsletterRun>
      */
-    private function sentRuns(Newsletter $newsletter): \Illuminate\Support\Collection
+    private function sentRuns(Newsletter $newsletter, ?ReportPeriod $period = null): \Illuminate\Support\Collection
     {
-        return NewsletterRun::query()
+        $query = NewsletterRun::query()
             ->where('newsletter_id', $newsletter->id)
-            ->whereNotNull('sent_at')
+            ->whereNotNull('sent_at');
+        $period?->constrainColumn($query, 'sent_at');
+
+        return $query
             ->orderByDesc('sent_at')
             ->get();
     }
 
     /**
-     * Lifetime totals aggregated across every run of the newsletter.
+     * Totals for the selected runs (lifetime, or a date window when a period is set).
      *
      * @param \Illuminate\Support\Collection<int, NewsletterRun> $runs
      */
-    private function summary(Newsletter $newsletter, \Illuminate\Support\Collection $runs): array
+    private function summary(Newsletter $newsletter, \Illuminate\Support\Collection $runs, ?ReportPeriod $period = null): array
     {
+        $period = $period ?? ReportPeriod::unbounded();
         $ids = $runs->pluck('id')->all();
 
         $rate = static fn (int|float $num, int|float $den): float => $den > 0
@@ -74,6 +81,8 @@ class NewsletterEngagementService
 
         $sends = EmailSend::where('sendable_type', 'newsletter_run')->whereIn('sendable_id', $ids);
         $base  = EmailEngagementEvent::where('sendable_type', 'newsletter_run')->whereIn('sendable_id', $ids);
+        $period->constrainSends($sends);
+        $period->constrainOccurredAt($base);
 
         $bounced    = (clone $sends)->where('status', 'bounced')->count();
         $complained = (clone $sends)->where('status', 'complained')->count();
@@ -88,9 +97,16 @@ class NewsletterEngagementService
         $unsubscribes = (clone $base)->where('event_type', 'unsubscribe')->count();
         $spamReports  = (clone $base)->where('event_type', 'spam_report')->count();
 
+        $recipients = (int) $runs->sum('total_recipients');
+        $sent = (int) $runs->sum('sent_count');
+        if ($period->isBounded()) {
+            $recipients = (clone $sends)->count();
+            $sent = (clone $sends)->whereNotNull('sent_at')->count();
+        }
+
         return [
-            'recipients'         => (int) $runs->sum('total_recipients'),
-            'sent'               => (int) $runs->sum('sent_count'),
+            'recipients'         => $recipients,
+            'sent'               => $sent,
             'delivered'          => $delivered,
             'failed'             => $failed,
             'bounced'            => $bounced,
@@ -119,8 +135,9 @@ class NewsletterEngagementService
      * @param \Illuminate\Support\Collection<int, NewsletterRun> $runs
      * @return list<array<string, mixed>>
      */
-    private function runs(\Illuminate\Support\Collection $runs): array
+    private function runs(\Illuminate\Support\Collection $runs, ?ReportPeriod $period = null): array
     {
+        $period = $period ?? ReportPeriod::unbounded();
         $ids = $runs->pluck('id')->all();
         if (empty($ids)) {
             return [];
@@ -130,30 +147,38 @@ class NewsletterEngagementService
             ? round(100 * $num / $den, 2)
             : 0.0;
 
-        $delivered = EmailSend::where('sendable_type', 'newsletter_run')
+        $deliveredQuery = EmailSend::where('sendable_type', 'newsletter_run')
             ->whereIn('sendable_id', $ids)
-            ->where('status', 'sent')
+            ->where('status', 'sent');
+        $period->constrainSends($deliveredQuery);
+        $delivered = $deliveredQuery
             ->selectRaw('sendable_id, COUNT(*) as c')
             ->groupBy('sendable_id')
             ->pluck('c', 'sendable_id');
 
-        $uniqueOpens = EmailEngagementEvent::where('sendable_type', 'newsletter_run')
+        $uniqueOpensQuery = EmailEngagementEvent::where('sendable_type', 'newsletter_run')
             ->whereIn('sendable_id', $ids)
-            ->where('event_type', 'open')
+            ->where('event_type', 'open');
+        $period->constrainOccurredAt($uniqueOpensQuery);
+        $uniqueOpens = $uniqueOpensQuery
             ->selectRaw('sendable_id, COUNT(DISTINCT email) as c')
             ->groupBy('sendable_id')
             ->pluck('c', 'sendable_id');
 
-        $uniqueClicks = EmailEngagementEvent::where('sendable_type', 'newsletter_run')
+        $uniqueClicksQuery = EmailEngagementEvent::where('sendable_type', 'newsletter_run')
             ->whereIn('sendable_id', $ids)
-            ->where('event_type', 'click')
+            ->where('event_type', 'click');
+        $period->constrainOccurredAt($uniqueClicksQuery);
+        $uniqueClicks = $uniqueClicksQuery
             ->selectRaw('sendable_id, COUNT(DISTINCT email) as c')
             ->groupBy('sendable_id')
             ->pluck('c', 'sendable_id');
 
-        $unsubscribes = EmailEngagementEvent::where('sendable_type', 'newsletter_run')
+        $unsubscribesQuery = EmailEngagementEvent::where('sendable_type', 'newsletter_run')
             ->whereIn('sendable_id', $ids)
-            ->where('event_type', 'unsubscribe')
+            ->where('event_type', 'unsubscribe');
+        $period->constrainOccurredAt($unsubscribesQuery);
+        $unsubscribes = $unsubscribesQuery
             ->selectRaw('sendable_id, COUNT(*) as c')
             ->groupBy('sendable_id')
             ->pluck('c', 'sendable_id');

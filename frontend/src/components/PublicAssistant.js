@@ -5,6 +5,7 @@ import { Link } from 'react-router-dom';
 import { FaComments, FaTimes, FaPaperPlane, FaSpinner, FaTrash } from 'react-icons/fa';
 import { API_BASE } from '../config';
 import { SITE_NAME } from '../constants/site';
+import { useTheme } from '../hooks/useTheme';
 
 const STORAGE_KEY = 'public_assistant_chat';
 
@@ -56,7 +57,7 @@ function toAppPath(path) {
 }
 
 const LINK_STYLE = {
-  color: '#2563eb',
+  color: 'var(--chip-color, #2563eb)',
   fontWeight: 600,
   textDecoration: 'underline',
   textUnderlineOffset: 2,
@@ -126,9 +127,9 @@ function formatLinks(links) {
         const chipStyle = {
           fontSize: 12,
           fontWeight: 600,
-          color: '#2563eb',
-          background: 'color-mix(in srgb, #2563eb 8%, transparent)',
-          border: '1px solid color-mix(in srgb, #2563eb 28%, transparent)',
+          color: 'var(--chip-color, #2563eb)',
+          background: 'color-mix(in srgb, var(--chip-color, #2563eb) 12%, transparent)',
+          border: '1px solid color-mix(in srgb, var(--chip-color, #2563eb) 28%, transparent)',
           borderRadius: 8,
           padding: '8px 10px',
           textDecoration: 'none',
@@ -164,6 +165,7 @@ function formatLinks(links) {
  * Floating marketing-site assistant — general product Q&A (no auth).
  */
 export default function PublicAssistant() {
+  const { isDark } = useTheme();
   const initial = loadChat();
   const [open, setOpen] = useState(initial.open);
   const [question, setQuestion] = useState(initial.question);
@@ -222,6 +224,7 @@ export default function PublicAssistant() {
 
   const ui = (
     <div
+      className={`public-assistant${isDark ? ' theme-dark' : ''}`}
       style={{
         position: 'fixed',
         right: 20,
@@ -237,16 +240,13 @@ export default function PublicAssistant() {
         <div
           role="dialog"
           aria-label={`${SITE_NAME} assistant`}
+          className="public-assistant__panel"
           style={{
             width: 'min(380px, calc(100vw - 32px))',
             height: 'min(520px, calc(100vh - 100px))',
             display: 'flex',
             flexDirection: 'column',
-            background: 'var(--bg-dropdown, var(--pub-card-bg, #ffffff))',
-            color: 'var(--text-primary, var(--pub-text, #0f172a))',
-            border: '1px solid var(--border, var(--pub-border, #e2e8f0))',
             borderRadius: 16,
-            boxShadow: '0 12px 40px rgba(15, 23, 42, 0.22)',
             overflow: 'hidden',
           }}
         >
@@ -269,21 +269,19 @@ export default function PublicAssistant() {
             <div style={{ display: 'inline-flex', gap: 6 }}>
               <button
                 type="button"
-                className="btn btn--secondary btn--sm"
+                className="btn btn--secondary btn--sm public-assistant__icon-btn"
                 onClick={resetConversation}
                 disabled={busy || (messages.length === 0 && !question)}
                 aria-label="Reset conversation"
                 title="Reset conversation"
-                style={{ padding: '6px 8px' }}
               >
                 <FaTrash />
               </button>
               <button
                 type="button"
-                className="btn btn--secondary btn--sm"
+                className="btn btn--secondary btn--sm public-assistant__icon-btn"
                 onClick={() => setOpen(false)}
                 aria-label="Close assistant"
-                style={{ padding: '6px 8px' }}
               >
                 <FaTimes />
               </button>
@@ -317,10 +315,10 @@ export default function PublicAssistant() {
                     <button
                       key={ex}
                       type="button"
-                      className="btn btn--secondary btn--sm"
+                      className="btn btn--secondary btn--sm public-assistant__example"
                       disabled={busy}
                       onClick={() => ask(ex)}
-                      style={{ fontSize: 12, textAlign: 'left', justifyContent: 'flex-start' }}
+                      style={{ fontSize: 12, textAlign: 'left', justifyContent: 'flex-start', whiteSpace: 'normal' }}
                     >
                       {ex}
                     </button>
@@ -337,8 +335,8 @@ export default function PublicAssistant() {
                     padding: '10px 12px',
                     borderRadius: 12,
                     background: m.role === 'user'
-                      ? 'color-mix(in srgb, #2563eb 12%, var(--bg-dropdown, #ffffff))'
-                      : 'color-mix(in srgb, #64748b 10%, var(--bg-dropdown, #ffffff))',
+                      ? 'color-mix(in srgb, #2563eb 18%, var(--bg-dropdown, #ffffff))'
+                      : 'color-mix(in srgb, #64748b 14%, var(--bg-dropdown, #ffffff))',
                     border: '1px solid var(--border, var(--pub-border, #e2e8f0))',
                     fontSize: 13,
                     lineHeight: 1.5,

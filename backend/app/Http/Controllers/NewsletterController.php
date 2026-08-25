@@ -16,6 +16,7 @@ use App\Services\NewsletterEngagementService;
 use App\Services\Rss\NewsletterRssService;
 use App\Services\Rss\RssFeedException;
 use App\Support\NewsletterScheduler;
+use App\Support\ReportPeriod;
 use App\Support\WorkspaceSending;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -290,21 +291,21 @@ class NewsletterController extends Controller
         ]);
     }
 
-    public function engagement(Workspace $workspace, Newsletter $newsletter, NewsletterEngagementService $engagement): JsonResponse
+    public function engagement(Request $request, Workspace $workspace, Newsletter $newsletter, NewsletterEngagementService $engagement): JsonResponse
     {
         $this->authorizeWorkspace($workspace, 'reports.read');
         $this->authorizeNewsletter($workspace, $newsletter);
 
-        return response()->json($engagement->engagement($newsletter));
+        return response()->json($engagement->engagement($newsletter, ReportPeriod::fromRequest($request)));
     }
 
-    public function runEngagement(Workspace $workspace, Newsletter $newsletter, NewsletterRun $run, CampaignEngagementService $engagement): JsonResponse
+    public function runEngagement(Request $request, Workspace $workspace, Newsletter $newsletter, NewsletterRun $run, CampaignEngagementService $engagement): JsonResponse
     {
         $this->authorizeWorkspace($workspace, 'reports.read');
         $this->authorizeNewsletter($workspace, $newsletter);
         $this->authorizeRun($newsletter, $run);
 
-        return response()->json($engagement->engagement($run));
+        return response()->json($engagement->engagement($run, ReportPeriod::fromRequest($request)));
     }
 
     public function runEngagementExport(Request $request, Workspace $workspace, Newsletter $newsletter, NewsletterRun $run, CampaignEngagementService $engagement): StreamedResponse
@@ -313,23 +314,24 @@ class NewsletterController extends Controller
         $this->authorizeNewsletter($workspace, $newsletter);
         $this->authorizeRun($newsletter, $run);
 
-        $validated = $request->validate([
+        $validated = $request->validate(array_merge(ReportPeriod::rules(), [
             'type'     => 'required|in:opens,clicks,unsubscribes,spam_reports,failed,bounced',
             'link_url' => 'nullable|string|max:2048',
-        ]);
+        ]));
 
         $type    = $validated['type'];
         $linkUrl = $validated['link_url'] ?? null;
+        $period  = ReportPeriod::parse($validated['from'] ?? null, $validated['to'] ?? null);
 
         $filename = $engagement->exportFilename($run, $type, $linkUrl);
 
         return response()->streamDownload(
-            function () use ($engagement, $run, $type, $linkUrl) {
+            function () use ($engagement, $run, $type, $linkUrl, $period) {
                 $handle = fopen('php://output', 'w');
                 if ($handle === false) {
                     return;
                 }
-                $engagement->streamExport($run, $type, $handle, $linkUrl);
+                $engagement->streamExport($run, $type, $handle, $linkUrl, $period);
                 fclose($handle);
             },
             $filename,

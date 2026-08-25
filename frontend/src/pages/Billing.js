@@ -153,7 +153,7 @@ export default function Billing() {
         {error && <Banner type="error" text={error} />}
 
         {/* Plan picker */}
-        <div className="camp-card">
+        <div className="camp-card camp-card--full">
           <h3 className="camp-card__title">
             {isActive ? 'Change your plan' : 'Choose a plan'}
           </h3>
@@ -167,7 +167,7 @@ export default function Billing() {
                 style={{
                   padding: '8px 14px',
                   borderRadius: 8,
-                  border: billingInterval === iv ? '2px solid var(--accent, #2563EB)' : '1px solid var(--border)',
+                  border: billingInterval === iv ? '2px solid var(--sc-blue, #2563EB)' : '1px solid var(--border)',
                   background: billingInterval === iv ? 'rgba(37,99,235,0.08)' : 'transparent',
                   fontWeight: billingInterval === iv ? 700 : 500,
                   cursor: 'pointer',
@@ -189,7 +189,7 @@ export default function Billing() {
               No plans are available right now. Please check back soon.
             </div>
           ) : (
-            <div style={S.planGrid}>
+            <div className="billing-plan-grid">
               {plans.map(p => {
                 const active = p.slug === selectedPlanSlug;
                 const isCurrent = isActive && currentPlan?.id === p.id;
@@ -252,7 +252,7 @@ export default function Billing() {
         </div>
 
         {/* Confirm & action */}
-        <div className="camp-card">
+        <div className="camp-card camp-card--full">
           <h3 className="camp-card__title">
             {!isActive ? 'Confirm & subscribe' : isUpgrade ? 'Upgrade now' : isDowngrade ? 'Schedule downgrade' : 'Change plan'}
           </h3>
@@ -318,7 +318,7 @@ const Banner = ({ type, text }) => (
 /* ---------- styles ---------- */
 
 const S = {
-  page: { maxWidth: 960, margin: '0 auto', display: 'flex', flexDirection: 'column', gap: 16 },
+  page: { width: '100%', display: 'flex', flexDirection: 'column', gap: 16 },
   eyebrow: { fontSize: 11, color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: 0.5, fontWeight: 600 },
 
   bannerInfo: {
@@ -343,26 +343,27 @@ const S = {
   },
   creditValue: { fontSize: 22, fontWeight: 700, color: '#059669', marginTop: 2, fontVariantNumeric: 'tabular-nums' },
 
-  planGrid: { display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: 14 },
   planCard: {
-    display: 'flex', flexDirection: 'column', textAlign: 'left',
+    display: 'flex', flexDirection: 'column', alignItems: 'flex-start', justifyContent: 'flex-start',
+    textAlign: 'left',
     padding: 20, borderRadius: 14, position: 'relative',
     border: '1px solid var(--border)',
     background: 'var(--bg-surface)', color: 'var(--text-primary)', font: 'inherit',
     transition: 'transform 120ms, box-shadow 120ms, border-color 120ms',
+    width: 'auto',
   },
   planCardActive: {
-    border: '2px solid var(--accent, #2563EB)',
+    border: '2px solid var(--sc-blue, #2563EB)',
     boxShadow: '0 12px 30px rgba(37,99,235,0.18)',
     transform: 'translateY(-2px)',
   },
   planCardFeatured: {
-    border: '2px solid var(--accent, #2563EB)',
+    border: '2px solid var(--sc-blue, #2563EB)',
     boxShadow: '0 12px 30px rgba(37,99,235,0.18)',
   },
   featuredTag: {
     position: 'absolute', top: -12, left: '50%', transform: 'translateX(-50%)',
-    background: 'var(--accent, #2563EB)', color: '#fff',
+    background: 'var(--sc-blue, #2563EB)', color: '#fff',
     padding: '4px 12px', borderRadius: 999, fontSize: 11, fontWeight: 700, letterSpacing: 0.4,
     whiteSpace: 'nowrap',
   },
@@ -384,9 +385,9 @@ const S = {
   planDesc: { fontSize: 13, color: 'var(--text-muted)', marginBottom: 12, lineHeight: 1.5 },
   featureList: { listStyle: 'none', padding: 0, margin: '0 0 8px 0', display: 'flex', flexDirection: 'column', gap: 6 },
   featureItem: { fontSize: 13, display: 'flex', alignItems: 'center', gap: 8, lineHeight: 1.3 },
-  checkIcon: { color: 'var(--accent, #2563EB)', fontSize: 11, flexShrink: 0 },
+  checkIcon: { color: 'var(--sc-blue, #2563EB)', fontSize: 11, flexShrink: 0 },
   selectedTag: {
-    marginTop: 12, alignSelf: 'flex-start', fontSize: 12, fontWeight: 600, color: 'var(--accent, #2563EB)',
+    marginTop: 12, alignSelf: 'flex-start', fontSize: 12, fontWeight: 600, color: 'var(--sc-blue, #2563EB)',
     display: 'inline-flex', alignItems: 'center', gap: 6,
   },
 

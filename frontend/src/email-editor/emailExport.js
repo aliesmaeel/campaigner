@@ -30,14 +30,14 @@ export function parseContentJson(json) {
   }
 }
 
-export function resolveInitialEditorData({ html, json, subject = '' }) {
+export function resolveInitialEditorData({ html, json, subject = '', subTitle = '' }) {
   const parsed = parseContentJson(json);
 
   if (isEasyEmailTemplate(parsed)) {
     return {
       data: {
-        subject: parsed.subject ?? subject ?? '',
-        subTitle: parsed.subTitle ?? '',
+        subject: subject || parsed.subject || '',
+        subTitle: subTitle || parsed.subTitle || '',
         content: parsed.content,
       },
       legacyMode: false,
@@ -45,7 +45,7 @@ export function resolveInitialEditorData({ html, json, subject = '' }) {
   }
 
   const legacyMode = Boolean(html) && (isGrapesJsProject(parsed) || !parsed);
-  const data = createBlankTemplate(subject);
+  const data = createBlankTemplate(subject, subTitle);
 
   if (legacyMode) {
     return { data, legacyMode: true, legacyHtml: html };

@@ -321,6 +321,8 @@ Route::middleware(['auth:sanctum', 'set.demo.context', 'demo.readonly'])->group(
     Route::post('workspaces/{workspace}/campaigns', [CampaignController::class, 'store']);
     Route::post('workspaces/{workspace}/campaigns/engagement/merge', [CampaignController::class, 'engagementMerge']);
     Route::post('workspaces/{workspace}/campaigns/engagement/merge/pdf', [CampaignController::class, 'engagementMergePdf']);
+    Route::get('workspaces/{workspace}/campaigns/engagement/period', [CampaignController::class, 'engagementPeriod']);
+    Route::get('workspaces/{workspace}/campaigns/engagement/period/pdf', [CampaignController::class, 'engagementPeriodPdf']);
     Route::get('workspaces/{workspace}/campaigns/{campaign}', [CampaignController::class, 'show']);
     Route::get('workspaces/{workspace}/campaigns/{campaign}/engagement', [CampaignController::class, 'engagement']);
     Route::get('workspaces/{workspace}/campaigns/{campaign}/engagement/export', [CampaignController::class, 'engagementExport']);
@@ -355,6 +357,8 @@ Route::middleware(['auth:sanctum', 'set.demo.context', 'demo.readonly'])->group(
     Route::get('workspaces/{workspace}/test-emails', [TestEmailController::class, 'index']);
     Route::post('workspaces/{workspace}/test-emails', [TestEmailController::class, 'store'])
         ->middleware('workspace.permission:test_emails.write');
+    Route::get('workspaces/{workspace}/test-emails/engagement/period', [TestEmailController::class, 'engagementPeriod']);
+    Route::get('workspaces/{workspace}/test-emails/engagement/period/pdf', [TestEmailController::class, 'engagementPeriodPdf']);
     Route::get('workspaces/{workspace}/test-emails/{campaign}', [TestEmailController::class, 'show']);
     Route::get('workspaces/{workspace}/test-emails/{campaign}/engagement', [TestEmailController::class, 'engagement']);
     Route::get('workspaces/{workspace}/test-emails/{campaign}/engagement/export', [TestEmailController::class, 'engagementExport']);

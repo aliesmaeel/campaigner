@@ -7,6 +7,7 @@ import {
 } from 'react-icons/fa';
 import Layout from '../components/Layout';
 import { isDemoMode } from '../utils/authToken';
+import { InfoBox, Callout, Card } from '../components/adminlte';
 import {
   currencySymbol,
   emailCapacitySentence,
@@ -152,7 +153,8 @@ export default function Usage() {
         {success && <Banner type="success">{success}</Banner>}
         {error && <Banner type="error">{error}</Banner>}
 
-        <div className="camp-card" style={S.planHero}>
+        <Card>
+          <div style={S.planHero}>
           <div>
             <div style={S.eyebrow}>Your plan</div>
             <div style={S.planTitle}>
@@ -195,15 +197,47 @@ export default function Usage() {
               </Link>
             )
           )}
+          </div>
+        </Card>
+
+        <div className="row mb-3">
+          <div className="col-lg-4 col-12">
+            <InfoBox
+              title={`${u.workspaces.used.toLocaleString()}${u.workspaces.limit == null ? '' : ` / ${u.workspaces.limit.toLocaleString()}`}`}
+              text="Workspaces"
+              theme="primary"
+              icon="bi-building"
+              progress={u.workspaces.limit == null ? undefined : Math.min(100, Math.round((u.workspaces.used / Math.max(u.workspaces.limit, 1)) * 100))}
+              url="/workspaces"
+              urlText="Manage"
+            />
+          </div>
+          <div className="col-lg-4 col-12">
+            <InfoBox
+              title={`${u.contacts.used.toLocaleString()}${u.contacts.limit == null ? '' : ` / ${u.contacts.limit.toLocaleString()}`}`}
+              text="Contacts"
+              theme="primary"
+              icon="bi-person-lines-fill"
+              progress={u.contacts.limit == null ? undefined : Math.min(100, Math.round((u.contacts.used / Math.max(u.contacts.limit, 1)) * 100))}
+            />
+          </div>
+          <div className="col-lg-4 col-12">
+            <InfoBox
+              title={`${emailQuota.used.toLocaleString()}${emailQuota.limit == null ? '' : ` / ${emailQuota.limit.toLocaleString()}`}`}
+              text={emailQuota.period === 'billing_period' ? 'Emails this period' : 'Emails this month'}
+              theme={emailQuota.at_limit_behavior === 'payg' ? 'warning' : 'success'}
+              icon="bi-envelope"
+              progress={emailQuota.limit == null ? undefined : Math.min(100, Math.round((emailQuota.used / Math.max(emailQuota.limit, 1)) * 100))}
+            />
+          </div>
         </div>
 
-        <div className="camp-card" style={S.answerCard}>
-          <div style={S.eyebrow}>Can I send more emails?</div>
-          <p style={S.answerText}>{capacityLine}</p>
-          <p style={{ margin: '8px 0 0', fontSize: 13, color: 'var(--text-muted)' }}>
+        <Callout theme="info" title="Can I send more emails?">
+          <p className="mb-1 fw-semibold">{capacityLine}</p>
+          <p className="mb-0 small text-body-secondary">
             Contacts and workspaces always stop at the plan limit. Only emails can continue past quota when PAYG is on.
           </p>
-        </div>
+        </Callout>
 
         <div style={S.cardGrid}>
           <UsageCard

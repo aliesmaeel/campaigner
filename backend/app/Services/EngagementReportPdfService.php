@@ -18,6 +18,7 @@ class EngagementReportPdfService
             'summary'    => $engagement['summary'] ?? [],
             'links'      => $engagement['links'] ?? [],
             'campaigns'  => $engagement['campaigns'] ?? [],
+            'period'     => $engagement['period'] ?? null,
             'generated'  => now()->toDayDateTimeString(),
         ])->render();
 

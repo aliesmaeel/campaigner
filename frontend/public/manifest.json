@@ -10,9 +10,9 @@
       "purpose": "any maskable"
     },
     {
-      "src": "logo-icon.svg",
-      "type": "image/svg+xml",
-      "sizes": "any",
+      "src": "logo-icon.png",
+      "type": "image/png",
+      "sizes": "512x512",
       "purpose": "any"
     }
   ],

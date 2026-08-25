@@ -65,7 +65,7 @@ const Signup = () => {
     <>
       <SeoHead path="/signup" />
       <AuthPageLayout>
-      <div className="luxury-card">
+      <div className="luxury-card luxury-card--signup">
         <div className="luxury-header">
           <h1 className="luxury-title">Create account</h1>
           <p className="luxury-subtitle">Start sending campaigns in minutes</p>
@@ -86,33 +86,37 @@ const Signup = () => {
 
           <div className="luxury-divider">or use email</div>
 
-          <div className="luxury-field">
-            <label className="luxury-label" htmlFor="signup-name">Full name</label>
-            <input id="signup-name" type="text" value={name} onChange={(e) => setName(e.target.value)} className="luxury-input" placeholder="John Doe" required autoComplete="name" />
-          </div>
+          <div className="luxury-field-row">
+            <div className="luxury-field">
+              <label className="luxury-label" htmlFor="signup-name">Full name</label>
+              <input id="signup-name" type="text" value={name} onChange={(e) => setName(e.target.value)} className="luxury-input" placeholder="John Doe" required autoComplete="name" />
+            </div>
 
-          <div className="luxury-field">
-            <label className="luxury-label" htmlFor="signup-email">Email</label>
-            <input id="signup-email" type="email" value={email} onChange={(e) => setEmail(e.target.value)} className="luxury-input" placeholder="your@email.com" required autoComplete="email" />
-          </div>
-
-          <div className="luxury-field">
-            <label className="luxury-label" htmlFor="signup-password">Password</label>
-            <div className="luxury-input-wrapper">
-              <input id="signup-password" type={showPassword ? 'text' : 'password'} value={password} onChange={(e) => setPassword(e.target.value)} className="luxury-input" placeholder="••••••••" required autoComplete="new-password" />
-              <button type="button" onClick={() => setShowPassword(!showPassword)} className="luxury-password-toggle" aria-label={showPassword ? 'Hide password' : 'Show password'}>
-                {showPassword ? <FaEyeSlash /> : <FaEye />}
-              </button>
+            <div className="luxury-field">
+              <label className="luxury-label" htmlFor="signup-email">Email</label>
+              <input id="signup-email" type="email" value={email} onChange={(e) => setEmail(e.target.value)} className="luxury-input" placeholder="your@email.com" required autoComplete="email" />
             </div>
           </div>
 
-          <div className="luxury-field">
-            <label className="luxury-label" htmlFor="signup-confirm">Confirm password</label>
-            <div className="luxury-input-wrapper">
-              <input id="signup-confirm" type={showConfirmPassword ? 'text' : 'password'} value={passwordConfirmation} onChange={(e) => setPasswordConfirmation(e.target.value)} className="luxury-input" placeholder="••••••••" required autoComplete="new-password" />
-              <button type="button" onClick={() => setShowConfirmPassword(!showConfirmPassword)} className="luxury-password-toggle" aria-label={showConfirmPassword ? 'Hide password' : 'Show password'}>
-                {showConfirmPassword ? <FaEyeSlash /> : <FaEye />}
-              </button>
+          <div className="luxury-field-row">
+            <div className="luxury-field">
+              <label className="luxury-label" htmlFor="signup-password">Password</label>
+              <div className="luxury-input-wrapper">
+                <input id="signup-password" type={showPassword ? 'text' : 'password'} value={password} onChange={(e) => setPassword(e.target.value)} className="luxury-input" placeholder="••••••••" required autoComplete="new-password" />
+                <button type="button" onClick={() => setShowPassword(!showPassword)} className="luxury-password-toggle" aria-label={showPassword ? 'Hide password' : 'Show password'}>
+                  {showPassword ? <FaEyeSlash /> : <FaEye />}
+                </button>
+              </div>
+            </div>
+
+            <div className="luxury-field">
+              <label className="luxury-label" htmlFor="signup-confirm">Confirm password</label>
+              <div className="luxury-input-wrapper">
+                <input id="signup-confirm" type={showConfirmPassword ? 'text' : 'password'} value={passwordConfirmation} onChange={(e) => setPasswordConfirmation(e.target.value)} className="luxury-input" placeholder="••••••••" required autoComplete="new-password" />
+                <button type="button" onClick={() => setShowConfirmPassword(!showConfirmPassword)} className="luxury-password-toggle" aria-label={showConfirmPassword ? 'Hide password' : 'Show password'}>
+                  {showConfirmPassword ? <FaEyeSlash /> : <FaEye />}
+                </button>
+              </div>
             </div>
           </div>
 

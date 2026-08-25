@@ -249,6 +249,14 @@
             @if (!empty($themeName))
                 · Theme: {{ $themeName }}
             @endif
+            @php
+                $periodFrom = is_array($period ?? null) ? ($period['from'] ?? null) : null;
+                $periodTo = is_array($period ?? null) ? ($period['to'] ?? null) : null;
+            @endphp
+            @if ($periodFrom || $periodTo)
+                · {{ $periodFrom ? \Illuminate\Support\Carbon::parse($periodFrom)->toFormattedDateString() : 'the beginning' }}
+                – {{ $periodTo ? \Illuminate\Support\Carbon::parse($periodTo)->toFormattedDateString() : 'now' }}
+            @endif
         </p>
     </div>
 

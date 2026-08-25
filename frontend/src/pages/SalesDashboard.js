@@ -2,8 +2,9 @@ import React, { useEffect, useState } from 'react';
 import { API_BASE as API } from '../config';
 import axios from 'axios';
 import { Navigate } from 'react-router-dom';
-import { FaCopy, FaCheck, FaUsers, FaDollarSign, FaClock, FaCheckCircle } from 'react-icons/fa';
+import { FaCopy, FaCheck } from 'react-icons/fa';
 import Layout from '../components/Layout';
+import { InfoBox } from '../components/adminlte';
 
 const money = (cents, currency = 'usd') => {
   const sym = ({ usd: '$', gbp: '£', eur: '€' }[String(currency).toLowerCase()]) || '$';
@@ -118,12 +119,22 @@ export default function SalesDashboard() {
           </div>
         </div>
 
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: 12 }}>
-          <Stat icon={<FaUsers />} label="Customers" value={String(data?.customers_count ?? 0)} />
-          <Stat icon={<FaUsers />} label="Active subscribed" value={String(data?.active_customers_count ?? 0)} />
-          <Stat icon={<FaDollarSign />} label="Monthly revenue" value={money(data?.monthly_revenue_cents)} />
-          <Stat icon={<FaClock />} label="Pending commission" value={money(data?.commission_pending_cents)} />
-          <Stat icon={<FaCheckCircle />} label="Paid commission" value={money(data?.commission_paid_cents)} />
+        <div className="row mb-3">
+          <div className="col-lg-4 col-6">
+            <InfoBox title={String(data?.customers_count ?? 0)} text="Customers" theme="primary" icon="bi-people" />
+          </div>
+          <div className="col-lg-4 col-6">
+            <InfoBox title={String(data?.active_customers_count ?? 0)} text="Active subscribed" theme="success" icon="bi-person-check" />
+          </div>
+          <div className="col-lg-4 col-6">
+            <InfoBox title={money(data?.monthly_revenue_cents)} text="Monthly revenue" theme="primary" icon="bi-currency-dollar" />
+          </div>
+          <div className="col-lg-6 col-6">
+            <InfoBox title={money(data?.commission_pending_cents)} text="Pending commission" theme="warning" icon="bi-clock" />
+          </div>
+          <div className="col-lg-6 col-6">
+            <InfoBox title={money(data?.commission_paid_cents)} text="Paid commission" theme="success" icon="bi-check-circle" />
+          </div>
         </div>
 
         <div className="camp-card data-surface">
@@ -206,17 +217,5 @@ export default function SalesDashboard() {
         </div>
       </div>
     </Layout>
-  );
-}
-
-function Stat({ icon, label, value }) {
-  return (
-    <div className="camp-card" style={{ display: 'flex', gap: 12, alignItems: 'center' }}>
-      <div style={{ fontSize: 22, color: 'var(--accent, var(--primary))', opacity: 0.9 }}>{icon}</div>
-      <div>
-        <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>{label}</div>
-        <div style={{ fontSize: 20, fontWeight: 600 }}>{value}</div>
-      </div>
-    </div>
   );
 }
