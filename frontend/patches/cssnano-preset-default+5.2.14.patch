@@ -1,0 +1,14 @@
+diff --git a/node_modules/cssnano-preset-default/src/index.js b/node_modules/cssnano-preset-default/src/index.js
+index 090aa66..f3190c6 100644
+--- a/node_modules/cssnano-preset-default/src/index.js
++++ b/node_modules/cssnano-preset-default/src/index.js
+@@ -77,6 +77,9 @@ const defaultOpts = {
+   convertValues: {
+     length: false,
+   },
++  // Bootstrap 5 / AdminLTE use URL-encoded SVG data URIs (%3csvg...).
++  // postcss-svgo tries to parse them as XML and fails the CRA production build.
++  svgo: false,
+   normalizeCharset: {
+     add: false,
+   },

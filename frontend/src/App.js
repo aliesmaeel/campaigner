@@ -6,7 +6,6 @@ import ScrollToHash from './components/ScrollToHash';
 import { RequireAuth, RequireRegularAuth } from './components/RequireAuth';
 
 const Homepage       = lazy(() => import('./pages/Homepage'));
-const HomepageMotionPreview = lazy(() => import('./pages/HomepageMotionPreview'));
 const Demo           = lazy(() => import('./pages/Demo'));
 const Login          = lazy(() => import('./pages/Login'));
 const Signup         = lazy(() => import('./pages/Signup'));
@@ -68,7 +67,7 @@ function App() {
       <Suspense fallback={<PageLoader />}>
         <Routes>
           <Route path="/"               element={<Homepage />} />
-          <Route path="/homepage-preview" element={<HomepageMotionPreview />} />
+          <Route path="/homepage-preview" element={<Navigate to="/" replace />} />
           <Route path="/demo"           element={<Demo />} />
           <Route path="/login"          element={<Login />} />
           <Route path="/signup"         element={<Signup />} />
