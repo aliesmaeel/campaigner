@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { API_BASE as API } from '../config';
 import axios from 'axios';
 import { Link, useNavigate } from 'react-router-dom';
@@ -13,31 +13,616 @@ import PublicHeader from '../components/PublicHeader';
 import DesignShowcase from '../components/DesignShowcase';
 import SeoHead from '../components/SeoHead';
 import ContactUsModal from '../components/ContactUsModal';
+import CountUp, { useTimedProgress } from '../components/CountUp';
+import Reveal from '../components/Reveal';
 import { useTheme } from '../hooks/useTheme';
+import { useInView } from '../hooks/useInView';
+import { useHeroParallax } from '../hooks/useHeroParallax';
+import { usePrefersReducedMotion } from '../hooks/usePrefersReducedMotion';
+import './Homepage.css';
 
-/** Optional marketing screenshots — drop PNGs in frontend/public/marketing/ */
-const MARKETING_SHOTS = {
-  assistant: '/marketing/workspace-assistant.png',
-  customDomain: '/marketing/custom-domain.png',
-};
+const PRODUCT_STATS = [
+  { value: 14, suffix: '', label: 'Day free trial' },
+  { value: 75000, suffix: '', label: 'Contacts on Scale' },
+  { value: 100000, suffix: '', label: 'Emails / month on Scale' },
+  { value: 24, suffix: 'h', label: 'Send-time window' },
+];
 
-function MarketingShot({ src, alt, fallback, style }) {
-  const [failed, setFailed] = useState(false);
-  if (!src || failed) return fallback;
+const HERO_STATS = [
+  { l: 'Delivered', value: 4820, decimals: 0, suffix: '', c: '#22c55e' },
+  { l: 'Open rate', value: 38.4, decimals: 1, suffix: '%', c: '#3b82f6' },
+  { l: 'Click rate', value: 9.2, decimals: 1, suffix: '%', c: '#8b5cf6' },
+  { l: 'Unsubscribes', value: 12, decimals: 0, suffix: '', c: '#fb923c' },
+];
+
+function ProductStatsStrip() {
+  const reduced = usePrefersReducedMotion();
+  const { ref, inView } = useInView();
+  const visible = inView || reduced;
+
   return (
-    <img
-      src={src}
-      alt={alt}
-      loading="lazy"
-      decoding="async"
-      onError={() => setFailed(true)}
-      style={{
-        display: 'block',
-        width: '100%',
-        height: 'auto',
-        ...style,
-      }}
-    />
+    <div ref={ref} className={`hp-stats-strip hp-reveal${visible ? ' is-in' : ''}`}>
+      {PRODUCT_STATS.map((stat) => (
+        <div key={stat.label} className="hp-stat">
+          <div className="hp-stat__value">
+            <CountUp value={stat.value} suffix={stat.suffix} inView={visible} />
+          </div>
+          <div className="hp-stat__label">{stat.label}</div>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+const FUNNEL_BARS = [
+  { l: 'Delivered', v: 96, c: '#22c55e', delay: 0 },
+  { l: 'Opened', v: 38, c: '#3b82f6', delay: 180 },
+  { l: 'Clicked', v: 9, c: '#8b5cf6', delay: 360 },
+];
+
+function FunnelCol({ bar, active, reduced }) {
+  const progress = useTimedProgress({
+    active,
+    reduced,
+    duration: 1200,
+    delay: bar.delay,
+  });
+
+  return (
+    <div style={styles.funnelCol}>
+      <div style={{ ...styles.funnelPct, color: bar.c }}>
+        {Math.round(bar.v * progress)}%
+      </div>
+      <div style={styles.funnelBarTrack}>
+        <div
+          className="hp-funnel-fill"
+          style={{
+            ...styles.funnelBarFill,
+            height: `${bar.v}%`,
+            background: bar.c,
+            transform: `scaleY(${progress})`,
+          }}
+        />
+      </div>
+      <div style={styles.funnelLabel}>{bar.l}</div>
+    </div>
+  );
+}
+
+function HeroPreviewMock() {
+  const reduced = usePrefersReducedMotion();
+  const parallaxRef = useHeroParallax(reduced);
+  const { ref: inViewRef, inView } = useInView({ threshold: 0.25 });
+
+  return (
+    <div
+      ref={inViewRef}
+      className={`hp-reveal hp-hero-preview${inView || reduced ? ' is-in' : ''}`}
+    >
+      <div
+        ref={parallaxRef}
+        style={styles.heroPreview}
+        className="hero-preview"
+      >
+      <div style={styles.previewBar} className="hero-preview-bar">
+        <span style={{ ...styles.dot, background: '#ef4444' }} />
+        <span style={{ ...styles.dot, background: '#f59e0b' }} />
+        <span style={{ ...styles.dot, background: '#10b981' }} />
+        <span style={styles.previewUrl} className="hero-preview-url">{SITE_URL.replace(/^https?:\/\//, '')}/workspaces/acme/reports</span>
+      </div>
+      <div style={styles.previewBody} className="hero-preview-body">
+        <div style={styles.previewSidebar} className="hero-preview-sidebar">
+          {['Dashboard','Contacts','Campaigns','Reports','Templates','Members'].map(i =>
+            <div key={i} style={{ ...styles.sidebarItem, ...(i === 'Reports' ? styles.sidebarItemActive : {}) }}>{i}</div>
+          )}
+        </div>
+        <div style={styles.previewMain} className="hero-preview-main">
+          <div style={styles.previewReportHeader} className="hero-preview-report-header">
+            <div>
+              <div style={styles.previewReportTitle}>Engagement report</div>
+              <div style={styles.previewReportSub}>Summer product launch</div>
+            </div>
+            <span style={styles.previewReportBadge}>Live tracking</span>
+          </div>
+          <div style={styles.statRow} className="hero-stat-row">
+            {HERO_STATS.map(s => (
+              <div key={s.l} style={styles.statCard} className="hero-stat-card">
+                <div style={styles.statLabel}>{s.l}</div>
+                <div style={{ ...styles.statValue, color: s.c }} className="hero-stat-value">
+                  <CountUp
+                    value={s.value}
+                    decimals={s.decimals}
+                    suffix={s.suffix}
+                    inView={inView || reduced}
+                    duration={s.l === 'Delivered' || s.l === 'Open rate' ? 1200 : 900}
+                  />
+                </div>
+              </div>
+            ))}
+          </div>
+          <div style={styles.chartCard} className="hero-chart-card">
+            <div style={styles.chartTitle}>Engagement funnel</div>
+            <div style={styles.funnelPreview}>
+              {FUNNEL_BARS.map((bar) => (
+                <FunnelCol key={bar.l} bar={bar} active={inView || reduced} reduced={reduced} />
+              ))}
+            </div>
+          </div>
+        </div>
+      </div>
+      </div>
+    </div>
+  );
+}
+
+const ASSISTANT_TURNS = [
+  {
+    user: 'What is my current plan?',
+    bot: "You're on Growth ($29 / month). Next renewal: Mon, Sep 1, 2026.",
+    chips: ['Subscription', 'Plans'],
+  },
+  {
+    user: 'Most clickable link in campaign number 1',
+    bot: 'Most clicked link in “april (Non-openers relaunch)”:',
+    clicks: 48,
+  },
+];
+
+function AssistantChatDemo() {
+  const reduced = usePrefersReducedMotion();
+  const { ref, inView } = useInView({ threshold: 0.35 });
+  const logRef = useRef(null);
+  const [messages, setMessages] = useState([]);
+  const [draft, setDraft] = useState('');
+  const [thinking, setThinking] = useState(false);
+
+  useEffect(() => {
+    const el = logRef.current;
+    if (el) el.scrollTop = el.scrollHeight;
+  }, [messages, thinking, draft]);
+
+  useEffect(() => {
+    if (reduced) {
+      setMessages(ASSISTANT_TURNS.flatMap((turn) => ([
+        { role: 'user', text: turn.user },
+        { role: 'bot', bot: turn.bot, chips: turn.chips, clicks: turn.clicks },
+      ])));
+      setDraft('');
+      setThinking(false);
+      return undefined;
+    }
+    if (!inView) return undefined;
+
+    let cancelled = false;
+    const timers = new Set();
+    const wait = (ms) => new Promise((resolve) => {
+      const id = setTimeout(() => {
+        timers.delete(id);
+        resolve();
+      }, ms);
+      timers.add(id);
+    });
+
+    const typeOut = async (text) => {
+      for (let i = 1; i <= text.length; i += 1) {
+        if (cancelled) return;
+        setDraft(text.slice(0, i));
+        await wait(26);
+      }
+    };
+
+    const play = async () => {
+      while (!cancelled) {
+        setMessages([]);
+        setDraft('');
+        setThinking(false);
+        await wait(700);
+        for (const turn of ASSISTANT_TURNS) {
+          if (cancelled) return;
+          await typeOut(turn.user);
+          if (cancelled) return;
+          await wait(320);
+          setDraft('');
+          setMessages((m) => [...m, { role: 'user', text: turn.user }]);
+          await wait(380);
+          setThinking(true);
+          await wait(950);
+          if (cancelled) return;
+          setThinking(false);
+          setMessages((m) => [...m, {
+            role: 'bot',
+            bot: turn.bot,
+            chips: turn.chips,
+            clicks: turn.clicks,
+          }]);
+          await wait(1600);
+        }
+        await wait(4800);
+      }
+    };
+
+    play();
+    return () => {
+      cancelled = true;
+      timers.forEach(clearTimeout);
+    };
+  }, [inView, reduced]);
+
+  return (
+    <div
+      ref={ref}
+      style={styles.shotFrame}
+      className="assistant-shot-fallback"
+      aria-hidden="true"
+    >
+      <div style={styles.shotBar}>
+        <span style={{ ...styles.dot, background: '#ef4444' }} />
+        <span style={{ ...styles.dot, background: '#f59e0b' }} />
+        <span style={{ ...styles.dot, background: '#10b981' }} />
+        <span style={styles.shotUrl}>Workspace assistant</span>
+      </div>
+      <div style={styles.assistantChatBody}>
+        <div ref={logRef} className="hp-chat-log">
+          {messages.map((msg, i) => (
+            msg.role === 'user' ? (
+              <div key={`u-${i}`} style={styles.assistantBubbleUser} className="hp-chat-in">
+                {msg.text}
+              </div>
+            ) : (
+              <div key={`b-${i}`} style={styles.assistantBubbleBot} className="hp-chat-in">
+                {msg.bot}
+                {msg.clicks != null && (
+                  <>
+                    <br />
+                    yourbrand.com/shop —{' '}
+                    <CountUp value={msg.clicks} inView duration={700} /> unique clicks
+                  </>
+                )}
+                {msg.chips && (
+                  <div style={styles.assistantChipRow}>
+                    {msg.chips.map((chip) => (
+                      <span key={chip} style={styles.assistantChip}>{chip}</span>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )
+          ))}
+          {thinking && (
+            <div style={styles.assistantBubbleBot} className="hp-chat-in" aria-hidden>
+              <span className="hp-typing">
+                <span />
+                <span />
+                <span />
+              </span>
+            </div>
+          )}
+        </div>
+        <div style={styles.assistantInputRow}>
+          <span style={{
+            ...styles.assistantInputPlaceholder,
+            color: draft ? 'var(--pub-text)' : 'var(--pub-text-subtle)',
+            fontWeight: draft ? 500 : 400,
+          }}
+          >
+            {draft || 'Ask a question…'}
+          </span>
+          <span style={{
+            ...styles.assistantSend,
+            opacity: draft ? 1 : 0.45,
+            transform: draft ? 'scale(1.06)' : 'scale(1)',
+            transition: 'opacity 150ms ease, transform 150ms ease',
+          }}
+          >
+            ↑
+          </span>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+const SIGNUP_EMAIL = 'jane@acme.com';
+const SIGNUP_NAME = 'Jane';
+
+function LandingSignupDemo() {
+  const reduced = usePrefersReducedMotion();
+  const { ref, inView } = useInView({ threshold: 0.12, rootMargin: '40px 0px 80px 0px' });
+  const [email, setEmail] = useState('');
+  const [firstName, setFirstName] = useState('');
+  const [focus, setFocus] = useState(null);
+  const [pressed, setPressed] = useState(false);
+  const [done, setDone] = useState(false);
+
+  useEffect(() => {
+    if (reduced) {
+      setEmail(SIGNUP_EMAIL);
+      setFirstName(SIGNUP_NAME);
+      setFocus(null);
+      setPressed(false);
+      setDone(true);
+      return undefined;
+    }
+    if (!inView) return undefined;
+
+    let cancelled = false;
+    const timers = new Set();
+    const wait = (ms) => new Promise((resolve) => {
+      const id = setTimeout(() => {
+        timers.delete(id);
+        resolve();
+      }, ms);
+      timers.add(id);
+    });
+
+    const typeOut = async (text, setter) => {
+      for (let i = 1; i <= text.length; i += 1) {
+        if (cancelled) return;
+        setter(text.slice(0, i));
+        await wait(46);
+      }
+    };
+
+    const play = async () => {
+      while (!cancelled) {
+        setEmail('');
+        setFirstName('');
+        setFocus(null);
+        setPressed(false);
+        setDone(false);
+        await wait(800);
+        if (cancelled) return;
+        setFocus('email');
+        await wait(240);
+        await typeOut(SIGNUP_EMAIL, setEmail);
+        if (cancelled) return;
+        await wait(400);
+        setFocus('name');
+        await wait(200);
+        await typeOut(SIGNUP_NAME, setFirstName);
+        if (cancelled) return;
+        await wait(500);
+        setFocus('btn');
+        await wait(360);
+        setPressed(true);
+        await wait(220);
+        if (cancelled) return;
+        setPressed(false);
+        setDone(true);
+        setFocus(null);
+        await wait(4200);
+      }
+    };
+
+    play();
+    return () => {
+      cancelled = true;
+      timers.forEach((id) => clearTimeout(id));
+    };
+  }, [reduced, inView]);
+
+  const fieldStyle = (active, filled) => ({
+    ...styles.shotField,
+    color: filled ? '#0f172a' : '#94a3b8',
+    fontWeight: filled ? 500 : 400,
+    border: active ? '1.5px solid #0f6b5c' : '1px solid rgba(0,0,0,0.12)',
+    boxShadow: active ? '0 0 0 3px rgba(15,107,92,0.16)' : 'none',
+    minHeight: 36,
+    display: 'flex',
+    alignItems: 'center',
+    marginBottom: 8,
+    transition: 'border-color 160ms ease, box-shadow 160ms ease',
+  });
+
+  return (
+    <div
+      ref={ref}
+      style={{ ...styles.shotFrame, ...styles.shotLiveOffset }}
+      className="landing-shot landing-shot--live"
+      aria-hidden="true"
+    >
+      <div style={styles.shotBar}>
+        <span style={{ ...styles.dot, background: '#ef4444' }} />
+        <span style={{ ...styles.dot, background: '#f59e0b' }} />
+        <span style={{ ...styles.dot, background: '#10b981' }} />
+        <span style={styles.shotUrl}>pages.yourbrand.com/join</span>
+      </div>
+      <div style={styles.shotLiveBody}>
+        <div style={styles.shotLiveEyebrow}>Published · Custom domain</div>
+        <h3 style={styles.shotLiveTitle}>Join our newsletter</h3>
+        <p style={styles.shotLiveLead}>Get practical tips in your inbox. Unsubscribe anytime.</p>
+        {done ? (
+          <div className="hp-signup-thanks">
+            <span className="hp-signup-check" aria-hidden="true">
+              <svg width="18" height="18" viewBox="0 0 18 18" fill="none">
+                <path d="M4 9.2 7.2 12.4 14 5.6" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+              </svg>
+            </span>
+            <p className="hp-signup-thanks-title">Thanks for joining!</p>
+            <p className="hp-signup-thanks-lead">Check your inbox soon.</p>
+          </div>
+        ) : (
+          <div style={styles.shotLiveForm}>
+            <div style={fieldStyle(focus === 'email', Boolean(email))}>
+              <span>{email || 'Email'}</span>
+              {focus === 'email' ? <span className="hp-signup-caret" /> : null}
+            </div>
+            <div style={fieldStyle(focus === 'name', Boolean(firstName))}>
+              <span>{firstName || 'First name'}</span>
+              {focus === 'name' ? <span className="hp-signup-caret" /> : null}
+            </div>
+            <div
+              className={`hp-signup-btn${pressed ? ' is-pressed' : ''}${focus === 'btn' ? ' is-ready' : ''}`}
+              style={{ ...styles.shotBtn, background: '#0f6b5c' }}
+            >
+              Subscribe
+            </div>
+          </div>
+        )}
+        <div style={styles.shotLiveFoot}>Hosted on your domain · SwiftCampaign</div>
+      </div>
+    </div>
+  );
+}
+
+const PILLAR_FEATURES = [
+  { t: 'Drag-and-drop editor', d: 'Build responsive MJML emails with merge tags, pro templates, and reusable layouts.', i: '✏️' },
+  { t: 'AWS SES delivery', d: 'Industry-grade deliverability with per-workspace sender identities and SPF, DKIM, and DMARC checks.', i: '✉️' },
+  { t: 'Automation', d: 'Welcome drips, behavior workflows, and scheduled newsletters — so the next email goes out without you.', i: '🔄' },
+  { t: 'Campaign reports', d: 'See who opened, which links they clicked, and how each campaign performed — then export the list.', i: '📊' },
+];
+
+const MORE_FEATURES = [
+  { t: 'A/B testing', d: 'Split subject lines or send times, then compare open rates.' },
+  { t: 'Send-time optimization', d: 'Deliver when each contact usually opens, within a 24-hour window.' },
+  { t: 'Test emails', d: 'Preview in real inboxes before you go live.' },
+  { t: 'Smart segments', d: 'Audiences from tags and behavior, with AND/OR rules.' },
+  { t: 'Import & list tools', d: 'CSV or Excel up to 75k rows, bulk tags, divide, and export.' },
+  { t: 'Forms & landing pages', d: 'Embed on any site, or host a signup page on your domain.' },
+  { t: 'Zapier, Make & webhooks', d: 'Create or update contacts from Shopify, WooCommerce, and more.' },
+  { t: 'Privacy & GDPR', d: 'Consent records, DSARs, retention, and an audit log.' },
+  { t: 'Newsletters & RSS', d: 'Weekly or monthly sends, or a digest from your blog feed.' },
+];
+
+const MORE_ROWS = [
+  MORE_FEATURES.slice(0, 3),
+  MORE_FEATURES.slice(3, 6),
+  MORE_FEATURES.slice(6, 9),
+];
+
+function FeaturesScrollScene() {
+  const reduced = usePrefersReducedMotion();
+  const [desktop, setDesktop] = useState(() =>
+    typeof window !== 'undefined' && window.matchMedia('(min-width: 901px)').matches
+  );
+  const sceneRef = useRef(null);
+  const stageRef = useRef(null);
+  const innerRef = useRef(null);
+  const pin = !reduced && desktop;
+  const [step, setStep] = useState(pin ? 0 : 4);
+
+  useEffect(() => {
+    const mq = window.matchMedia('(min-width: 901px)');
+    const onChange = () => setDesktop(mq.matches);
+    onChange();
+    mq.addEventListener('change', onChange);
+    return () => mq.removeEventListener('change', onChange);
+  }, []);
+
+  useEffect(() => {
+    if (!pin) {
+      setStep(4);
+      if (innerRef.current) innerRef.current.style.transform = '';
+      return undefined;
+    }
+    const scene = sceneRef.current;
+    const stage = stageRef.current;
+    const inner = innerRef.current;
+    if (!scene || !stage || !inner) return undefined;
+
+    let raf = 0;
+    const apply = () => {
+      raf = 0;
+      const rect = scene.getBoundingClientRect();
+      const total = Math.max(1, scene.offsetHeight - window.innerHeight);
+      const scrolled = Math.min(total, Math.max(0, -rect.top));
+      const p = scrolled / total;
+      let next = 0;
+      if (p > 0.16) next = 1;
+      if (p > 0.36) next = 2;
+      if (p > 0.56) next = 3;
+      if (p > 0.76) next = 4;
+      setStep((prev) => (prev === next ? prev : next));
+
+      const maxShift = Math.max(0, inner.scrollHeight - stage.clientHeight);
+      const shift = p < 0.16
+        ? maxShift * (p / 0.16)
+        : maxShift;
+      inner.style.transition = p < 0.16 ? 'none' : 'transform 420ms ease-out';
+      inner.style.transform = `translate3d(0, -${Math.round(shift)}px, 0)`;
+    };
+
+    const onScroll = () => {
+      if (!raf) raf = requestAnimationFrame(apply);
+    };
+    apply();
+    window.addEventListener('scroll', onScroll, { passive: true });
+    window.addEventListener('resize', onScroll);
+    return () => {
+      window.removeEventListener('scroll', onScroll);
+      window.removeEventListener('resize', onScroll);
+      if (raf) cancelAnimationFrame(raf);
+    };
+  }, [pin]);
+
+  useEffect(() => {
+    if (!pin) return undefined;
+    let frames = 0;
+    let raf = 0;
+    const tick = () => {
+      const scene = sceneRef.current;
+      const stage = stageRef.current;
+      const inner = innerRef.current;
+      if (scene && stage && inner) {
+        const rect = scene.getBoundingClientRect();
+        const total = Math.max(1, scene.offsetHeight - window.innerHeight);
+        const scrolled = Math.min(total, Math.max(0, -rect.top));
+        const p = scrolled / total;
+        const maxShift = Math.max(0, inner.scrollHeight - stage.clientHeight);
+        const shift = p < 0.16 ? maxShift * (p / 0.16) : maxShift;
+        inner.style.transition = p < 0.16 ? 'none' : 'transform 420ms ease-out';
+        inner.style.transform = `translate3d(0, -${Math.round(shift)}px, 0)`;
+      }
+      frames += 1;
+      if (frames < 20) raf = requestAnimationFrame(tick);
+    };
+    raf = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(raf);
+  }, [step, pin]);
+
+  return (
+    <section id="features" className="hp-features-section">
+      <div ref={sceneRef} className={`hp-features-scene${pin ? ' is-pin' : ''}`}>
+        <div ref={stageRef} className={`hp-features-stage${pin ? ' is-pin' : ''}`}>
+          <div ref={innerRef} className="hp-features-inner">
+            <h2 style={styles.h2}>Write it, send it, see who engaged</h2>
+            <p style={styles.lead2}>The core of SwiftCampaign — then everything else you need to grow the list.</p>
+            <div className="pillar-grid" style={styles.pillarGrid}>
+              {PILLAR_FEATURES.map((f, i) => (
+                <Reveal key={f.t} style={styles.featureCard} delay={i * 40}>
+                  <div style={styles.featureIcon}>{f.i}</div>
+                  <h3 style={styles.featureTitle}>{f.t}</h3>
+                  <p style={styles.featureDesc}>{f.d}</p>
+                </Reveal>
+              ))}
+            </div>
+
+            <div className={`hp-more-block${step >= 1 ? ' is-open' : ''}`}>
+              <div className="hp-more-block-inner">
+                <h3 style={{ ...styles.moreHeading, margin: '20px 0 12px' }}>And more</h3>
+                <div className="hp-more-rows">
+                  {MORE_ROWS.map((row, rowIdx) => (
+                    <div
+                      key={row[0].t}
+                      className={`hp-more-row${step >= rowIdx + 2 ? ' is-in' : ''}`}
+                    >
+                      <div className="hp-more-row-inner">
+                        {row.map((f) => (
+                          <div key={f.t} style={styles.moreCard}>
+                            <h4 style={styles.moreTitle}>{f.t}</h4>
+                            <p style={styles.moreDesc}>{f.d}</p>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
   );
 }
 
@@ -95,77 +680,24 @@ const Homepage = () => {
       <section style={styles.hero}>
         <div style={styles.heroInner}>
           <span style={styles.eyebrow}>Email marketing, reimagined</span>
-          <h1 style={styles.h1}>Send beautiful email campaigns your audience actually opens.</h1>
+          <h1 className="hero-h1" style={styles.h1}>Send beautiful email campaigns your audience actually opens.</h1>
           <p style={styles.lead}>
             Build, schedule, and track email campaigns in one workspace. See who opens your emails,
             which links they click, and how each campaign performs — with AWS SES delivery and a
             drag-and-drop editor your team will love.
           </p>
-          <div style={styles.ctaRow}>
+          <div style={{ ...styles.ctaRow, marginBottom: 28 }}>
             <Link to="/signup" style={styles.btnPrimaryLg}>Start your free trial</Link>
             <Link to="/demo" style={styles.btnGhostLg}>See live demo →</Link>
           </div>
-          <div style={styles.heroPreview} className="hero-preview">
-            <div style={styles.previewBar} className="hero-preview-bar">
-              <span style={{ ...styles.dot, background: '#ef4444' }} />
-              <span style={{ ...styles.dot, background: '#f59e0b' }} />
-              <span style={{ ...styles.dot, background: '#10b981' }} />
-              <span style={styles.previewUrl} className="hero-preview-url">{SITE_URL.replace(/^https?:\/\//, '')}/workspaces/acme/reports</span>
-            </div>
-            <div style={styles.previewBody} className="hero-preview-body">
-              <div style={styles.previewSidebar} className="hero-preview-sidebar">
-                {['Dashboard','Contacts','Campaigns','Reports','Templates','Members'].map(i =>
-                  <div key={i} style={{ ...styles.sidebarItem, ...(i === 'Reports' ? styles.sidebarItemActive : {}) }}>{i}</div>
-                )}
-              </div>
-              <div style={styles.previewMain} className="hero-preview-main">
-                <div style={styles.previewReportHeader} className="hero-preview-report-header">
-                  <div>
-                    <div style={styles.previewReportTitle}>Engagement report</div>
-                    <div style={styles.previewReportSub}>Summer product launch</div>
-                  </div>
-                  <span style={styles.previewReportBadge}>Live tracking</span>
-                </div>
-                <div style={styles.statRow} className="hero-stat-row">
-                  {[
-                    { l: 'Delivered', v: '4,820', c: '#22c55e' },
-                    { l: 'Open rate', v: '38.4%', c: '#3b82f6' },
-                    { l: 'Click rate', v: '9.2%', c: '#8b5cf6' },
-                    { l: 'Unsubscribes', v: '12', c: '#fb923c' },
-                  ].map(s => (
-                    <div key={s.l} style={styles.statCard} className="hero-stat-card">
-                      <div style={styles.statLabel}>{s.l}</div>
-                      <div style={{ ...styles.statValue, color: s.c }} className="hero-stat-value">{s.v}</div>
-                    </div>
-                  ))}
-                </div>
-                <div style={styles.chartCard} className="hero-chart-card">
-                  <div style={styles.chartTitle}>Engagement funnel</div>
-                  <div style={styles.funnelPreview}>
-                    {[
-                      { l: 'Delivered', v: 96, pct: '96%', c: '#22c55e' },
-                      { l: 'Opened', v: 38, pct: '38%', c: '#3b82f6' },
-                      { l: 'Clicked', v: 9, pct: '9%', c: '#8b5cf6' },
-                    ].map((bar) => (
-                      <div key={bar.l} style={styles.funnelCol}>
-                        <div style={{ ...styles.funnelPct, color: bar.c }}>{bar.pct}</div>
-                        <div style={styles.funnelBarTrack}>
-                          <div style={{ ...styles.funnelBarFill, height: `${bar.v}%`, background: bar.c }} />
-                        </div>
-                        <div style={styles.funnelLabel}>{bar.l}</div>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              </div>
-            </div>
-          </div>
+          <ProductStatsStrip />
+          <HeroPreviewMock />
         </div>
       </section>
 
       <section id="assistant" style={styles.assistantSection}>
         <div style={styles.assistantInner} className="tracking-inner">
-          <div style={styles.trackingCopy}>
+          <Reveal style={styles.trackingCopy}>
             <span style={styles.assistantEyebrow}>Workspace assistant</span>
             <h2 style={styles.trackingH2}>Ask your workspace in plain English</h2>
             <p style={styles.trackingLead}>
@@ -180,87 +712,17 @@ const Homepage = () => {
             <Link to="/demo" style={{ ...styles.btnPrimaryLg, display: 'inline-block', marginTop: 28 }}>
               Try the live demo →
             </Link>
-          </div>
+          </Reveal>
 
           <div style={styles.assistantShotWrap}>
-            <MarketingShot
-              src={MARKETING_SHOTS.assistant}
-              alt="Workspace assistant chat answering plan, campaigns, and report questions"
-              style={{ borderRadius: 16, border: '1px solid var(--pub-border-md)', boxShadow: '0 18px 50px rgba(15, 23, 42, 0.12)' }}
-              fallback={(
-                <div style={styles.shotFrame} className="assistant-shot-fallback">
-                  <div style={styles.shotBar}>
-                    <span style={{ ...styles.dot, background: '#ef4444' }} />
-                    <span style={{ ...styles.dot, background: '#f59e0b' }} />
-                    <span style={{ ...styles.dot, background: '#10b981' }} />
-                    <span style={styles.shotUrl}>Workspace assistant</span>
-                  </div>
-                  <div style={styles.assistantChatBody}>
-                    <div style={styles.assistantBubbleUser}>What is my current plan?</div>
-                    <div style={styles.assistantBubbleBot}>
-                      You&apos;re on Growth ($29 / month). Next renewal: Mon, Sep 1, 2026.
-                      <div style={styles.assistantChipRow}>
-                        <span style={styles.assistantChip}>Subscription</span>
-                        <span style={styles.assistantChip}>Plans</span>
-                      </div>
-                    </div>
-                    <div style={styles.assistantBubbleUser}>Most clickable link in campaign number 1</div>
-                    <div style={styles.assistantBubbleBot}>
-                      Most clicked link in “april (Non-openers relaunch)”:
-                      <br />
-                      yourbrand.com/shop — 48 unique clicks
-                    </div>
-                    <div style={styles.assistantInputRow}>
-                      <span style={styles.assistantInputPlaceholder}>Ask a question…</span>
-                      <span style={styles.assistantSend}>↑</span>
-                    </div>
-                  </div>
-                </div>
-              )}
-            />
+            <AssistantChatDemo />
           </div>
         </div>
       </section>
 
-      <section id="features" style={styles.section}>
-        <h2 style={styles.h2}>Write it, send it, see who engaged</h2>
-        <p style={styles.lead2}>The core of SwiftCampaign — then everything else you need to grow the list.</p>
-        <div className="pillar-grid" style={styles.pillarGrid}>
-          {[
-            { t: 'Drag-and-drop editor', d: 'Build responsive MJML emails with merge tags, pro templates, and reusable layouts.', i: '✏️' },
-            { t: 'AWS SES delivery', d: 'Industry-grade deliverability with per-workspace sender identities and SPF, DKIM, and DMARC checks.', i: '✉️' },
-            { t: 'Automation', d: 'Welcome drips, behavior workflows, and scheduled newsletters — so the next email goes out without you.', i: '🔄' },
-            { t: 'Campaign reports', d: 'See who opened, which links they clicked, and how each campaign performed — then export the list.', i: '📊' },
-          ].map((f) => (
-            <div key={f.t} style={styles.featureCard}>
-              <div style={styles.featureIcon}>{f.i}</div>
-              <h3 style={styles.featureTitle}>{f.t}</h3>
-              <p style={styles.featureDesc}>{f.d}</p>
-            </div>
-          ))}
-        </div>
-        <h3 style={styles.moreHeading}>And more</h3>
-        <div className="more-grid" style={styles.moreGrid}>
-          {[
-            { t: 'A/B testing', d: 'Split subject lines or send times, then compare open rates.' },
-            { t: 'Send-time optimization', d: 'Deliver when each contact usually opens, within a 24-hour window.' },
-            { t: 'Test emails', d: 'Preview in real inboxes before you go live.' },
-            { t: 'Smart segments', d: 'Audiences from tags and behavior, with AND/OR rules.' },
-            { t: 'Import & list tools', d: 'CSV or Excel up to 75k rows, bulk tags, divide, and export.' },
-            { t: 'Forms & landing pages', d: 'Embed on any site, or host a signup page on your domain.' },
-            { t: 'Zapier, Make & webhooks', d: 'Create or update contacts from Shopify, WooCommerce, and more.' },
-            { t: 'Privacy & GDPR', d: 'Consent records, DSARs, retention, and an audit log.' },
-            { t: 'Newsletters & RSS', d: 'Weekly or monthly sends, or a digest from your blog feed.' },
-          ].map((f) => (
-            <div key={f.t} style={styles.moreCard}>
-              <h4 style={styles.moreTitle}>{f.t}</h4>
-              <p style={styles.moreDesc}>{f.d}</p>
-            </div>
-          ))}
-        </div>
-      </section>
+      <FeaturesScrollScene />
 
-      <section id="tracking" style={styles.trackingSection}>
+      <Reveal as="section" id="tracking" style={styles.trackingSection} threshold={0.12}>
         <div style={styles.trackingInner} className="tracking-inner">
           <div style={styles.trackingCopy}>
             <span style={styles.trackingEyebrow}>Engagement insights</span>
@@ -301,7 +763,7 @@ const Homepage = () => {
                     <span style={styles.linkRate}>{link.rate}%</span>
                   </div>
                   <div style={styles.linkBarTrack}>
-                    <div style={{ ...styles.linkBarFill, width: `${Math.min(100, link.rate * 10)}%` }} />
+                    <div className="hp-bar-fill" style={{ ...styles.linkBarFill, width: `${Math.min(100, link.rate * 10)}%` }} />
                   </div>
                 </div>
               ))}
@@ -317,7 +779,7 @@ const Homepage = () => {
                   <div key={row.l} style={styles.audienceRow}>
                     <div style={styles.audienceRowLabel}>{row.l}</div>
                     <div style={styles.audienceBarTrack}>
-                      <div style={{ ...styles.audienceBarFill, width: `${row.v}%`, background: row.c }} />
+                      <div className="hp-bar-fill" style={{ ...styles.audienceBarFill, width: `${row.v}%`, background: row.c }} />
                     </div>
                   </div>
                 ))}
@@ -332,9 +794,9 @@ const Homepage = () => {
             </div>
           </div>
         </div>
-      </section>
+      </Reveal>
 
-      <section id="forms" style={styles.formsSection}>
+      <Reveal as="section" id="forms" style={styles.formsSection} threshold={0.12}>
         <div style={styles.formsInner} className="tracking-inner">
           <div style={styles.formsPreview}>
             <div style={styles.flowCard}>
@@ -419,9 +881,9 @@ const Homepage = () => {
             </Link>
           </div>
         </div>
-      </section>
+      </Reveal>
 
-      <section id="landing-pages" style={styles.landingSection}>
+      <Reveal as="section" id="landing-pages" style={styles.landingSection} threshold={0.12}>
         <div style={styles.landingInner} className="tracking-inner">
           <div style={styles.trackingCopy}>
             <span style={styles.landingEyebrow}>Landing pages &amp; custom domains</span>
@@ -454,60 +916,32 @@ const Homepage = () => {
           </div>
 
           <div style={styles.landingShots} className="landing-shots">
-            <MarketingShot
-              src={MARKETING_SHOTS.customDomain}
-              alt="Custom domain setup for SwiftCampaign landing pages with DNS and SSL"
-              style={{ borderRadius: 16, border: '1px solid var(--pub-border-md)', boxShadow: '0 18px 50px rgba(15, 23, 42, 0.12)' }}
-              fallback={(
-                <>
-                  <div style={styles.shotFrame} className="landing-shot landing-shot--editor">
-                    <div style={styles.shotBar}>
-                      <span style={{ ...styles.dot, background: '#ef4444' }} />
-                      <span style={{ ...styles.dot, background: '#f59e0b' }} />
-                      <span style={{ ...styles.dot, background: '#10b981' }} />
-                      <span style={styles.shotUrl}>app · Pages · Hosting</span>
-                    </div>
-                    <div style={styles.domainMockBody}>
-                      <div style={styles.domainMockTitle}>Custom domain</div>
-                      <div style={styles.domainMockField}>pages.yourbrand.com</div>
-                      <div style={styles.domainMockRow}>
-                        <span style={styles.domainMockLabel}>CNAME</span>
-                        <span style={styles.domainMockValue}>yourbrand.pages.swiftcampaign.net</span>
-                      </div>
-                      <div style={styles.domainMockStatus}>
-                        <span style={styles.domainStatusDot} />
-                        SSL active · Serving live traffic
-                      </div>
-                    </div>
-                  </div>
-
-                  <div style={{ ...styles.shotFrame, ...styles.shotLiveOffset }} className="landing-shot landing-shot--live">
-                    <div style={styles.shotBar}>
-                      <span style={{ ...styles.dot, background: '#ef4444' }} />
-                      <span style={{ ...styles.dot, background: '#f59e0b' }} />
-                      <span style={{ ...styles.dot, background: '#10b981' }} />
-                      <span style={styles.shotUrl}>pages.yourbrand.com/join</span>
-                    </div>
-                    <div style={styles.shotLiveBody}>
-                      <div style={styles.shotLiveEyebrow}>Published · Custom domain</div>
-                      <h3 style={styles.shotLiveTitle}>Join our newsletter</h3>
-                      <p style={styles.shotLiveLead}>Get practical tips in your inbox. Unsubscribe anytime.</p>
-                      <div style={styles.shotLiveForm}>
-                        <div style={styles.shotField}>Email</div>
-                        <div style={styles.shotField}>First name</div>
-                        <div style={{ ...styles.shotBtn, background: '#0f6b5c' }}>Subscribe</div>
-                      </div>
-                      <div style={styles.shotLiveFoot}>Hosted on your domain · SwiftCampaign</div>
-                    </div>
-                  </div>
-                </>
-              )}
-            />
+            <div style={styles.shotFrame} className="landing-shot landing-shot--editor">
+              <div style={styles.shotBar}>
+                <span style={{ ...styles.dot, background: '#ef4444' }} />
+                <span style={{ ...styles.dot, background: '#f59e0b' }} />
+                <span style={{ ...styles.dot, background: '#10b981' }} />
+                <span style={styles.shotUrl}>app · Pages · Hosting</span>
+              </div>
+              <div style={styles.domainMockBody}>
+                <div style={styles.domainMockTitle}>Custom domain</div>
+                <div style={styles.domainMockField}>pages.yourbrand.com</div>
+                <div style={styles.domainMockRow}>
+                  <span style={styles.domainMockLabel}>CNAME</span>
+                  <span style={styles.domainMockValue}>yourbrand.pages.swiftcampaign.net</span>
+                </div>
+                <div style={styles.domainMockStatus}>
+                  <span style={styles.domainStatusDot} />
+                  SSL active · Serving live traffic
+                </div>
+              </div>
+            </div>
+            <LandingSignupDemo />
           </div>
         </div>
-      </section>
+      </Reveal>
 
-      <section id="newsletters" style={styles.newsletterSection}>
+      <Reveal as="section" id="newsletters" style={styles.newsletterSection} threshold={0.12}>
         <div style={styles.newsletterInner} className="tracking-inner">
           <div style={styles.trackingCopy}>
             <span style={styles.newsletterEyebrow}>Recurring newsletters</span>
@@ -590,20 +1024,22 @@ const Homepage = () => {
             </div>
           </div>
         </div>
-      </section>
+      </Reveal>
 
-      <DesignShowcase />
+      <Reveal>
+        <DesignShowcase limit={6} columns={3} />
+      </Reveal>
 
-      <section id="who-we-are" style={styles.section}>
+      <Reveal as="section" id="who-we-are" style={styles.section}>
         <h2 style={styles.h2}>Who we are</h2>
         <div style={styles.aboutCard}>
           <p style={styles.aboutLead}>{WHO_WE_ARE}</p>
           <p style={styles.aboutBody}>{HOMEPAGE_ABOUT_TEASER}</p>
           <Link to="/about" style={styles.aboutLink}>Read more about {SITE_NAME} →</Link>
         </div>
-      </section>
+      </Reveal>
 
-      <section id="pricing" style={styles.section}>
+      <Reveal as="section" id="pricing" style={styles.section} threshold={0.1}>
         <h2 style={styles.h2}>Simple, transparent pricing</h2>
         <p style={styles.lead2}>Start free. Upgrade when you grow.</p>
         <p style={styles.paygTrust}>
@@ -630,7 +1066,7 @@ const Homepage = () => {
           ))}
         </div>
         <div style={styles.pricingGrid}>
-          {displayPlans.map((p) => {
+          {displayPlans.map((p, i) => {
             const featured = p.is_featured || p.featured;
             const priceCents = displayPriceCents(p, billingInterval);
             const period = billingInterval === 'year' && p.annual_price_cents ? 'year' : 'month';
@@ -638,7 +1074,7 @@ const Homepage = () => {
             const isPaid = (p.price_cents ?? 0) > 0;
             const overageLabel = formatOverageRate(p);
             return (
-            <div key={p.id || p.slug} style={{ ...styles.priceCard, ...(featured ? styles.priceCardFeatured : {}) }}>
+            <Reveal key={p.id || p.slug} delay={i * 40} style={{ ...styles.priceCard, ...(featured ? styles.priceCardFeatured : {}) }}>
               {featured && <div style={styles.featuredTag}>Most popular</div>}
               <h3 style={styles.priceName}>{p.name}</h3>
               <div style={styles.priceAmount}>
@@ -663,7 +1099,7 @@ const Homepage = () => {
               <button onClick={() => choosePlan(p)} style={{ ...styles.btnPrimary, width: '100%', textAlign: 'center', border: 'none', cursor: 'pointer' }}>
                 Get started
               </button>
-            </div>
+            </Reveal>
             );
           })}
         </div>
@@ -676,13 +1112,13 @@ const Homepage = () => {
             (or a lower cap you set). Contact and workspace limits never lift.
           </p>
         </div>
-      </section>
+      </Reveal>
 
-      <section style={{ ...styles.section, ...styles.ctaSection }}>
+      <Reveal as="section" style={{ ...styles.section, ...styles.ctaSection }}>
         <h2 style={{ ...styles.h2, color: '#fff' }}>Ready to send your first campaign?</h2>
         <p style={{ ...styles.lead2, color: 'rgba(255,255,255,0.85)' }}>Free 14-day trial. No credit card required.</p>
         <Link to="/signup" style={styles.btnWhiteLg}>Create your free account</Link>
-      </section>
+      </Reveal>
 
       <footer style={styles.footer}>
         <div>© {new Date().getFullYear()} SwiftCampaign. Crafted with care.</div>
@@ -779,7 +1215,7 @@ const fallbackPlans = [
 
 const globalCss = `
   @media (max-width: 900px) {
-    .hero-h1 { font-size: 38px !important; }
+    .hero-h1 { font-size: 32px !important; letter-spacing: -0.6px !important; }
     .tracking-inner { grid-template-columns: 1fr !important; }
     .hero-preview-body {
       grid-template-columns: 1fr !important;
@@ -814,6 +1250,16 @@ const globalCss = `
     }
     .landing-shot-editor-body { grid-template-columns: 1fr !important; }
     .landing-shot-editor-body > :last-child { display: none !important; }
+    .hp-features-scene.is-pin {
+      height: auto !important;
+      max-width: 1100px !important;
+      padding: 56px 24px !important;
+    }
+    .hp-features-stage.is-pin {
+      position: static !important;
+      height: auto !important;
+      overflow: visible !important;
+    }
   }
 
   .pillar-grid { display: grid; grid-template-columns: 1fr; gap: 20px; }
@@ -865,8 +1311,8 @@ const styles = {
   chartTitle: { fontSize: 13, color: 'var(--pub-text-muted)', fontWeight: 600, marginBottom: 12 },
   funnelPreview: { display: 'flex', alignItems: 'flex-end', justifyContent: 'space-around', gap: 12, height: 140, paddingBottom: 4 },
   funnelCol: { flex: 1, display: 'flex', flexDirection: 'column', alignItems: 'center', height: '100%', justifyContent: 'flex-end' },
-  funnelPct: { fontSize: 16, fontWeight: 700, marginBottom: 8 },
-  funnelBarTrack: { width: '100%', maxWidth: 48, flex: 1, display: 'flex', alignItems: 'flex-end', background: 'rgba(148,163,184,0.15)', borderRadius: 8 },
+  funnelPct: { fontSize: 16, fontWeight: 700, marginBottom: 8, fontVariantNumeric: 'tabular-nums' },
+  funnelBarTrack: { width: '100%', maxWidth: 48, flex: 1, display: 'flex', alignItems: 'flex-end', background: 'rgba(148,163,184,0.15)', borderRadius: 8, overflow: 'hidden' },
   funnelBarFill: { width: '100%', borderRadius: '8px 8px 4px 4px', minHeight: 8 },
   funnelLabel: { fontSize: 11, fontWeight: 600, color: 'var(--pub-text-faint)', marginTop: 8 },
   trackingSection: { padding: '80px 24px', background: 'linear-gradient(180deg, var(--pub-section-a) 0%, var(--pub-section-b) 100%)' },
@@ -909,7 +1355,7 @@ const styles = {
     padding: '8px 12px',
   },
   assistantShotWrap: { display: 'flex', flexDirection: 'column', gap: 10 },
-  assistantChatBody: { padding: 16, background: 'var(--pub-surface)', display: 'flex', flexDirection: 'column', gap: 10, minHeight: 320 },
+  assistantChatBody: { padding: 16, background: 'var(--pub-surface)', display: 'flex', flexDirection: 'column', gap: 10, minHeight: 360 },
   assistantBubbleUser: {
     alignSelf: 'flex-end',
     maxWidth: '88%',
@@ -1094,7 +1540,7 @@ const styles = {
   },
   shotLiveTitle: { margin: '0 0 8px', fontSize: 22, fontWeight: 700, fontFamily: 'Georgia, "Times New Roman", serif' },
   shotLiveLead: { margin: '0 0 18px', fontSize: 13, opacity: 0.8, lineHeight: 1.45 },
-  shotLiveForm: { maxWidth: 240, margin: '0 auto 16px', textAlign: 'left' },
+  shotLiveForm: { maxWidth: 240, minHeight: 148, margin: '0 auto 16px', textAlign: 'left' },
   shotLiveFoot: { fontSize: 10, opacity: 0.45 },
   shotLiveOffset: {
     position: 'absolute',
