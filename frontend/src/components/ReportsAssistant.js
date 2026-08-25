@@ -56,7 +56,7 @@ function formatLinks(links) {
               href={l.path}
               target="_blank"
               rel="noopener noreferrer"
-              className="btn btn--secondary btn--sm"
+              className="btn btn-outline-secondary btn-sm"
               style={{ fontSize: 11, textDecoration: 'none' }}
             >
               {l.label}
@@ -67,8 +67,7 @@ function formatLinks(links) {
           <Link
             key={`${l.label}-${l.path}`}
             to={l.path}
-            className="btn btn--secondary btn--sm"
-            style={{ fontSize: 11, textDecoration: 'none' }}
+              className="btn btn-outline-secondary btn-sm"
           >
             {l.label}
           </Link>
@@ -285,91 +284,47 @@ export default function ReportsAssistant({ workspaceId, workspaceName, enabled, 
   if (!enabled || !workspaceId) return null;
 
   return (
-    <div
-      style={{
-        position: 'fixed',
-        right: 20,
-        bottom: 20,
-        zIndex: 1200,
-        display: 'flex',
-        flexDirection: 'column',
-        alignItems: 'flex-end',
-        gap: 12,
-      }}
-    >
+    <div className="reports-assistant">
       {open ? (
         <div
+          className="card reports-assistant__card mb-2"
           role="dialog"
           aria-label="Workspace assistant"
-          style={{
-            width: 'min(380px, calc(100vw - 32px))',
-            height: 'min(520px, calc(100vh - 100px))',
-            display: 'flex',
-            flexDirection: 'column',
-            background: 'var(--bg-dropdown, #ffffff)',
-            color: 'var(--text-primary)',
-            border: '1px solid var(--border, var(--glass-border))',
-            borderRadius: 16,
-            boxShadow: '0 12px 40px rgba(15, 23, 42, 0.22)',
-            overflow: 'hidden',
-          }}
         >
-          <div
-            style={{
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'space-between',
-              gap: 12,
-              padding: '12px 14px',
-              borderBottom: '1px solid var(--border, var(--glass-border))',
-              background: 'var(--bg-dropdown, #ffffff)',
-            }}
-          >
-            <div>
-              <div style={{ fontWeight: 700, fontSize: 14 }}>Workspace assistant</div>
-              <div style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 2 }}>
+          <div className="card-header">
+            <h3 className="card-title">
+              Workspace assistant
+              <span className="d-block fs-6 fw-normal text-body-secondary mt-1">
                 {readOnlyDemo
                   ? 'Demo preview · sign up to use the assistant'
                   : workspaceName
                     ? `Using “${workspaceName}” · billing, how-tos, reports`
                     : 'Uses this workspace · billing, how-tos, reports'}
-              </div>
-            </div>
-            <div style={{ display: 'inline-flex', gap: 6 }}>
+              </span>
+            </h3>
+            <div className="card-tools">
               <button
                 type="button"
-                className="btn btn--secondary btn--sm"
+                className="btn btn-tool"
                 onClick={resetConversation}
                 disabled={busy || (messages.length === 0 && !question && !exportJob && !pendingCreate)}
                 aria-label="Reset conversation"
                 title="Reset conversation"
-                style={{ padding: '6px 8px' }}
               >
                 <FaTrash />
               </button>
               <button
                 type="button"
-                className="btn btn--secondary btn--sm"
+                className="btn btn-tool"
                 onClick={() => setOpen(false)}
                 aria-label="Close assistant"
-                style={{ padding: '6px 8px' }}
               >
                 <FaTimes />
               </button>
             </div>
           </div>
 
-          <div
-            style={{
-              flex: 1,
-              overflowY: 'auto',
-              padding: 12,
-              display: 'flex',
-              flexDirection: 'column',
-              gap: 10,
-              background: 'var(--bg-dropdown, #ffffff)',
-            }}
-          >
+          <div className="card-body reports-assistant__body">
             {messages.length === 0 ? (
               <>
                 <p style={{ margin: 0, fontSize: 13, color: 'var(--text-muted)', lineHeight: 1.45 }}>
@@ -383,10 +338,9 @@ export default function ReportsAssistant({ workspaceId, workspaceName, enabled, 
                     <button
                       key={ex}
                       type="button"
-                      className="btn btn--secondary btn--sm"
+                      className="btn btn-outline-secondary btn-sm text-start"
                       disabled={busy}
                       onClick={() => ask(ex)}
-                      style={{ fontSize: 12, textAlign: 'left', justifyContent: 'flex-start' }}
                     >
                       {ex}
                     </button>
@@ -398,19 +352,7 @@ export default function ReportsAssistant({ workspaceId, workspaceName, enabled, 
               messages.map((m) => (
                 <div
                   key={m.id}
-                  style={{
-                    alignSelf: m.role === 'user' ? 'flex-end' : 'flex-start',
-                    maxWidth: '92%',
-                    padding: '10px 12px',
-                    borderRadius: 12,
-                    background: m.role === 'user'
-                      ? 'color-mix(in srgb, var(--accent, #2563eb) 12%, var(--bg-dropdown, #ffffff))'
-                      : 'color-mix(in srgb, var(--text-muted) 10%, var(--bg-dropdown, #ffffff))',
-                    border: '1px solid var(--border, var(--glass-border))',
-                    fontSize: 13,
-                    lineHeight: 1.5,
-                    whiteSpace: 'pre-wrap',
-                  }}
+                  className={`reports-assistant__msg ${m.role === 'user' ? 'reports-assistant__msg--user' : 'reports-assistant__msg--bot'}`}
                 >
                   {m.content}
                   {m.meta?.howto ? formatHowtoSteps(m.meta.howto) : null}
@@ -427,10 +369,9 @@ export default function ReportsAssistant({ workspaceId, workspaceName, enabled, 
                         <button
                           key={ws.id}
                           type="button"
-                          className="btn btn--secondary btn--sm"
+                          className="btn btn-outline-secondary btn-sm"
                           disabled={busy}
                           onClick={() => ask(ws.is_current ? 'this workspace' : (ws.name || String(ws.id)))}
-                          style={{ fontSize: 11 }}
                         >
                           {ws.name || `#${ws.id}`}{ws.is_current ? ' (current)' : ''}
                         </button>
@@ -441,7 +382,7 @@ export default function ReportsAssistant({ workspaceId, workspaceName, enabled, 
                     <div style={{ marginTop: 10 }}>
                       <button
                         type="button"
-                        className="btn btn--primary btn--sm"
+                        className="btn btn-primary btn-sm"
                         onClick={() => downloadExport(m.meta.exportId)}
                       >
                         <FaDownload style={{ marginRight: 6 }} /> Download CSV
@@ -458,8 +399,8 @@ export default function ReportsAssistant({ workspaceId, workspaceName, enabled, 
             <div style={{
               padding: '6px 12px',
               fontSize: 12,
-              color: 'var(--text-muted)',
-              borderTop: '1px solid var(--border, var(--glass-border))',
+              color: 'var(--bs-secondary-color)',
+              borderTop: '1px solid var(--bs-border-color)',
             }}
             >
               {pendingCreate.type === 'create_tag'
@@ -476,8 +417,8 @@ export default function ReportsAssistant({ workspaceId, workspaceName, enabled, 
             <div style={{
               padding: '6px 12px',
               fontSize: 12,
-              color: 'var(--text-muted)',
-              borderTop: '1px solid var(--border, var(--glass-border))',
+              color: 'var(--bs-secondary-color)',
+              borderTop: '1px solid var(--bs-border-color)',
               display: 'inline-flex',
               alignItems: 'center',
               gap: 8,
@@ -492,14 +433,7 @@ export default function ReportsAssistant({ workspaceId, workspaceName, enabled, 
           ) : null}
 
           <form
-            style={{
-              display: 'flex',
-              gap: 8,
-              padding: 12,
-              borderTop: '1px solid var(--border, var(--glass-border))',
-              background: 'var(--bg-dropdown, #ffffff)',
-              alignItems: 'flex-end',
-            }}
+            className="card-footer reports-assistant__footer"
             onSubmit={(e) => {
               e.preventDefault();
               ask();
@@ -507,18 +441,7 @@ export default function ReportsAssistant({ workspaceId, workspaceName, enabled, 
           >
             <textarea
               ref={inputRef}
-              className="form-input luxury-modal-input"
-              style={{
-                flex: 1,
-                minWidth: 0,
-                fontSize: 13,
-                resize: 'none',
-                minHeight: 40,
-                maxHeight: 120,
-                lineHeight: 1.4,
-                paddingTop: 10,
-                paddingBottom: 10,
-              }}
+              className="form-control"
               rows={1}
               value={question}
               disabled={busy}
@@ -541,10 +464,9 @@ export default function ReportsAssistant({ workspaceId, workspaceName, enabled, 
             />
             <button
               type="submit"
-              className="btn btn--primary"
+              className="btn btn-primary"
               disabled={busy || !question.trim()}
               aria-label={busy ? 'Asking' : 'Send'}
-              style={{ padding: '8px 12px' }}
             >
               {busy ? <FaSpinner className="animate-spin" aria-hidden /> : <FaPaperPlane aria-hidden />}
             </button>
@@ -554,24 +476,11 @@ export default function ReportsAssistant({ workspaceId, workspaceName, enabled, 
 
       <button
         type="button"
+        className="btn btn-primary reports-assistant__fab"
         onClick={() => setOpen((v) => !v)}
         aria-label={open ? 'Close report assistant' : 'Open report assistant'}
         aria-expanded={open}
         title="Report assistant"
-        style={{
-          width: 56,
-          height: 56,
-          borderRadius: '50%',
-          border: 'none',
-          cursor: 'pointer',
-          display: 'inline-flex',
-          alignItems: 'center',
-          justifyContent: 'center',
-          background: 'var(--accent, #2563eb)',
-          color: '#fff',
-          boxShadow: '0 8px 24px rgba(37, 99, 235, 0.35)',
-          fontSize: 22,
-        }}
       >
         {open ? <FaTimes /> : <FaComments />}
       </button>

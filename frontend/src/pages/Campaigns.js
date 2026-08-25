@@ -9,6 +9,7 @@ import { FiX } from 'react-icons/fi';
 import Layout from '../components/Layout';
 import SendingDomainBanner from '../components/SendingDomainBanner';
 import { isDemoMode } from '../utils/authToken';
+import { InfoBox } from '../components/adminlte';
 
 const STATUS_META = {
   draft:     { label: 'Draft',     color: '#6b7280' },
@@ -343,19 +344,19 @@ export default function Campaigns() {
         <SendingDomainBanner status={sendingStatus} />
       )}
 
-      {/* Stats row */}
-      <div className="campaign-stats-row">
-        {[
-          { label: 'Total', value: stats.total, color: 'var(--text-primary)' },
-          { label: 'Sent', value: stats.sent, color: '#22c55e' },
-          { label: 'Scheduled', value: stats.scheduled, color: '#f59e0b' },
-          { label: 'Draft', value: stats.draft, color: 'var(--text-muted)' },
-        ].map(s => (
-          <div key={s.label} className="campaign-stat-card">
-            <div className="campaign-stat-card__value" style={{ color: s.color }}>{s.value}</div>
-            <div className="campaign-stat-card__label">{s.label}</div>
-          </div>
-        ))}
+      <div className="row mb-3">
+        <div className="col-lg-3 col-6">
+          <InfoBox title={String(stats.total)} text="Total" theme="primary" icon="bi-envelope" />
+        </div>
+        <div className="col-lg-3 col-6">
+          <InfoBox title={String(stats.sent)} text="Sent" theme="success" icon="bi-check-circle" />
+        </div>
+        <div className="col-lg-3 col-6">
+          <InfoBox title={String(stats.scheduled)} text="Scheduled" theme="warning" icon="bi-clock" />
+        </div>
+        <div className="col-lg-3 col-6">
+          <InfoBox title={String(stats.draft)} text="Draft" theme="secondary" icon="bi-file-earmark" />
+        </div>
       </div>
 
       {/* Table */}

@@ -1830,7 +1830,7 @@ const RowActionsMenu = ({ children }) => {
         >
           {children}
         </div>,
-        document.querySelector('.app-shell') || document.body
+        document.querySelector('.app-wrapper') || document.body
       )}
     </>
   );

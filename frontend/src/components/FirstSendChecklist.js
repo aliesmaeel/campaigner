@@ -1,9 +1,10 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import axios from 'axios';
-import { FaCheckCircle, FaCircle, FaTimes } from 'react-icons/fa';
+import { FaCheckCircle, FaCircle } from 'react-icons/fa';
 import { API_BASE } from '../config';
 import { getAuthToken } from '../utils/authToken';
+import { Callout, Progress } from './adminlte';
 
 /**
  * Persistent first-send path shown until complete or dismissed.
@@ -61,30 +62,20 @@ export default function FirstSendChecklist({ enabled = true }) {
     : 0;
 
   return (
-    <div className="first-send-checklist" role="region" aria-label="Getting started checklist">
-      <style>{css}</style>
-      <div className="first-send-checklist__head">
-        <div>
-          <div className="first-send-checklist__title">Get to your first send</div>
-          <div className="first-send-checklist__sub">
-            {data.completed_count} of {data.total_count} done
-          </div>
-        </div>
+    <Callout theme="info" title="Get to your first send">
+      <div className="d-flex align-items-start justify-content-between gap-2 mb-2">
+        <div className="small text-body-secondary">{data.completed_count} of {data.total_count} done</div>
         <button
           type="button"
-          className="first-send-checklist__dismiss"
+          className="btn-close"
           onClick={dismiss}
           disabled={dismissing}
           title="Hide checklist"
           aria-label="Dismiss checklist"
-        >
-          <FaTimes />
-        </button>
+        />
       </div>
-      <div className="first-send-checklist__track" aria-hidden>
-        <div className="first-send-checklist__fill" style={{ width: `${pct}%` }} />
-      </div>
-      <ol className="first-send-checklist__steps">
+      <Progress value={pct} theme="primary" height={6} />
+      <ol className="first-send-checklist__steps mt-3 mb-0">
         {data.steps.map((step) => (
           <li key={step.id} className={step.done ? 'is-done' : ''}>
             <span className="first-send-checklist__icon" aria-hidden>
@@ -98,7 +89,8 @@ export default function FirstSendChecklist({ enabled = true }) {
           </li>
         ))}
       </ol>
-    </div>
+      <style>{css}</style>
+    </Callout>
   );
 }
 

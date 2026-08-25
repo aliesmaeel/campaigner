@@ -1081,9 +1081,9 @@ const Contacts = () => {
       </div>
 
       {!demoMode && (hygiene || hygieneLoading) && (
-        <div className="camp-card" style={{ marginBottom: 16, padding: '12px 16px' }}>
+        <div className="camp-card camp-card--full camp-card--compact">
           <div style={{ display: 'flex', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap', alignItems: 'center' }}>
-            <div style={{ display: 'flex', gap: 16, flexWrap: 'wrap', alignItems: 'center', fontSize: 13, color: 'var(--text-muted)' }}>
+            <div style={{ display: 'flex', gap: 20, flexWrap: 'wrap', alignItems: 'center', fontSize: 13, color: 'var(--text-muted)' }}>
               <strong style={{ color: 'var(--text-primary)' }}>List hygiene</strong>
               {hygieneLoading ? (
                 <span>Loading…</span>

@@ -58,6 +58,7 @@ export default function EasyEmailEditor({
   initialHtml,
   initialJson,
   subject: initialSubject = '',
+  subTitle: initialSubTitle = '',
   onSave,
   onSaveTemplate,
   saveLabel = 'Save Design',
@@ -81,6 +82,7 @@ export default function EasyEmailEditor({
         html: initialHtml,
         json: initialJson,
         subject: initialSubject,
+        subTitle: initialSubTitle,
       });
       const { content } = syncEmailStyles(resolved.data.content);
       return {
@@ -286,6 +288,7 @@ export default function EasyEmailEditor({
           open={importOpen}
           onClose={() => setImportOpen(false)}
           subject={initialSubject}
+          subTitle={initialSubTitle}
           onImport={(template) => {
             setImportOpen(false);
             onImportDesign(template);

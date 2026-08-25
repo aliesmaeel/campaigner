@@ -4,6 +4,7 @@ import axios from 'axios';
 import { FaPlus, FaBuilding, FaArrowRight, FaTrash, FaCreditCard } from 'react-icons/fa';
 import { Link, useNavigate } from 'react-router-dom';
 import Layout from '../components/Layout';
+import { Callout } from '../components/adminlte';
 
 function slugifyName(value) {
   return value
@@ -12,6 +13,22 @@ function slugifyName(value) {
     .replace(/[^\w\s-]/g, '')
     .replace(/[\s_-]+/g, '-')
     .replace(/^-+|-+$/g, '');
+}
+
+function PendingPlanBanner({ plan }) {
+  if (!plan) return null;
+  return (
+    <Callout theme="info" title="Finish your subscription">
+      <div className="d-flex justify-content-between align-items-center gap-2 flex-wrap">
+        <span>
+          You picked the <code>{plan}</code> plan but haven&apos;t subscribed yet. You can keep using the free tier in the meantime.
+        </span>
+        <Link to="/billing/plans" className="btn btn-primary btn-sm">
+          <FaCreditCard className="me-1" /> Go to billing
+        </Link>
+      </div>
+    </Callout>
+  );
 }
 
 const Workspaces = () => {
@@ -137,21 +154,7 @@ const Workspaces = () => {
 
   return (
     <Layout title="Workspaces">
-      {pendingPlan && (
-        <div style={{
-          padding: '12px 16px', borderRadius: 12, marginBottom: 16,
-          background: 'linear-gradient(135deg, rgba(37,99,235,0.08), rgba(220,38,38,0.06))',
-          border: '1px solid rgba(37,99,235,0.2)',
-          display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, flexWrap: 'wrap'
-        }}>
-          <div style={{ fontSize: 14, color: 'var(--text-primary)' }}>
-            <strong style={{ color: '#2563EB' }}>Finish your subscription</strong> — you picked the <code>{pendingPlan}</code> plan but haven't subscribed yet. You can keep using the free tier in the meantime.
-          </div>
-          <Link to="/billing/plans" className="btn btn--primary btn--sm">
-            <FaCreditCard /> Go to billing
-          </Link>
-        </div>
-      )}
+      <PendingPlanBanner plan={pendingPlan} />
 
       <div className="page-toolbar">
         <div className="page-toolbar__left">
@@ -337,3 +340,4 @@ const Workspaces = () => {
 };
 
 export default Workspaces;
+export { PendingPlanBanner };

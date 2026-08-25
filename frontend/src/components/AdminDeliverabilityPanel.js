@@ -434,67 +434,77 @@ function SoftBounceSettingsCard({ auth }) {
   };
 
   return (
-    <div className="camp-card" style={{ marginBottom: 16 }}>
+    <div className="camp-card camp-card--full mb-4">
       <h3 className="camp-card__title" style={{ marginTop: 0 }}>Soft-bounce cool-down</h3>
-      <p style={{ margin: '0 0 12px', fontSize: 13, color: 'var(--text-muted)', lineHeight: 1.5 }}>
+      <p className="text-body-secondary mb-3" style={{ fontSize: 13, lineHeight: 1.5, maxWidth: '42rem' }}>
         After a contact hits the transient-bounce count inside the lookback window, pause sending for the cool-down period.
         Example: threshold 1, window 30 days, cool-down 30 days = one soft bounce in a month pauses them for 30 days.
       </p>
       {loading ? (
-        <p style={{ color: 'var(--text-muted)', fontSize: 13 }}>Loading…</p>
+        <p className="text-body-secondary mb-0" style={{ fontSize: 13 }}>Loading…</p>
       ) : (
-        <form onSubmit={save} style={{ display: 'flex', flexWrap: 'wrap', gap: 12, alignItems: 'flex-end' }}>
-          <label style={{ display: 'grid', gap: 4, fontSize: 12, color: 'var(--text-muted)' }}>
-            Transient bounces required
-            <input
-              type="number"
-              min={1}
-              max={100}
-              className="camp-input"
-              style={{ width: 120 }}
-              value={form.threshold}
-              onChange={(e) => setForm((f) => ({ ...f, threshold: e.target.value }))}
-              required
-            />
-          </label>
-          <label style={{ display: 'grid', gap: 4, fontSize: 12, color: 'var(--text-muted)' }}>
-            Within (days)
-            <input
-              type="number"
-              min={1}
-              max={365}
-              className="camp-input"
-              style={{ width: 120 }}
-              value={form.window_days}
-              onChange={(e) => setForm((f) => ({ ...f, window_days: e.target.value }))}
-              required
-            />
-          </label>
-          <label style={{ display: 'grid', gap: 4, fontSize: 12, color: 'var(--text-muted)' }}>
-            Cool-down (days)
-            <input
-              type="number"
-              min={1}
-              max={365}
-              className="camp-input"
-              style={{ width: 120 }}
-              value={form.cooldown_days}
-              onChange={(e) => setForm((f) => ({ ...f, cooldown_days: e.target.value }))}
-              required
-            />
-          </label>
-          <button type="submit" className="btn btn--primary btn--sm" disabled={saving}>
-            {saving ? 'Saving…' : 'Save'}
-          </button>
+        <form onSubmit={save}>
+          <div className="row g-3 align-items-end">
+            <div className="col-sm-6 col-xl-3">
+              <label className="luxury-modal-label mb-1" htmlFor="soft-bounce-threshold">
+                Transient bounces required
+              </label>
+              <input
+                id="soft-bounce-threshold"
+                type="number"
+                min={1}
+                max={100}
+                className="luxury-modal-input"
+                value={form.threshold}
+                onChange={(e) => setForm((f) => ({ ...f, threshold: e.target.value }))}
+                required
+              />
+            </div>
+            <div className="col-sm-6 col-xl-3">
+              <label className="luxury-modal-label mb-1" htmlFor="soft-bounce-window">
+                Within (days)
+              </label>
+              <input
+                id="soft-bounce-window"
+                type="number"
+                min={1}
+                max={365}
+                className="luxury-modal-input"
+                value={form.window_days}
+                onChange={(e) => setForm((f) => ({ ...f, window_days: e.target.value }))}
+                required
+              />
+            </div>
+            <div className="col-sm-6 col-xl-3">
+              <label className="luxury-modal-label mb-1" htmlFor="soft-bounce-cooldown">
+                Cool-down (days)
+              </label>
+              <input
+                id="soft-bounce-cooldown"
+                type="number"
+                min={1}
+                max={365}
+                className="luxury-modal-input"
+                value={form.cooldown_days}
+                onChange={(e) => setForm((f) => ({ ...f, cooldown_days: e.target.value }))}
+                required
+              />
+            </div>
+            <div className="col-sm-6 col-xl-3">
+              <button type="submit" className="btn btn--primary" disabled={saving}>
+                {saving ? 'Saving…' : 'Save'}
+              </button>
+            </div>
+          </div>
         </form>
       )}
-      {error && <div className="camp-alert camp-alert--error" style={{ marginTop: 12 }}>{error}</div>}
-      {success && <div className="camp-alert camp-alert--success" style={{ marginTop: 12 }}>{success}</div>}
+      {error && <div className="camp-alert camp-alert--error mt-3 mb-0">{error}</div>}
+      {success && <div className="camp-alert camp-alert--success mt-3 mb-0">{success}</div>}
       {!loading && (
-        <p style={{ margin: '12px 0 0', fontSize: 13, color: 'var(--text-muted)' }}>
-          Current rule: <strong style={{ color: 'var(--text-primary)' }}>{form.threshold}</strong> transient bounce(s)
-          in <strong style={{ color: 'var(--text-primary)' }}>{form.window_days}</strong> day(s)
-          → cool-down <strong style={{ color: 'var(--text-primary)' }}>{form.cooldown_days}</strong> day(s).
+        <p className="text-body-secondary mb-0 mt-3" style={{ fontSize: 13 }}>
+          Current rule: <strong className="text-body">{form.threshold}</strong> transient bounce(s)
+          in <strong className="text-body">{form.window_days}</strong> day(s)
+          → cool-down <strong className="text-body">{form.cooldown_days}</strong> day(s).
         </p>
       )}
     </div>

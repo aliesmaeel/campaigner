@@ -58,7 +58,7 @@ export default function OnboardingTour({ tour, onClose, forceOpen = false }) {
     const stepKey = `${step.target}-${index}`;
     if (scrolledStepRef.current === stepKey) return;
     scrolledStepRef.current = stepKey;
-    const scrollRoot = document.querySelector('.page-body');
+    const scrollRoot = document.querySelector('.app-main');
     if (scrollRoot) {
       const elRect = el.getBoundingClientRect();
       const rootRect = scrollRoot.getBoundingClientRect();
@@ -78,7 +78,7 @@ export default function OnboardingTour({ tour, onClose, forceOpen = false }) {
 
   useEffect(() => {
     if (!open || !step) return;
-    const scrollRoot = document.querySelector('.page-body');
+    const scrollRoot = document.querySelector('.app-main');
     let raf = 0;
     const onScrollOrResize = () => {
       if (raf) cancelAnimationFrame(raf);

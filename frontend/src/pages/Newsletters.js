@@ -9,6 +9,7 @@ import { FiX } from 'react-icons/fi';
 import Layout from '../components/Layout';
 import SendingDomainBanner from '../components/SendingDomainBanner';
 import { isDemoMode } from '../utils/authToken';
+import { InfoBox } from '../components/adminlte';
 
 const STATUS_META = {
   active: { label: 'Active', color: '#22c55e' },
@@ -339,17 +340,16 @@ export default function Newsletters() {
 
       {!demoMode && <SendingDomainBanner status={sendingStatus} />}
 
-      <div className="campaign-stats-row">
-        {[
-          { label: 'Total', value: stats.total, color: 'var(--text-primary)' },
-          { label: 'Active', value: stats.active, color: '#22c55e' },
-          { label: 'Paused', value: stats.paused, color: 'var(--text-muted)' },
-        ].map(s => (
-          <div key={s.label} className="campaign-stat-card">
-            <div className="campaign-stat-card__value" style={{ color: s.color }}>{s.value}</div>
-            <div className="campaign-stat-card__label">{s.label}</div>
-          </div>
-        ))}
+      <div className="row mb-3">
+        <div className="col-lg-4 col-6">
+          <InfoBox title={String(stats.total)} text="Total" theme="primary" icon="bi-newspaper" />
+        </div>
+        <div className="col-lg-4 col-6">
+          <InfoBox title={String(stats.active)} text="Active" theme="success" icon="bi-play-circle" />
+        </div>
+        <div className="col-lg-4 col-6">
+          <InfoBox title={String(stats.paused)} text="Paused" theme="secondary" icon="bi-pause-circle" />
+        </div>
       </div>
 
       {!loading && <UpcomingSends newsletters={newsletters} workspaceId={workspaceId} navigate={navigate} />}

@@ -20,17 +20,21 @@ export function useTheme() {
     };
   }, []);
 
+  const persist = (next) => {
+    localStorage.setItem('theme', next);
+    localStorage.setItem('lte-theme', next);
+    window.dispatchEvent(new CustomEvent('themechange', { detail: next }));
+  };
+
   const setTheme = useCallback((next) => {
     setThemeState(next);
-    localStorage.setItem('theme', next);
-    window.dispatchEvent(new CustomEvent('themechange', { detail: next }));
+    persist(next);
   }, []);
 
   const toggleTheme = useCallback(() => {
     setThemeState((prev) => {
       const next = prev === 'dark' ? 'light' : 'dark';
-      localStorage.setItem('theme', next);
-      window.dispatchEvent(new CustomEvent('themechange', { detail: next }));
+      persist(next);
       return next;
     });
   }, []);

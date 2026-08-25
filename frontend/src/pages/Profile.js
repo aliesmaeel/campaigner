@@ -63,7 +63,7 @@ export default function Profile() {
 
   return (
     <Layout title="Profile">
-      <div style={{ maxWidth: 560, margin: '0 auto', display: 'flex', flexDirection: 'column', gap: 24 }}>
+      <div style={{ maxWidth: 560, margin: '0 auto', display: 'flex', flexDirection: 'column', gap: 32 }}>
 
         {/* Avatar + name hero */}
         <div className="camp-card" style={{ display: 'flex', alignItems: 'center', gap: 20 }}>
@@ -84,7 +84,7 @@ export default function Profile() {
         {/* Edit profile */}
         <div className="camp-card">
           <h3 className="camp-card__title">Edit Profile</h3>
-          <form onSubmit={saveProfile}>
+          <form onSubmit={saveProfile} className="d-flex flex-column gap-3">
             <div className="luxury-modal-field">
               <label className="luxury-modal-label">Name</label>
               <input className="luxury-modal-input" value={form.name} onChange={e => setForm({ ...form, name: e.target.value })} required />
@@ -96,7 +96,7 @@ export default function Profile() {
             {msg && (
               <div style={{ marginBottom: 12, fontSize: 13, color: msg.type === 'success' ? '#22c55e' : '#ef4444' }}>{msg.text}</div>
             )}
-            <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
+            <div className="d-flex justify-content-end pt-2">
               <button className="btn btn--primary" type="submit" disabled={saving}>
                 {saving ? 'Saving…' : 'Save Changes'}
               </button>
@@ -120,7 +120,7 @@ export default function Profile() {
         {/* Change password */}
         <div className="camp-card">
           <h3 className="camp-card__title">Change Password</h3>
-          <form onSubmit={changePassword}>
+          <form onSubmit={changePassword} className="d-flex flex-column gap-3">
             <div className="luxury-modal-field">
               <label className="luxury-modal-label" htmlFor="profile-current-password">Current Password</label>
               <div className="luxury-input-wrapper">
@@ -190,7 +190,7 @@ export default function Profile() {
             {pwMsg && (
               <div style={{ marginBottom: 12, fontSize: 13, color: pwMsg.type === 'success' ? '#22c55e' : '#ef4444' }}>{pwMsg.text}</div>
             )}
-            <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
+            <div className="d-flex justify-content-end pt-2">
               <button className="btn btn--primary" type="submit" disabled={pwSaving}>
                 {pwSaving ? 'Saving…' : 'Change Password'}
               </button>
