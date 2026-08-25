@@ -3774,6 +3774,56 @@ html[data-bs-theme="dark"] { color-scheme: dark; }
   flex: 1;
   min-width: 220px;
 }
+.reports-mode {
+  display: inline-flex;
+  padding: 3px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--bg-surface);
+  gap: 2px;
+}
+.reports-mode__btn {
+  appearance: none;
+  border: 0;
+  background: transparent;
+  color: var(--text-muted);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  padding: 7px 12px;
+  border-radius: 8px;
+  cursor: pointer;
+}
+.reports-mode__btn:hover:not(:disabled) {
+  color: var(--text-primary);
+  background: var(--bg-surface-hover);
+}
+.reports-mode__btn--active {
+  color: var(--text-primary);
+  background: var(--bg-surface-hover);
+  box-shadow: var(--shadow-glass-sm, 0 1px 2px rgba(0,0,0,0.08));
+}
+.reports-mode__btn:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+.reports-period {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 12px;
+}
+.reports-period__field {
+  flex: 0 0 auto;
+  min-width: 150px;
+  max-width: 180px;
+}
+.reports-period__field .luxury-modal-input {
+  margin-top: 6px;
+}
+.reports-period__clear {
+  margin-bottom: 2px;
+}
 .reports-merge-bar {
   display: flex;
   flex-wrap: wrap;

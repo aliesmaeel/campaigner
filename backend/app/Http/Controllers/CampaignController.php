@@ -10,6 +10,7 @@ use App\Models\Workspace;
 use App\Support\CampaignAudience;
 use App\Support\CampaignSendGuard;
 use App\Support\EmailHtml;
+use App\Support\ReportPeriod;
 use App\Support\SegmentRuleEvaluator;
 use App\Support\WorkspaceSending;
 use App\Services\CampaignEngagementService;
@@ -520,7 +521,7 @@ class CampaignController extends Controller
         $this->authorizeCampaignReports($workspace);
         $this->authorizeCampaign($workspace, $campaign);
 
-        return response()->json($engagement->engagement($campaign));
+        return response()->json($engagement->engagement($campaign, ReportPeriod::fromRequest($request)));
     }
 
     public function engagementMerge(Request $request, Workspace $workspace, CampaignEngagementService $engagement): JsonResponse
@@ -535,7 +536,49 @@ class CampaignController extends Controller
         }
     }
 
+    public function engagementPeriod(Request $request, Workspace $workspace, CampaignEngagementService $engagement): JsonResponse
+    {
+        $this->authorizeCampaignReports($workspace);
+
+        $period = ReportPeriod::fromRequest($request);
+        if (! $period->isBounded()) {
+            return response()->json(['message' => 'Choose a start date, an end date, or both.'], 422);
+        }
+
+        $campaigns = $this->campaignsSentInPeriod($workspace, $period);
+
+        return response()->json($engagement->engagementForPeriod($campaigns, $period));
+    }
+
+    public function engagementPeriodPdf(
+        Request $request,
+        Workspace $workspace,
+        CampaignEngagementService $engagement,
+        EngagementReportPdfService $pdf,
+    ): Response|JsonResponse {
+        $this->authorizeCampaignReports($workspace);
+
+        $period = ReportPeriod::fromRequest($request);
+        if (! $period->isBounded()) {
+            return response()->json(['message' => 'Choose a start date, an end date, or both.'], 422);
+        }
+
+        $campaigns = $this->campaignsSentInPeriod($workspace, $period);
+        $data = $engagement->engagementForPeriod($campaigns, $period);
+        $label = $period->label() ?: 'date range';
+        $noun = $this->isTestMode ? 'test emails' : 'campaigns';
+        $count = $campaigns->count();
+        $title = "Date-range report ({$count} {$noun}) — {$label}";
+
+        return $pdf->download(
+            $data,
+            $title,
+            $pdf->filenameFor('date-range-'.$count.'-'.$noun),
+        );
+    }
+
     public function engagementPdf(
+        Request $request,
         Workspace $workspace,
         Campaign $campaign,
         CampaignEngagementService $engagement,
@@ -544,7 +587,8 @@ class CampaignController extends Controller
         $this->authorizeCampaignReports($workspace);
         $this->authorizeCampaign($workspace, $campaign);
 
-        $data = $engagement->engagement($campaign);
+        $period = ReportPeriod::fromRequest($request);
+        $data = $engagement->engagement($campaign, $period);
 
         return $pdf->download(
             $data,
@@ -583,23 +627,24 @@ class CampaignController extends Controller
         $this->authorizeCampaignReports($workspace);
         $this->authorizeCampaign($workspace, $campaign);
 
-        $validated = $request->validate([
+        $validated = $request->validate(array_merge(ReportPeriod::rules(), [
             'type'     => 'required|in:opens,clicks,unsubscribes,spam_reports,failed,bounced',
             'link_url' => 'nullable|string|max:2048',
-        ]);
+        ]));
 
         $type    = $validated['type'];
         $linkUrl = $validated['link_url'] ?? null;
+        $period  = ReportPeriod::parse($validated['from'] ?? null, $validated['to'] ?? null);
 
         $filename = $engagement->exportFilename($campaign, $type, $linkUrl);
 
         return response()->streamDownload(
-            function () use ($engagement, $campaign, $type, $linkUrl) {
+            function () use ($engagement, $campaign, $type, $linkUrl, $period) {
                 $handle = fopen('php://output', 'w');
                 if ($handle === false) {
                     return;
                 }
-                $engagement->streamExport($campaign, $type, $handle, $linkUrl);
+                $engagement->streamExport($campaign, $type, $handle, $linkUrl, $period);
                 fclose($handle);
             },
             $filename,
@@ -616,17 +661,18 @@ class CampaignController extends Controller
         $this->authorizeCampaignReports($workspace);
         $this->authorizeCampaign($workspace, $campaign);
 
-        $validated = $request->validate([
+        $validated = $request->validate(array_merge(ReportPeriod::rules(), [
             'type'     => 'required|in:failed,bounced',
             'page'     => 'nullable|integer|min:1',
             'per_page' => 'nullable|integer|min:1|max:200',
-        ]);
+        ]));
 
         return response()->json($engagement->deliveryProblems(
             $campaign,
             $validated['type'],
             (int) ($validated['page'] ?? 1),
             (int) ($validated['per_page'] ?? 50),
+            ReportPeriod::parse($validated['from'] ?? null, $validated['to'] ?? null),
         ));
     }
 
@@ -660,6 +706,25 @@ class CampaignController extends Controller
         $byId = $campaigns->keyBy('id');
 
         return collect($ids)->map(fn (int $id) => $byId->get($id))->filter();
+    }
+
+    /**
+     * @return \Illuminate\Support\Collection<int, Campaign>
+     */
+    private function campaignsSentInPeriod(Workspace $workspace, ReportPeriod $period): \Illuminate\Support\Collection
+    {
+        $query = $workspace->campaigns()
+            ->when($this->isTestMode, fn ($q) => $q->tests(), fn ($q) => $q->regular())
+            ->where(function ($q) {
+                $q->where('status', 'sent')
+                    ->orWhere(function ($q) {
+                        $q->where('status', 'sending')->where('sent_count', '>', 0);
+                    });
+            })
+            ->whereNotNull('sent_at');
+        $period->constrainColumn($query, 'sent_at');
+
+        return $query->orderByDesc('sent_at')->limit(100)->get();
     }
 
     public function duplicate(Workspace $workspace, Campaign $campaign): JsonResponse

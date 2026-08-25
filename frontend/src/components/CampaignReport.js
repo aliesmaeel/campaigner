@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import { API_BASE } from '../config';
 import axios from 'axios';
 import { useNavigate } from 'react-router-dom';
@@ -10,6 +10,7 @@ import {
   HorizontalBarChart,
   StatSection,
 } from './engagement/EngagementCharts';
+import { formatReportPeriodLabel, reportPeriodParams } from '../utils/reportPeriod';
 
 const downloadBlob = (blob, filename) => {
   const url = URL.createObjectURL(blob);
@@ -56,6 +57,10 @@ export default function CampaignReport({
   // Preloaded engagement payload (merged reports). Skips the single-campaign fetch.
   engagementOverride = null,
   mergedCampaignIds = null,
+  periodFrom = '',
+  periodTo = '',
+  periodPdf = false,
+  periodResource = 'campaigns',
 }) {
   const navigate = useNavigate();
   const [engagement, setEngagement] = useState(engagementOverride);
@@ -74,6 +79,8 @@ export default function CampaignReport({
   const resource = resourcePath || `campaigns/${campaignId}`;
   const hasTarget = !!(engagementOverride || resourcePath || campaignId);
   const canLoadDeliveryProblems = !isMerged && !resourcePath?.includes('/runs/');
+  const periodParams = useMemo(() => reportPeriodParams(periodFrom, periodTo), [periodFrom, periodTo]);
+  const periodLabel = formatReportPeriodLabel(periodFrom, periodTo);
 
   const token = () => localStorage.getItem('token');
   const headers = () => ({ Authorization: `Bearer ${token()}` });
@@ -86,6 +93,7 @@ export default function CampaignReport({
     }
     if (!hasTarget || isMerged) return;
     setEngagementLoading(true);
+    setProblemType(null);
     try {
       const res = await axios.get(
         `${API_BASE}/workspaces/${workspaceId}/${resource}/engagement`,
@@ -158,7 +166,12 @@ export default function CampaignReport({
     setExportingPdf(true);
     try {
       let res;
-      if (isMerged) {
+      if (periodPdf) {
+        res = await axios.get(
+          `${API_BASE}/workspaces/${workspaceId}/${periodResource}/engagement/period/pdf`,
+          { headers: headers(), params: periodParams, responseType: 'blob' }
+        );
+      } else if (isMerged) {
         res = await axios.post(
           `${API_BASE}/workspaces/${workspaceId}/campaigns/engagement/merge/pdf`,
           { campaign_ids: mergedCampaignIds },
@@ -309,8 +322,8 @@ export default function CampaignReport({
       color: '#8b5cf6',
     }));
 
-  // PDF for newsletter runs is out of scope; only campaign + merge paths.
-  const showPdfButton = isMerged || (!!campaignId && !resourcePath);
+  // PDF for newsletter runs is out of scope; only campaign, merge, and date-range paths.
+  const showPdfButton = periodPdf || isMerged || (!!campaignId && !resourcePath);
   const themeName = engagement?.theme_name || themeNameProp || null;
 
   return (
@@ -326,7 +339,12 @@ export default function CampaignReport({
               Theme: {themeName}
             </p>
           )}
-          {isMerged && engagement?.campaigns?.length > 0 && (
+          {periodLabel && (
+            <p style={{ margin: '4px 0 0', fontSize: 13, color: 'var(--text-muted)' }}>
+              Date range: {periodLabel}
+            </p>
+          )}
+          {engagement?.campaigns?.length > 0 && (
             <ul style={{ margin: '8px 0 0', paddingLeft: 18, fontSize: 12, color: 'var(--text-muted)' }}>
               {engagement.campaigns.map((c) => (
                 <li key={c.id}>

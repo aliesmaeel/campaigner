@@ -8,6 +8,7 @@ use App\Models\Contact;
 use App\Models\EmailEngagementEvent;
 use App\Models\EmailSend;
 use App\Models\PurchaseEvent;
+use App\Support\ReportPeriod;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -15,19 +16,21 @@ use InvalidArgumentException;
 
 class CampaignEngagementService
 {
-    public function engagement(Sendable $blast): array
+    public function engagement(Sendable $blast, ?ReportPeriod $period = null): array
     {
-        $summary = $this->summary($blast);
+        $period = $period ?? ReportPeriod::unbounded();
+        $summary = $this->summary($blast, $period);
 
         $payload = [
             'summary' => $summary,
-            'links'   => $this->linkPerformance($blast, (int) $summary['delivered'], (int) $summary['recipients']),
+            'links'   => $this->linkPerformance($blast, (int) $summary['delivered'], (int) $summary['recipients'], $period),
+            'period'  => $period->toArray(),
         ];
 
         if ($blast instanceof Campaign) {
             $payload['theme_name'] = $blast->design_theme_name;
             if ($blast->ab_enabled) {
-                $payload['ab'] = $this->abResults($blast);
+                $payload['ab'] = $this->abResults($blast, $period);
             }
         }
 
@@ -40,21 +43,33 @@ class CampaignEngagementService
      * @param  Collection<int, Campaign>  $campaigns
      * @return array{summary: array, links: list<array>, campaigns: list<array{id: int, name: string, sent_at: ?string}>}
      */
-    public function engagementForCampaigns(Collection $campaigns): array
+    public function engagementForCampaigns(Collection $campaigns, ?ReportPeriod $period = null, bool $requireSameDesign = true): array
     {
         $campaigns = $campaigns->values();
-        $this->assertMergeable($campaigns);
+        if ($requireSameDesign) {
+            $this->assertMergeable($campaigns);
+        } else {
+            $this->assertPeriodCampaigns($campaigns);
+        }
+        $period = $period ?? ReportPeriod::unbounded();
 
-        $summary = $this->summaryForCampaigns($campaigns);
+        $summary = $this->summaryForCampaigns($campaigns, $period);
 
         $themeNames = $campaigns->pluck('design_theme_name')->filter()->unique()->values();
+        $fingerprints = $campaigns->pluck('content_fingerprint')->filter()->unique()->values();
+        /** @var Campaign $first */
+        $first = $campaigns->first();
+        $contentHtml = $fingerprints->count() === 1 ? ($first->content_html ?? '') : '';
 
         return [
             'summary'   => $summary,
-            'links'     => $this->linkPerformanceForCampaigns(
-                $campaigns,
+            'links'     => $this->buildLinkPerformance(
+                'campaign',
+                $campaigns->pluck('id')->all(),
+                $contentHtml,
                 (int) $summary['delivered'],
-                (int) $summary['recipients']
+                (int) $summary['recipients'],
+                $period,
             ),
             'theme_name' => $themeNames->count() === 1 ? $themeNames->first() : null,
             'campaigns' => $campaigns->map(static fn (Campaign $c) => [
@@ -62,7 +77,31 @@ class CampaignEngagementService
                 'name'    => $c->name,
                 'sent_at' => $c->sent_at?->toIso8601String(),
             ])->all(),
+            'period' => $period->toArray(),
         ];
+    }
+
+    /**
+     * Combined report for campaigns sent in a date window (any design).
+     *
+     * @param  Collection<int, Campaign>  $campaigns
+     */
+    public function engagementForPeriod(Collection $campaigns, ReportPeriod $window): array
+    {
+        if ($campaigns->isEmpty()) {
+            return [
+                'summary' => $this->emptySummary(),
+                'links' => [],
+                'theme_name' => null,
+                'campaigns' => [],
+                'period' => $window->toArray(),
+            ];
+        }
+
+        $payload = $this->engagementForCampaigns($campaigns, ReportPeriod::unbounded(), requireSameDesign: false);
+        $payload['period'] = $window->toArray();
+
+        return $payload;
     }
 
     /**
@@ -99,44 +138,123 @@ class CampaignEngagementService
         }
     }
 
-    public function summary(Sendable $blast): array
+    /**
+     * @param  Collection<int, Campaign>  $campaigns
+     */
+    public function assertPeriodCampaigns(Collection $campaigns): void
     {
+        if ($campaigns->isEmpty()) {
+            return;
+        }
+
+        $workspaceIds = $campaigns->pluck('workspace_id')->unique();
+        if ($workspaceIds->count() !== 1) {
+            throw new InvalidArgumentException('All campaigns must belong to the same workspace.');
+        }
+
+        foreach ($campaigns as $campaign) {
+            $sent = $campaign->status === 'sent'
+                || ((int) $campaign->sent_count > 0 && $campaign->status === 'sending');
+            if (! $sent) {
+                throw new InvalidArgumentException('Only sent campaigns can be included in a date-range report.');
+            }
+        }
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function emptySummary(): array
+    {
+        return [
+            'recipients' => 0,
+            'sent' => 0,
+            'delivered' => 0,
+            'failed' => 0,
+            'bounced' => 0,
+            'complained' => 0,
+            'opens' => 0,
+            'unique_opens' => 0,
+            'clicks' => 0,
+            'unique_clicks' => 0,
+            'unsubscribes' => 0,
+            'spam_reports' => 0,
+            'delivery_rate' => 0.0,
+            'open_rate' => 0.0,
+            'click_rate' => 0.0,
+            'click_to_open_rate' => 0.0,
+            'bounce_rate' => 0.0,
+            'complaint_rate' => 0.0,
+            'unsubscribe_rate' => 0.0,
+            'sent_at' => null,
+            'purchases' => 0,
+            'revenue_cents' => null,
+            'revenue_currency' => null,
+            'revenue_by_currency' => [],
+            'campaign_count' => 0,
+        ];
+    }
+
+    public function summary(Sendable $blast, ?ReportPeriod $period = null): array
+    {
+        $period = $period ?? ReportPeriod::unbounded();
         $base  = EmailEngagementEvent::where('sendable_type', $blast->getMorphClass())->where('sendable_id', $blast->getKey());
         $sends = EmailSend::where('sendable_type', $blast->getMorphClass())->where('sendable_id', $blast->getKey());
+        $period->constrainOccurredAt($base);
+        $period->constrainSends($sends);
 
         $campaignIds = $blast instanceof Campaign && ! $blast->is_test
             ? [(int) $blast->getKey()]
             : [];
 
+        $recipients = (int) $blast->total_recipients;
+        $sent = (int) $blast->sent_count;
+        if ($period->isBounded()) {
+            $recipients = (clone $sends)->count();
+            $sent = (clone $sends)->whereNotNull('sent_at')->count();
+        }
+
         return $this->buildSummary(
             $sends,
             $base,
-            (int) $blast->total_recipients,
-            (int) $blast->sent_count,
+            $recipients,
+            $sent,
             $blast->sent_at?->toIso8601String(),
             $campaignIds,
+            $period,
         );
     }
 
     /**
      * @param  Collection<int, Campaign>  $campaigns
      */
-    public function summaryForCampaigns(Collection $campaigns): array
+    public function summaryForCampaigns(Collection $campaigns, ?ReportPeriod $period = null): array
     {
+        $period = $period ?? ReportPeriod::unbounded();
         $ids = $campaigns->pluck('id')->all();
         $sends = EmailSend::where('sendable_type', 'campaign')->whereIn('sendable_id', $ids);
         $base  = EmailEngagementEvent::where('sendable_type', 'campaign')->whereIn('sendable_id', $ids);
+        $period->constrainSends($sends);
+        $period->constrainOccurredAt($base);
 
         $sentAts = $campaigns->pluck('sent_at')->filter()->sort();
         $sentAt = $sentAts->isEmpty() ? null : $sentAts->first()?->toIso8601String();
 
+        $recipients = (int) $campaigns->sum('total_recipients');
+        $sent = (int) $campaigns->sum('sent_count');
+        if ($period->isBounded()) {
+            $recipients = (clone $sends)->count();
+            $sent = (clone $sends)->whereNotNull('sent_at')->count();
+        }
+
         $summary = $this->buildSummary(
             $sends,
             $base,
-            (int) $campaigns->sum('total_recipients'),
-            (int) $campaigns->sum('sent_count'),
+            $recipients,
+            $sent,
             $sentAt,
             array_map('intval', $ids),
+            $period,
         );
 
         $summary['campaign_count'] = $campaigns->count();
@@ -150,7 +268,7 @@ class CampaignEngagementService
     /**
      * @param  list<int>  $campaignIds
      */
-    private function buildSummary($sends, $base, int $recipients, int $sent, ?string $sentAt, array $campaignIds = []): array
+    private function buildSummary($sends, $base, int $recipients, int $sent, ?string $sentAt, array $campaignIds = [], ?ReportPeriod $period = null): array
     {
         $bounced    = (clone $sends)->where('status', 'bounced')->count();
         $complained = (clone $sends)->where('status', 'complained')->count();
@@ -169,7 +287,7 @@ class CampaignEngagementService
             ? round(100 * $num / $den, 2)
             : 0.0;
 
-        $revenue = $this->revenueSummary($campaignIds);
+        $revenue = $this->revenueSummary($campaignIds, $period);
 
         return [
             'recipients'         => $recipients,
@@ -203,7 +321,7 @@ class CampaignEngagementService
      * @param  list<int>  $campaignIds
      * @return array{purchases: int, revenue_cents: ?int, revenue_currency: ?string, revenue_by_currency: array<string, int>}
      */
-    private function revenueSummary(array $campaignIds): array
+    private function revenueSummary(array $campaignIds, ?ReportPeriod $period = null): array
     {
         if ($campaignIds === []) {
             return [
@@ -214,8 +332,11 @@ class CampaignEngagementService
             ];
         }
 
-        $rows = PurchaseEvent::query()
-            ->whereIn('attributed_campaign_id', $campaignIds)
+        $query = PurchaseEvent::query()
+            ->whereIn('attributed_campaign_id', $campaignIds);
+        $period?->constrainOccurredAt($query);
+
+        $rows = $query
             ->selectRaw('currency, COUNT(*) as purchases, SUM(amount_cents) as revenue_cents')
             ->groupBy('currency')
             ->get();
@@ -243,14 +364,15 @@ class CampaignEngagementService
         ];
     }
 
-    public function abResults(Campaign $campaign): array
+    public function abResults(Campaign $campaign, ?ReportPeriod $period = null): array
     {
+        $period = $period ?? ReportPeriod::unbounded();
         $variants = [];
         $bestVariant = null;
         $bestOpenRate = -1.0;
 
         foreach (['a', 'b'] as $variant) {
-            $stats = $this->variantSummary($campaign, $variant);
+            $stats = $this->variantSummary($campaign, $variant, $period);
             $variants[$variant] = $stats;
             if ($stats['delivered'] > 0 && $stats['open_rate'] > $bestOpenRate) {
                 $bestOpenRate = $stats['open_rate'];
@@ -292,17 +414,20 @@ class CampaignEngagementService
         return $value ? \Illuminate\Support\Carbon::parse($value)->toIso8601String() : null;
     }
 
-    private function variantSummary(Campaign $campaign, string $variant): array
+    private function variantSummary(Campaign $campaign, string $variant, ?ReportPeriod $period = null): array
     {
-        $sendIds = EmailSend::where('sendable_type', $campaign->getMorphClass())
+        $period = $period ?? ReportPeriod::unbounded();
+        $sends = EmailSend::where('sendable_type', $campaign->getMorphClass())
             ->where('sendable_id', $campaign->getKey())
-            ->where('ab_variant', $variant)
-            ->pluck('id');
+            ->where('ab_variant', $variant);
+        $period->constrainSends($sends);
+        $sendIds = $sends->pluck('id');
 
         $delivered = EmailSend::whereIn('id', $sendIds)->where('status', 'sent')->count();
         $base = EmailEngagementEvent::where('sendable_type', $campaign->getMorphClass())
             ->where('sendable_id', $campaign->getKey())
             ->whereIn('email_send_id', $sendIds);
+        $period->constrainOccurredAt($base);
 
         $uniqueOpens = (clone $base)->where('event_type', 'open')->distinct('email')->count('email');
         $uniqueClicks = (clone $base)->where('event_type', 'click')->distinct('email')->count('email');
@@ -322,7 +447,7 @@ class CampaignEngagementService
     }
 
     /** @return list<array{link_url: string, clicks: int, unique_clicks: int, click_rate: float, click_rate_of_recipients: float, in_template: bool}> */
-    public function linkPerformance(Sendable $blast, int $delivered, int $recipients): array
+    public function linkPerformance(Sendable $blast, int $delivered, int $recipients, ?ReportPeriod $period = null): array
     {
         return $this->buildLinkPerformance(
             $blast->getMorphClass(),
@@ -330,6 +455,7 @@ class CampaignEngagementService
             $blast->content_html ?? '',
             $delivered,
             $recipients,
+            $period,
         );
     }
 
@@ -337,7 +463,7 @@ class CampaignEngagementService
      * @param  Collection<int, Campaign>  $campaigns
      * @return list<array{link_url: string, clicks: int, unique_clicks: int, click_rate: float, click_rate_of_recipients: float, in_template: bool}>
      */
-    public function linkPerformanceForCampaigns(Collection $campaigns, int $delivered, int $recipients): array
+    public function linkPerformanceForCampaigns(Collection $campaigns, int $delivered, int $recipients, ?ReportPeriod $period = null): array
     {
         /** @var Campaign $first */
         $first = $campaigns->first();
@@ -348,6 +474,7 @@ class CampaignEngagementService
             $first->content_html ?? '',
             $delivered,
             $recipients,
+            $period,
         );
     }
 
@@ -361,17 +488,21 @@ class CampaignEngagementService
         string $contentHtml,
         int $delivered,
         int $recipients,
+        ?ReportPeriod $period = null,
     ): array {
         $rate = static fn (int $num, int $den): float => $den > 0
             ? round(100 * $num / $den, 2)
             : 0.0;
 
-        $clickStats = EmailEngagementEvent::query()
+        $clickQuery = EmailEngagementEvent::query()
             ->where('sendable_type', $sendableType)
             ->whereIn('sendable_id', $sendableIds)
             ->where('event_type', 'click')
             ->whereNotNull('link_url')
-            ->where('link_url', '!=', '')
+            ->where('link_url', '!=', '');
+        $period?->constrainOccurredAt($clickQuery);
+
+        $clickStats = $clickQuery
             ->selectRaw('link_url, COUNT(*) as clicks, COUNT(DISTINCT email) as unique_clicks')
             ->groupBy('link_url')
             ->get();
@@ -522,12 +653,13 @@ class CampaignEngagementService
         return $base . '.csv';
     }
 
-    public function streamExport(Sendable $blast, string $type, $handle, ?string $linkUrl = null): void
+    public function streamExport(Sendable $blast, string $type, $handle, ?string $linkUrl = null, ?ReportPeriod $period = null): void
     {
+        $period = $period ?? ReportPeriod::unbounded();
         fputcsv($handle, $this->exportHeaders($type));
 
         if (in_array($type, ['failed', 'bounced'], true)) {
-            $this->streamSendStatusExport($blast, $type, $handle);
+            $this->streamSendStatusExport($blast, $type, $handle, $period);
 
             return;
         }
@@ -540,7 +672,7 @@ class CampaignEngagementService
             default        => throw new \InvalidArgumentException("Unknown export type: {$type}"),
         };
 
-        $query = $this->exportQuery($blast, $eventType, $type, $linkUrl);
+        $query = $this->exportQuery($blast, $eventType, $type, $linkUrl, $period);
 
         $query->orderBy('email')->chunk(500, function ($rows) use ($handle, $type) {
             $contactIds = $rows->pluck('contact_id')->filter()->unique()->values();
@@ -560,7 +692,7 @@ class CampaignEngagementService
      *
      * @return array{data: list<array<string, mixed>>, total: int}
      */
-    public function deliveryProblems(Sendable $blast, string $type, int $page = 1, int $perPage = 50): array
+    public function deliveryProblems(Sendable $blast, string $type, int $page = 1, int $perPage = 50, ?ReportPeriod $period = null): array
     {
         if (! in_array($type, ['failed', 'bounced'], true)) {
             throw new InvalidArgumentException("Unknown delivery problem type: {$type}");
@@ -569,11 +701,13 @@ class CampaignEngagementService
         $status = $type === 'bounced' ? 'bounced' : 'failed';
         $perPage = max(1, min(200, $perPage));
         $page = max(1, $page);
+        $period = $period ?? ReportPeriod::unbounded();
 
         $base = EmailSend::query()
             ->where('sendable_type', $blast->getMorphClass())
             ->where('sendable_id', $blast->getKey())
             ->where('status', $status);
+        $period->constrainSends($base);
 
         $total = (clone $base)->count();
 
@@ -597,14 +731,18 @@ class CampaignEngagementService
         return ['data' => $rows, 'total' => $total, 'page' => $page, 'per_page' => $perPage];
     }
 
-    private function streamSendStatusExport(Sendable $blast, string $type, $handle): void
+    private function streamSendStatusExport(Sendable $blast, string $type, $handle, ?ReportPeriod $period = null): void
     {
         $status = $type === 'bounced' ? 'bounced' : 'failed';
+        $period = $period ?? ReportPeriod::unbounded();
 
-        EmailSend::query()
+        $query = EmailSend::query()
             ->where('sendable_type', $blast->getMorphClass())
             ->where('sendable_id', $blast->getKey())
-            ->where('status', $status)
+            ->where('status', $status);
+        $period->constrainSends($query);
+
+        $query
             ->orderBy('email')
             ->chunk(500, function ($rows) use ($handle, $type) {
                 $contactIds = $rows->pluck('contact_id')->filter()->unique()->values();
@@ -627,12 +765,13 @@ class CampaignEngagementService
             });
     }
 
-    private function exportQuery(Sendable $blast, string $eventType, string $exportType, ?string $linkUrl = null): Builder
+    private function exportQuery(Sendable $blast, string $eventType, string $exportType, ?string $linkUrl = null, ?ReportPeriod $period = null): Builder
     {
         $base = DB::table('email_engagement_events')
             ->where('sendable_type', $blast->getMorphClass())
             ->where('sendable_id', $blast->getKey())
             ->where('event_type', $eventType);
+        $period?->constrainOccurredAt($base);
 
         if ($linkUrl && $exportType === 'clicks') {
             $norm = $this->normalizeLink($linkUrl);

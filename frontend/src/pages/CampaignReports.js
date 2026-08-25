@@ -1,14 +1,28 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { API_BASE } from '../config';
 import axios from 'axios';
-import { useParams, useNavigate } from 'react-router-dom';
+import { useParams, useNavigate, useSearchParams } from 'react-router-dom';
 import Layout from '../components/Layout';
 import CampaignReport from '../components/CampaignReport';
+import ReportPeriodFilter from '../components/ReportPeriodFilter';
+import ReportModeToggle from '../components/ReportModeToggle';
 import { getAuthToken } from '../utils/authToken';
+import {
+  campaignModeSearch,
+  datesModeSearch,
+  formatReportPeriodLabel,
+  isDatesReportMode,
+  readPeriodFromSearch,
+  reportPeriodParams,
+  searchToQuery,
+} from '../utils/reportPeriod';
 
 export default function CampaignReports() {
   const { workspaceId, campaignId: campaignIdParam } = useParams();
   const navigate = useNavigate();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const datesMode = isDatesReportMode(searchParams);
+  const { from: periodFrom, to: periodTo } = readPeriodFromSearch(searchParams);
   const [campaigns, setCampaigns] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
@@ -18,6 +32,8 @@ export default function CampaignReports() {
   const [mergedEngagement, setMergedEngagement] = useState(null);
   const [mergeLoading, setMergeLoading] = useState(false);
   const [viewingMerged, setViewingMerged] = useState(false);
+  const [periodEngagement, setPeriodEngagement] = useState(null);
+  const [periodLoading, setPeriodLoading] = useState(false);
 
   const token = () => getAuthToken() || localStorage.getItem('token');
   const headers = () => ({ Authorization: `Bearer ${token()}` });
@@ -27,6 +43,8 @@ export default function CampaignReports() {
     .sort((a, b) => new Date(b.sent_at || b.created_at) - new Date(a.sent_at || a.created_at));
   const selectedId = campaignIdParam ? Number(campaignIdParam) : null;
   const selectedCampaign = sentCampaigns.find(c => c.id === selectedId) || null;
+  const hasPeriod = !!(periodFrom || periodTo);
+  const periodLabel = formatReportPeriodLabel(periodFrom, periodTo);
 
   const mergeAnchorFingerprint = useMemo(() => {
     if (selectedMergeIds.length === 0) return null;
@@ -40,11 +58,39 @@ export default function CampaignReports() {
   }, [workspaceId]);
 
   useEffect(() => {
-    if (loading || campaignIdParam || mergeMode || viewingMerged) return;
-    if (sentCampaigns.length > 0) {
-      navigate(`/workspaces/${workspaceId}/reports/${sentCampaigns[0].id}`, { replace: true });
+    if (datesMode || loading || mergeMode || viewingMerged) return;
+    if (sentCampaigns.length === 0) return;
+    if (campaignIdParam && sentCampaigns.some(c => c.id === Number(campaignIdParam))) return;
+    navigate(`/workspaces/${workspaceId}/reports/${sentCampaigns[0].id}${searchToQuery(campaignModeSearch(searchParams))}`, { replace: true });
+  }, [loading, campaignIdParam, sentCampaigns, workspaceId, navigate, mergeMode, viewingMerged, datesMode, searchParams]);
+
+  useEffect(() => {
+    if (!datesMode || !hasPeriod) {
+      setPeriodEngagement(null);
+      return;
     }
-  }, [loading, campaignIdParam, sentCampaigns, workspaceId, navigate, mergeMode, viewingMerged]);
+    let cancelled = false;
+    const load = async () => {
+      setPeriodLoading(true);
+      setError(null);
+      try {
+        const res = await axios.get(
+          `${API_BASE}/workspaces/${workspaceId}/campaigns/engagement/period`,
+          { headers: headers(), params: reportPeriodParams(periodFrom, periodTo) }
+        );
+        if (!cancelled) setPeriodEngagement(res.data);
+      } catch (e) {
+        if (!cancelled) {
+          setPeriodEngagement(null);
+          setError(e.response?.data?.message || 'Could not load the date-range report.');
+        }
+      } finally {
+        if (!cancelled) setPeriodLoading(false);
+      }
+    };
+    load();
+    return () => { cancelled = true; };
+  }, [datesMode, hasPeriod, periodFrom, periodTo, workspaceId]);
 
   const loadCampaigns = async () => {
     setLoading(true);
@@ -70,12 +116,34 @@ export default function CampaignReports() {
     }
   };
 
+  const handleModeChange = (nextMode) => {
+    setMergeMode(false);
+    setSelectedMergeIds([]);
+    setMergedEngagement(null);
+    setViewingMerged(false);
+    setError(null);
+    if (nextMode === 'dates') {
+      navigate(`/workspaces/${workspaceId}/reports${searchToQuery(datesModeSearch(searchParams, periodFrom, periodTo))}`);
+      return;
+    }
+    const qs = searchToQuery(campaignModeSearch(searchParams));
+    const firstId = sentCampaigns[0]?.id;
+    navigate(firstId
+      ? `/workspaces/${workspaceId}/reports/${firstId}${qs}`
+      : `/workspaces/${workspaceId}/reports${qs}`);
+  };
+
+  const handlePeriodChange = (from, to) => {
+    setSearchParams(datesModeSearch(searchParams, from, to), { replace: true });
+  };
+
   const handleCampaignChange = (e) => {
     const id = e.target.value;
+    const qs = searchToQuery(campaignModeSearch(searchParams));
     if (id) {
-      navigate(`/workspaces/${workspaceId}/reports/${id}`);
+      navigate(`/workspaces/${workspaceId}/reports/${id}${qs}`);
     } else {
-      navigate(`/workspaces/${workspaceId}/reports`);
+      navigate(`/workspaces/${workspaceId}/reports${qs}`);
     }
   };
 
@@ -142,13 +210,21 @@ export default function CampaignReports() {
   const mergedTitle = viewingMerged && mergedEngagement
     ? `Merged report (${mergedEngagement.campaigns?.length || selectedMergeIds.length} campaigns)`
     : null;
+  const periodTitle = periodLabel
+    ? `Date-range report (${periodEngagement?.campaigns?.length || 0} campaigns) — ${periodLabel}`
+    : 'Date-range report';
+  const periodIds = (periodEngagement?.campaigns || []).map((c) => c.id);
 
-  // Assistant lives in Layout as a floating bottom-right widget.
   return (
     <Layout title="Reports">
       <div className="reports-toolbar">
         <div className="reports-toolbar__row">
-          {!mergeMode ? (
+          <ReportModeToggle
+            mode={datesMode ? 'dates' : 'campaign'}
+            onChange={handleModeChange}
+            disabled={loading}
+          />
+          {!datesMode && !mergeMode && (
             <>
               <div className="reports-toolbar__field">
                 <label className="luxury-modal-label" htmlFor="report-campaign-select">Campaign</label>
@@ -188,7 +264,16 @@ export default function CampaignReports() {
                 Merge campaigns
               </button>
             </>
-          ) : (
+          )}
+          {datesMode && (
+            <ReportPeriodFilter
+              from={periodFrom}
+              to={periodTo}
+              onChange={handlePeriodChange}
+              disabled={loading || periodLoading}
+            />
+          )}
+          {mergeMode && (
             <div className="reports-merge-bar">
               <div>
                 <div className="reports-merge-bar__title">Merge campaigns</div>
@@ -250,6 +335,36 @@ export default function CampaignReports() {
 
       {loading ? (
         <p style={{ color: 'var(--text-muted)' }}>Loading campaigns…</p>
+      ) : datesMode ? (
+        !hasPeriod ? (
+          <div className="camp-card camp-card--full">
+            <p style={{ color: 'var(--text-muted)', margin: 0 }}>
+              Choose a start date, an end date, or both to see every campaign sent in that window.
+            </p>
+          </div>
+        ) : periodLoading ? (
+          <p style={{ color: 'var(--text-muted)' }}>Loading date-range report…</p>
+        ) : periodEngagement && (periodEngagement.campaigns?.length || 0) > 0 ? (
+          <CampaignReport
+            workspaceId={workspaceId}
+            campaignName={periodTitle}
+            engagementOverride={periodEngagement}
+            mergedCampaignIds={periodIds}
+            sendingStatus={sendingStatus}
+            onError={setError}
+            showRelaunch={false}
+            showCsvExport={false}
+            periodFrom={periodFrom}
+            periodTo={periodTo}
+            periodPdf
+          />
+        ) : (
+          <div className="camp-card camp-card--full">
+            <p style={{ color: 'var(--text-muted)', margin: 0 }}>
+              No sent campaigns in this date range. Pick a wider window.
+            </p>
+          </div>
+        )
       ) : sentCampaigns.length === 0 ? (
         <div className="camp-card camp-card--full">
           <p style={{ color: 'var(--text-muted)', margin: 0 }}>
