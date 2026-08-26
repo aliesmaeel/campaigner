@@ -251,7 +251,7 @@ export default function AdminSalesPeoplePanel() {
       <div className="camp-card-full-width">
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12, gap: 8, flexWrap: 'wrap' }}>
           <h3 style={{ margin: 0 }}>Sales people</h3>
-          <div style={{ display: 'flex', gap: 8 }}>
+          <div className="admin-toolbar-actions">
             <button type="button" className="btn btn--sm btn--secondary" onClick={load} disabled={busy}>
               <FaSync /> Refresh
             </button>
@@ -278,7 +278,7 @@ export default function AdminSalesPeoplePanel() {
         </div>
 
         <div className="table-wrap data-surface">
-          <table className="admin-table">
+          <table className="admin-table admin-table--stack">
             <thead>
               <tr>
                 <th>Name</th>
@@ -291,14 +291,16 @@ export default function AdminSalesPeoplePanel() {
             </thead>
             <tbody>
               {people.length === 0 ? (
-                <tr><td colSpan={6} style={{ color: 'var(--text-muted)' }}>No sales people yet.</td></tr>
+                <tr>
+                  <td colSpan={6} style={{ color: 'var(--text-muted)' }}>No sales people yet.</td>
+                </tr>
               ) : people.map((p) => (
                 <tr key={p.id}>
-                  <td>
+                  <td data-label="Name">
                     <div>{p.name}</div>
                     <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>{p.email}</div>
                   </td>
-                  <td>
+                  <td data-label="Referral">
                     <div style={{ display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap' }}>
                       <code>{p.referral_code || '—'}</code>
                       {p.referral_url && (
@@ -308,7 +310,7 @@ export default function AdminSalesPeoplePanel() {
                       )}
                     </div>
                   </td>
-                  <td>
+                  <td data-label="Customers">
                     <button
                       type="button"
                       className="btn btn--sm btn--secondary"
@@ -319,15 +321,17 @@ export default function AdminSalesPeoplePanel() {
                       <FaUsers /> {p.referred_customers_count}
                     </button>
                   </td>
-                  <td>{money(p.commission_pending_cents)}</td>
-                  <td>{money(p.commission_paid_cents)}</td>
-                  <td style={{ whiteSpace: 'nowrap' }}>
-                    <button type="button" className="btn btn--sm btn--secondary" onClick={() => openEdit(p)} disabled={busy} title="Edit">
-                      <FaPen />
-                    </button>{' '}
-                    <button type="button" className="btn btn--sm btn--secondary" onClick={() => demote(p.id)} disabled={busy} title="Demote">
-                      <FaTrash />
-                    </button>
+                  <td data-label="Pending">{money(p.commission_pending_cents)}</td>
+                  <td data-label="Paid">{money(p.commission_paid_cents)}</td>
+                  <td data-label="Actions">
+                    <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                      <button type="button" className="btn btn--sm btn--secondary" onClick={() => openEdit(p)} disabled={busy} title="Edit">
+                        <FaPen />
+                      </button>
+                      <button type="button" className="btn btn--sm btn--secondary" onClick={() => demote(p.id)} disabled={busy} title="Demote">
+                        <FaTrash />
+                      </button>
+                    </div>
                   </td>
                 </tr>
               ))}
@@ -338,12 +342,11 @@ export default function AdminSalesPeoplePanel() {
 
       <div className="camp-card-full-width">
         <h3 style={{ margin: '0 0 12px' }}>Assign customer to sales person</h3>
-        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
+        <div className="admin-assign-row">
           <select
             value={assignCustomerId}
             onChange={(e) => setAssignCustomerId(e.target.value)}
             className="luxury-modal-input"
-            style={{ width: 'auto', minWidth: 220 }}
           >
             <option value="">Select customer…</option>
             {users.map((u) => (
@@ -356,7 +359,6 @@ export default function AdminSalesPeoplePanel() {
             value={assignSalesId}
             onChange={(e) => setAssignSalesId(e.target.value)}
             className="luxury-modal-input"
-            style={{ width: 'auto', minWidth: 200 }}
           >
             <option value="">Unassign</option>
             {people.map((p) => (
@@ -540,7 +542,7 @@ export default function AdminSalesPeoplePanel() {
                 <p style={{ color: 'var(--text-muted)' }}>No customers attributed to this sales person.</p>
               ) : (
                 <div className="table-wrap data-surface">
-                  <table className="admin-table">
+                  <table className="admin-table admin-table--stack">
                     <thead>
                       <tr>
                         <th>Customer</th>
@@ -555,34 +557,36 @@ export default function AdminSalesPeoplePanel() {
                     <tbody>
                       {customers.map((c) => (
                         <tr key={c.id}>
-                          <td>
+                          <td data-label="Customer">
                             <div>{c.name}</div>
                             <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>{c.email}</div>
                           </td>
-                          <td>{c.plan?.name || '—'}</td>
-                          <td>{c.subscription_status || '—'}</td>
-                          <td>{money(c.commission_pending_cents)}</td>
-                          <td>{money(c.commission_paid_cents)}</td>
-                          <td>{c.created_at ? new Date(c.created_at).toLocaleDateString() : '—'}</td>
-                          <td style={{ whiteSpace: 'nowrap' }}>
-                            <button
-                              type="button"
-                              className="btn btn--sm btn--secondary"
-                              onClick={() => removeCustomer(c.id)}
-                              disabled={busy}
-                              title="Remove from this sales person"
-                            >
-                              <FaUnlink /> Remove
-                            </button>{' '}
-                            <button
-                              type="button"
-                              className="btn btn--sm btn--secondary"
-                              onClick={() => deleteCustomer(c)}
-                              disabled={busy}
-                              title="Delete user account"
-                            >
-                              <FaTrash /> Delete
-                            </button>
+                          <td data-label="Plan">{c.plan?.name || '—'}</td>
+                          <td data-label="Status">{c.subscription_status || '—'}</td>
+                          <td data-label="Pending">{money(c.commission_pending_cents)}</td>
+                          <td data-label="Paid">{money(c.commission_paid_cents)}</td>
+                          <td data-label="Joined">{c.created_at ? new Date(c.created_at).toLocaleDateString() : '—'}</td>
+                          <td data-label="Actions">
+                            <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                              <button
+                                type="button"
+                                className="btn btn--sm btn--secondary"
+                                onClick={() => removeCustomer(c.id)}
+                                disabled={busy}
+                                title="Remove from this sales person"
+                              >
+                                <FaUnlink /> Remove
+                              </button>
+                              <button
+                                type="button"
+                                className="btn btn--sm btn--secondary"
+                                onClick={() => deleteCustomer(c)}
+                                disabled={busy}
+                                title="Delete user account"
+                              >
+                                <FaTrash /> Delete
+                              </button>
+                            </div>
                           </td>
                         </tr>
                       ))}

@@ -195,7 +195,7 @@ function BounceBreakdownSection({
           </div>
 
           <div style={{ overflowX: 'auto', marginBottom: 20 }}>
-            <table className="camp-table" style={{ width: '100%', fontSize: 13 }}>
+            <table className="admin-table admin-table--stack" style={{ fontSize: 13 }}>
               <thead>
                 <tr>
                   <th style={{ textAlign: 'left' }}>Subtype</th>
@@ -210,10 +210,10 @@ function BounceBreakdownSection({
                   const key = `${row.bounce_type || 'null'}-${row.bounce_sub_type || 'null'}`;
                   return (
                     <tr key={key}>
-                      <td>{bounceSubtypeLabel(row.bounce_sub_type)}</td>
-                      <td>{bounceTypeLabel(row.bounce_type)}</td>
-                      <td style={{ textAlign: 'right' }}>{row.count}</td>
-                      <td style={{ textAlign: 'right' }}>{pct}%</td>
+                      <td data-label="Subtype">{bounceSubtypeLabel(row.bounce_sub_type)}</td>
+                      <td data-label="Type">{bounceTypeLabel(row.bounce_type)}</td>
+                      <td data-label="Count">{row.count}</td>
+                      <td data-label="% of bounces">{pct}%</td>
                     </tr>
                   );
                 })}
@@ -278,7 +278,7 @@ function BounceBreakdownSection({
               </div>
             )}
             <div style={{ overflowX: 'auto' }}>
-              <table className="camp-table" style={{ width: '100%', fontSize: 12 }}>
+              <table className="admin-table admin-table--stack" style={{ fontSize: 12 }}>
                 <thead>
                   <tr>
                     <th style={{ textAlign: 'left' }}>Email</th>
@@ -297,11 +297,11 @@ function BounceBreakdownSection({
                     </tr>
                   ) : recentRows.map((row) => (
                     <tr key={`${row.email}-${row.created_at}`}>
-                      <td style={{ fontFamily: 'monospace' }}>{row.email}</td>
-                      <td>{bounceTypeLabel(row.bounce_type)}</td>
-                      <td>{bounceSubtypeLabel(row.bounce_sub_type)}</td>
-                      <td>{row.created_at ? new Date(row.created_at).toLocaleString() : '—'}</td>
-                      <td style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>
+                      <td data-label="Email" style={{ fontFamily: 'monospace' }}>{row.email}</td>
+                      <td data-label="Type">{bounceTypeLabel(row.bounce_type)}</td>
+                      <td data-label="Subtype">{bounceSubtypeLabel(row.bounce_sub_type)}</td>
+                      <td data-label="When">{row.created_at ? new Date(row.created_at).toLocaleString() : '—'}</td>
+                      <td data-label="Actions">
                         {isRowSuppressed(row) ? (
                           <span style={{ fontSize: 11, color: 'var(--text-muted)' }}>Suppressed</span>
                         ) : (

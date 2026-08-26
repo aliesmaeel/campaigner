@@ -713,17 +713,17 @@ const AdminPanel = () => {
             </div>
             <div className="data-surface" style={{ padding: 24, marginTop: 16 }}>
               <h3 style={{ margin: '0 0 16px', fontFamily: "'Poppins', sans-serif" }}>Members</h3>
-              <table className="admin-table">
+              <table className="admin-table admin-table--stack">
                 <thead>
                   <tr><th>Name</th><th>Email</th><th>Role</th><th>Permissions</th></tr>
                 </thead>
                 <tbody>
                   {detail.members.map(m => (
                     <tr key={m.id}>
-                      <td>{m.user?.name}</td>
-                      <td>{m.user?.email}</td>
-                      <td><span className={`role-pill role-pill--${m.role}`}>{m.role}</span></td>
-                      <td style={{ fontSize: 12, color: 'var(--text-muted)' }}>
+                      <td data-label="Name">{m.user?.name}</td>
+                      <td data-label="Email">{m.user?.email}</td>
+                      <td data-label="Role"><span className={`role-pill role-pill--${m.role}`}>{m.role}</span></td>
+                      <td data-label="Permissions" style={{ fontSize: 12, color: 'var(--text-muted)' }}>
                         {m.permissions.length} {m.permissions_overridden ? '(custom)' : '(role default)'}
                       </td>
                     </tr>
@@ -801,7 +801,7 @@ const AdminPanel = () => {
               <h3 className="empty-state__title">No workspaces</h3>
             </div>
           ) : (
-            <table className="admin-table">
+            <table className="admin-table admin-table--stack">
               <thead>
                 <tr>
                   <th>Workspace</th>
@@ -816,16 +816,16 @@ const AdminPanel = () => {
               <tbody>
                 {workspaces.map(w => (
                   <tr key={w.id}>
-                    <td>
+                    <td data-label="Workspace">
                       <div style={{ fontWeight: 600 }}>{w.name}</div>
                       <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>{w.slug}</div>
                     </td>
-                    <td>{w.owner?.email}</td>
-                    <td>{w.subscription_plan || 'free'}</td>
-                    <td style={{ textAlign: 'right', fontVariantNumeric: 'tabular-nums' }}>{w.members_count}</td>
-                    <td style={{ textAlign: 'right', fontVariantNumeric: 'tabular-nums' }}>{w.contacts_count}</td>
-                    <td style={{ textAlign: 'right', fontVariantNumeric: 'tabular-nums' }}>{w.campaigns_count}</td>
-                    <td><button className="btn btn--secondary btn--sm" onClick={() => openDetail(w)}>View</button></td>
+                    <td data-label="Owner">{w.owner?.email}</td>
+                    <td data-label="Plan">{w.subscription_plan || 'free'}</td>
+                    <td data-label="Members" style={{ textAlign: 'right', fontVariantNumeric: 'tabular-nums' }}>{w.members_count}</td>
+                    <td data-label="Contacts" style={{ textAlign: 'right', fontVariantNumeric: 'tabular-nums' }}>{w.contacts_count}</td>
+                    <td data-label="Campaigns" style={{ textAlign: 'right', fontVariantNumeric: 'tabular-nums' }}>{w.campaigns_count}</td>
+                    <td data-label="Actions"><button className="btn btn--secondary btn--sm" onClick={() => openDetail(w)}>View</button></td>
                   </tr>
                 ))}
               </tbody>
@@ -935,7 +935,7 @@ const AdminPanel = () => {
               <p style={{ color: 'var(--text-muted)', fontSize: 14 }}>Create your first plan and sync it to Stripe.</p>
             </div>
           ) : (
-            <table className="admin-table">
+            <table className="admin-table admin-table--stack">
               <thead>
                 <tr>
                   <th>Plan</th>
@@ -949,18 +949,18 @@ const AdminPanel = () => {
               <tbody>
                 {plans.map(p => (
                   <tr key={p.id}>
-                    <td>
+                    <td data-label="Plan">
                       <div style={{ fontWeight: 600 }}>{p.name}</div>
                       <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>{p.slug}</div>
                     </td>
-                    <td>
+                    <td data-label="Price">
                       {currencySymbol(p.currency)}{(p.price_cents / 100).toFixed(2)} {p.currency?.toUpperCase()} / {p.interval}
                     </td>
-                    <td style={{ fontSize: 12, color: 'var(--text-muted)' }}>
+                    <td data-label="Limits" style={{ fontSize: 12, color: 'var(--text-muted)' }}>
                       {p.contacts_limit ? `${p.contacts_limit.toLocaleString()} contacts` : '∞ contacts'}<br/>
                       {p.emails_per_month_limit ? `${p.emails_per_month_limit.toLocaleString()} emails/mo` : '∞ emails/mo'}
                     </td>
-                    <td style={{ fontSize: 12 }}>
+                    <td data-label="Stripe" style={{ fontSize: 12 }}>
                       {p.stripe_price_id ? (
                         <span style={{ color: '#059669' }}>Synced</span>
                       ) : (
@@ -968,7 +968,7 @@ const AdminPanel = () => {
                       )}
                       {p.stripe_product_id && <div style={{ color: 'var(--text-muted)', fontSize: 11 }}>{p.stripe_product_id}</div>}
                     </td>
-                    <td>
+                    <td data-label="Status">
                       <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
                         <span className={`role-pill role-pill--${p.is_active ? 'owner' : 'member'}`}>
                           {p.is_active ? 'active' : 'inactive'}
@@ -985,8 +985,8 @@ const AdminPanel = () => {
                         )}
                       </div>
                     </td>
-                    <td>
-                      <div style={{ display: 'flex', gap: 6, justifyContent: 'flex-end', flexWrap: 'wrap' }}>
+                    <td data-label="Actions">
+                      <div style={{ display: 'flex', gap: 6, justifyContent: 'flex-start', flexWrap: 'wrap' }}>
                         <button className="btn btn--secondary btn--sm" onClick={() => syncPlan(p)} disabled={planSyncId === p.id}>
                           <FaSync /> {planSyncId === p.id ? 'Syncing…' : (p.stripe_price_id ? 'Re-sync' : 'Sync to Stripe')}
                         </button>
@@ -1028,7 +1028,7 @@ const AdminPanel = () => {
                 <textarea className="luxury-modal-input" rows={2} value={planForm.data.description || ''}
                   onChange={e => setPlanForm(f => ({ ...f, data: { ...f.data, description: e.target.value } }))} />
               </div>
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 10 }}>
+              <div className="admin-form-grid admin-form-grid--3">
                 <div className="luxury-modal-field">
                   <label className="luxury-modal-label">Price (cents)</label>
                   <input type="number" className="luxury-modal-input" value={planForm.data.price_cents}
@@ -1052,7 +1052,7 @@ const AdminPanel = () => {
                   </select>
                 </div>
               </div>
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 10 }}>
+              <div className="admin-form-grid admin-form-grid--3">
                 <div className="luxury-modal-field">
                   <label className="luxury-modal-label">Contacts limit</label>
                   <input type="number" className="luxury-modal-input" value={planForm.data.contacts_limit}
@@ -1074,7 +1074,7 @@ const AdminPanel = () => {
                 <textarea className="luxury-modal-input" rows={3} value={planForm.data.features}
                   onChange={e => setPlanForm(f => ({ ...f, data: { ...f.data, features: e.target.value } }))} />
               </div>
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr 1fr', gap: 10 }}>
+              <div className="admin-form-grid admin-form-grid--4">
                 <div className="luxury-modal-field">
                   <label className="luxury-modal-label">Sort order</label>
                   <input type="number" className="luxury-modal-input" value={planForm.data.sort_order}
@@ -1135,19 +1135,19 @@ const AdminPanel = () => {
           {loading ? (
             <div style={{ padding: 24 }}>Loading…</div>
           ) : (
-            <table className="admin-table admin-table--users">
+            <table className="admin-table admin-table--users admin-table--stack">
               <thead>
                 <tr><th>Name</th><th>Email</th><th>Status</th><th>Activity</th><th>Joined</th><th aria-label="Actions"></th></tr>
               </thead>
               <tbody>
                 {users.map(u => (
                   <tr key={u.id}>
-                    <td>{u.name}</td>
-                    <td><span className="cell-truncate" title={u.email}>{u.email}</span></td>
-                    <td>{u.is_super_admin
+                    <td data-label="Name">{u.name}</td>
+                    <td data-label="Email"><span className="cell-truncate" title={u.email}>{u.email}</span></td>
+                    <td data-label="Status">{u.is_super_admin
                       ? <span className="role-pill role-pill--owner">super admin</span>
                       : <span className="role-pill role-pill--member">user</span>}</td>
-                    <td>
+                    <td data-label="Activity">
                       {isUserOnline(u) ? (
                         <span className="presence-badge presence-badge--online">
                           <span className="presence-dot presence-dot--online" /> Online
@@ -1159,11 +1159,11 @@ const AdminPanel = () => {
                         </span>
                       )}
                     </td>
-                    <td style={{ color: 'var(--text-muted)', fontSize: 13 }}>
+                    <td data-label="Joined" style={{ color: 'var(--text-muted)', fontSize: 13 }}>
                       {u.created_at ? new Date(u.created_at).toLocaleDateString() : '—'}
                     </td>
-                    <td>
-                      <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
+                    <td data-label="Actions">
+                      <div style={{ display: 'flex', justifyContent: 'flex-start' }}>
                         <RowActionsMenu>
                           <button className="row-menu__item" onClick={() => openEdit(u)}>
                             <FaPen /> Edit
@@ -1660,7 +1660,7 @@ const SubscriptionsPanel = ({ data, loading, onOpenInvoices }) => {
         {subs.length === 0 ? (
           <div style={{ padding: 24, color: 'var(--text-muted)' }}>No active subscriptions</div>
         ) : (
-          <table className="admin-table admin-table--users">
+          <table className="admin-table admin-table--users admin-table--stack">
             <thead>
               <tr>
                 <th>Customer</th><th>Plan</th><th>Amount</th><th>Status</th><th>Renews</th><th>Scheduled change</th><th />
@@ -1669,27 +1669,27 @@ const SubscriptionsPanel = ({ data, loading, onOpenInvoices }) => {
             <tbody>
               {subs.map(s => (
                 <tr key={s.id}>
-                  <td>
+                  <td data-label="Customer">
                     <div style={{ fontWeight: 600 }}>{s.name}</div>
                     <span className="cell-truncate" title={s.email} style={{ color: 'var(--text-muted)', fontSize: 12 }}>{s.email}</span>
                   </td>
-                  <td>{s.plan?.name || '—'}{s.payg_enabled ? ' · PAYG' : ''}</td>
-                  <td style={{ fontVariantNumeric: 'tabular-nums' }}>{planAmount(s.plan)}</td>
-                  <td><span className="role-pill role-pill--member">{s.status || '—'}</span></td>
-                  <td style={{ color: 'var(--text-muted)', fontSize: 13 }}>
+                  <td data-label="Plan">{s.plan?.name || '—'}{s.payg_enabled ? ' · PAYG' : ''}</td>
+                  <td data-label="Amount" style={{ fontVariantNumeric: 'tabular-nums' }}>{planAmount(s.plan)}</td>
+                  <td data-label="Status"><span className="role-pill role-pill--member">{s.status || '—'}</span></td>
+                  <td data-label="Renews" style={{ color: 'var(--text-muted)', fontSize: 13 }}>
                     {s.current_period_end ? new Date(s.current_period_end).toLocaleString('en-GB', {
                       day: 'numeric', month: 'numeric', year: 'numeric',
                       hour: 'numeric', minute: '2-digit', second: '2-digit', hour12: true,
                     }) : '—'}
                   </td>
-                  <td style={{ fontSize: 13 }}>
+                  <td data-label="Scheduled change" style={{ fontSize: 13 }}>
                     {s.canceled_at
                       ? <span style={{ color: 'var(--danger, #dc2626)' }}>Cancels at period end</span>
                       : s.next_plan_name
                         ? <span style={{ color: '#d97706' }}>Downgrades to {s.next_plan_name}</span>
                         : <span style={{ color: 'var(--text-muted)' }}>—</span>}
                   </td>
-                  <td>
+                  <td data-label="Actions">
                     <button
                       type="button"
                       className="btn btn--secondary btn--sm"
@@ -1734,7 +1734,7 @@ const ResubscribesPanel = ({ rows, loading, onDelete, deletingId }) => {
         Re-subscribing opted-out contacts carries sender-reputation risk. Review this activity for unusual patterns.
       </div>
       <div className="data-surface" style={{ overflowX: 'auto' }}>
-        <table className="data-table" style={{ width: '100%', borderCollapse: 'collapse' }}>
+        <table className="admin-table admin-table--stack">
           <thead>
             <tr>
               <th style={thStyle}>Contact</th>
@@ -1747,13 +1747,13 @@ const ResubscribesPanel = ({ rows, loading, onDelete, deletingId }) => {
           </thead>
           <tbody>
             {rows.map(r => (
-              <tr key={r.id} style={{ borderTop: '1px solid var(--glass-border)' }}>
-                <td style={tdStyle}>{r.email || `Contact #${r.contact_id ?? '—'}`}</td>
-                <td style={tdStyle}>{r.workspace_name || `Workspace #${r.workspace_id ?? '—'}`}</td>
-                <td style={tdStyle}>{r.triggered_by || '—'}</td>
-                <td style={tdStyle}>{r.ip_address || '—'}</td>
-                <td style={tdStyle}>{r.created_at ? new Date(r.created_at).toLocaleString() : '—'}</td>
-                <td style={{ ...tdStyle, textAlign: 'right' }}>
+              <tr key={r.id}>
+                <td data-label="Contact" style={tdStyle}>{r.email || `Contact #${r.contact_id ?? '—'}`}</td>
+                <td data-label="Workspace" style={tdStyle}>{r.workspace_name || `Workspace #${r.workspace_id ?? '—'}`}</td>
+                <td data-label="Resubscribed by" style={tdStyle}>{r.triggered_by || '—'}</td>
+                <td data-label="IP address" style={tdStyle}>{r.ip_address || '—'}</td>
+                <td data-label="When" style={tdStyle}>{r.created_at ? new Date(r.created_at).toLocaleString() : '—'}</td>
+                <td data-label="Actions" style={{ ...tdStyle, textAlign: 'left' }}>
                   <button
                     className="btn btn--danger btn--sm"
                     onClick={() => onDelete(r)}
@@ -1903,7 +1903,7 @@ const OveragePanel = ({ prices, review, plans, loading, form, setForm, saving, o
         <p style={{ fontSize: 13, color: 'var(--text-muted)', marginTop: 0 }}>
           Price per email beyond included quota. Leave plan blank for the platform default.
         </p>
-        <form onSubmit={onSave} style={{ display: 'flex', flexWrap: 'wrap', gap: 10, alignItems: 'flex-end' }}>
+        <form className="admin-overage-form" onSubmit={onSave} style={{ display: 'flex', flexWrap: 'wrap', gap: 10, alignItems: 'flex-end' }}>
           <div>
             <label style={{ fontSize: 11, fontWeight: 600, color: 'var(--text-muted)', display: 'block', marginBottom: 4 }}>Plan</label>
             <select
@@ -1950,7 +1950,7 @@ const OveragePanel = ({ prices, review, plans, loading, form, setForm, saving, o
         {(!prices || prices.length === 0) ? (
           <div style={{ padding: 24, color: 'var(--text-muted)' }}>No overage prices configured yet.</div>
         ) : (
-          <table className="admin-table">
+          <table className="admin-table admin-table--stack">
             <thead>
               <tr>
                 <th>Plan</th>
@@ -1963,15 +1963,15 @@ const OveragePanel = ({ prices, review, plans, loading, form, setForm, saving, o
             <tbody>
               {prices.map((p) => (
                 <tr key={p.id}>
-                  <td>{p.plan?.name || 'Platform default'}</td>
-                  <td>{p.metric}</td>
-                  <td>{currencySymbol(p.currency)}{(p.unit_price_cents / 100).toFixed(2)}</td>
-                  <td style={{ fontSize: 12 }}>
+                  <td data-label="Plan">{p.plan?.name || 'Platform default'}</td>
+                  <td data-label="Metric">{p.metric}</td>
+                  <td data-label="Unit price">{currencySymbol(p.currency)}{(p.unit_price_cents / 100).toFixed(2)}</td>
+                  <td data-label="Stripe" style={{ fontSize: 12 }}>
                     {p.stripe_price_id
                       ? <span style={{ color: '#059669' }}>Synced</span>
                       : <span style={{ color: 'var(--text-muted)' }}>Not synced</span>}
                   </td>
-                  <td>
+                  <td data-label="Actions">
                     <button className="btn btn--secondary btn--sm" onClick={() => onSync(p)}>
                       <FaSync /> Re-sync
                     </button>
@@ -1990,7 +1990,7 @@ const OveragePanel = ({ prices, review, plans, loading, form, setForm, saving, o
         {high.length === 0 ? (
           <div style={{ padding: 24, color: 'var(--text-muted)' }}>No overage usage this period.</div>
         ) : (
-          <table className="admin-table">
+          <table className="admin-table admin-table--stack">
             <thead>
               <tr>
                 <th>Customer</th>
@@ -2003,14 +2003,14 @@ const OveragePanel = ({ prices, review, plans, loading, form, setForm, saving, o
             <tbody>
               {high.map((row) => (
                 <tr key={`${row.user_id}-${row.period_start}`}>
-                  <td>
+                  <td data-label="Customer">
                     <div style={{ fontWeight: 600 }}>{row.name}</div>
                     <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>{row.email}</div>
                   </td>
-                  <td>{row.plan || '—'}</td>
-                  <td>{row.used_quantity?.toLocaleString()} / {row.included_quantity?.toLocaleString()}</td>
-                  <td style={{ fontWeight: 700, color: '#b45309' }}>{row.overage_quantity?.toLocaleString()}</td>
-                  <td style={{ fontSize: 12 }}>
+                  <td data-label="Plan">{row.plan || '—'}</td>
+                  <td data-label="Used / included">{row.used_quantity?.toLocaleString()} / {row.included_quantity?.toLocaleString()}</td>
+                  <td data-label="Overage" style={{ fontWeight: 700, color: '#b45309' }}>{row.overage_quantity?.toLocaleString()}</td>
+                  <td data-label="Flags" style={{ fontSize: 12 }}>
                     {row.payg_enabled ? 'PAYG' : '—'}
                     {row.payg_overage_blocked ? ' · blocked' : ''}
                   </td>
@@ -2026,7 +2026,7 @@ const OveragePanel = ({ prices, review, plans, loading, form, setForm, saving, o
           <div style={{ padding: '14px 16px', borderBottom: '1px solid var(--glass-border)', fontWeight: 600 }}>
             Failed overage charges
           </div>
-          <table className="admin-table">
+          <table className="admin-table admin-table--stack">
             <thead>
               <tr>
                 <th>Customer</th>
@@ -2038,10 +2038,10 @@ const OveragePanel = ({ prices, review, plans, loading, form, setForm, saving, o
             <tbody>
               {failed.map((c) => (
                 <tr key={c.id}>
-                  <td>{c.user?.email || c.user_id}</td>
-                  <td>{c.quantity}</td>
-                  <td>${(c.amount_cents / 100).toFixed(2)}</td>
-                  <td style={{ fontSize: 12 }}>{c.period_start} → {c.period_end}</td>
+                  <td data-label="Customer">{c.user?.email || c.user_id}</td>
+                  <td data-label="Qty">{c.quantity}</td>
+                  <td data-label="Amount">${(c.amount_cents / 100).toFixed(2)}</td>
+                  <td data-label="Period" style={{ fontSize: 12 }}>{c.period_start} → {c.period_end}</td>
                 </tr>
               ))}
             </tbody>

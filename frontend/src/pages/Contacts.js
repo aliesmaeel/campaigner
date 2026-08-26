@@ -1,7 +1,8 @@
 import React, { useState, useEffect, useRef } from 'react';
+import { createPortal } from 'react-dom';
 import { API_BASE } from '../config';
 import axios from 'axios';
-import { FaPlus, FaSearch, FaEdit, FaTrash, FaTag, FaUpload, FaFileCsv, FaFileExcel, FaAddressBook, FaTimes, FaGripLines } from 'react-icons/fa';
+import { FaPlus, FaSearch, FaEdit, FaTrash, FaTag, FaUpload, FaFileCsv, FaFileExcel, FaAddressBook, FaTimes, FaGripLines, FaEllipsisV } from 'react-icons/fa';
 import { FiDownload, FiX } from 'react-icons/fi';
 import { useParams, useSearchParams } from 'react-router-dom';
 import DataTable from 'react-data-table-component';
@@ -37,6 +38,112 @@ const REACTIVATION_BLOCKED_LABELS = {
 
 const reactivationBlockedLabel = (reason) =>
   REACTIVATION_BLOCKED_LABELS[reason] || 'Cannot be reactivated';
+
+const DEFAULT_COLUMN_VISIBILITY = {
+  phone: false,
+  company: false,
+  business_type: false,
+  tags: true,
+  status: true,
+};
+
+const TOGGLEABLE_COLUMNS = [
+  { key: 'phone', label: 'Phone' },
+  { key: 'company', label: 'Company' },
+  { key: 'business_type', label: 'Business type' },
+  { key: 'tags', label: 'Tags' },
+  { key: 'status', label: 'Status' },
+];
+
+const columnVisibilityStorageKey = (workspaceId) =>
+  `contacts.columnVisibility:${workspaceId}`;
+
+const loadColumnVisibility = (workspaceId) => {
+  try {
+    const raw = localStorage.getItem(columnVisibilityStorageKey(workspaceId));
+    if (!raw) return { ...DEFAULT_COLUMN_VISIBILITY };
+    const parsed = JSON.parse(raw);
+    return Object.fromEntries(
+      Object.keys(DEFAULT_COLUMN_VISIBILITY).map((col) => [
+        col,
+        typeof parsed?.[col] === 'boolean' ? parsed[col] : DEFAULT_COLUMN_VISIBILITY[col],
+      ])
+    );
+  } catch {
+    return { ...DEFAULT_COLUMN_VISIBILITY };
+  }
+};
+
+const COL_MENU_WIDTH = 220;
+
+const ContactsColumnMenu = ({ visibility, onToggle }) => {
+  const [open, setOpen] = useState(false);
+  const [pos, setPos] = useState({ top: 0, left: 0 });
+  const triggerRef = useRef(null);
+  const menuRef = useRef(null);
+
+  useEffect(() => {
+    if (!open) return undefined;
+    const onDocMouseDown = (e) => {
+      if (triggerRef.current?.contains(e.target) || menuRef.current?.contains(e.target)) return;
+      setOpen(false);
+    };
+    const close = () => setOpen(false);
+    document.addEventListener('mousedown', onDocMouseDown);
+    window.addEventListener('resize', close);
+    return () => {
+      document.removeEventListener('mousedown', onDocMouseDown);
+      window.removeEventListener('resize', close);
+    };
+  }, [open]);
+
+  const toggleOpen = () => {
+    if (!open && triggerRef.current) {
+      const r = triggerRef.current.getBoundingClientRect();
+      setPos({ top: r.bottom + 4, left: Math.max(8, r.right - COL_MENU_WIDTH) });
+    }
+    setOpen((v) => !v);
+  };
+
+  return (
+    <>
+      <button
+        ref={triggerRef}
+        type="button"
+        className="row-menu__trigger"
+        onClick={toggleOpen}
+        aria-label="Show or hide columns"
+        aria-haspopup="menu"
+        aria-expanded={open}
+        title="Columns"
+      >
+        <FaEllipsisV />
+      </button>
+      {open && createPortal(
+        <div
+          ref={menuRef}
+          className="row-menu__dropdown"
+          role="menu"
+          aria-label="Visible columns"
+          style={{ position: 'fixed', top: pos.top, left: pos.left, width: COL_MENU_WIDTH }}
+        >
+          <div className="col-menu__title">Columns</div>
+          {TOGGLEABLE_COLUMNS.map((col) => (
+            <label key={col.key} className="row-menu__item col-menu__check">
+              <input
+                type="checkbox"
+                checked={!!visibility[col.key]}
+                onChange={() => onToggle(col.key)}
+              />
+              {col.label}
+            </label>
+          ))}
+        </div>,
+        document.querySelector('.app-wrapper') || document.body
+      )}
+    </>
+  );
+};
 
 const Contacts = () => {
   const { workspaceId } = useParams();
@@ -143,6 +250,26 @@ const Contacts = () => {
   const [hygieneOpen, setHygieneOpen] = useState(false);
   const [hygieneLoading, setHygieneLoading] = useState(false);
   const [editingReactivationBlockedReason, setEditingReactivationBlockedReason] = useState(null);
+
+  const [columnVisibility, setColumnVisibility] = useState(() =>
+    loadColumnVisibility(workspaceId)
+  );
+
+  useEffect(() => {
+    setColumnVisibility(loadColumnVisibility(workspaceId));
+  }, [workspaceId]);
+
+  const toggleColumnVisibility = (key) => {
+    setColumnVisibility((prev) => {
+      const next = { ...prev, [key]: !prev[key] };
+      try {
+        localStorage.setItem(columnVisibilityStorageKey(workspaceId), JSON.stringify(next));
+      } catch {
+        /* ignore quota / private mode */
+      }
+      return next;
+    });
+  };
 
   // Stop polling on unmount
   useEffect(() => {
@@ -929,20 +1056,24 @@ const Contacts = () => {
     {
       name: 'Phone',
       selector: row => row.phone || '',
+      omit: !columnVisibility.phone,
       cell: row => <span style={{ color: 'var(--text-muted)' }}>{row.phone || '—'}</span>
     },
     {
       name: 'Company',
       selector: row => row.custom_fields?.company || '',
+      omit: !columnVisibility.company,
       cell: row => <span style={{ color: 'var(--text-muted)' }}>{row.custom_fields?.company || '—'}</span>
     },
     {
       name: 'Business type',
       selector: row => row.custom_fields?.business_type || '',
+      omit: !columnVisibility.business_type,
       cell: row => <span style={{ color: 'var(--text-muted)' }}>{row.custom_fields?.business_type || '—'}</span>
     },
     {
       name: 'Tags',
+      omit: !columnVisibility.tags,
       cell: row => (
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4 }}>
           {row.tags?.map(tag => (
@@ -960,6 +1091,7 @@ const Contacts = () => {
       name: 'Status',
       selector: row => row.is_active,
       sortable: true,
+      omit: !columnVisibility.status,
       cell: row => {
         const blockedTitle = row.reactivation_blocked
           ? reactivationBlockedLabel(row.reactivation_blocked_reason)
@@ -1272,6 +1404,12 @@ const Contacts = () => {
 
       {/* Table */}
       <div className="data-surface">
+        <div className="contacts-col-toolbar">
+          <ContactsColumnMenu
+            visibility={columnVisibility}
+            onToggle={toggleColumnVisibility}
+          />
+        </div>
         {loading && contacts.length === 0 ? (
           <SkeletonRows />
         ) : contacts.length === 0 ? (
