@@ -5027,6 +5027,30 @@ body.ee-panel-resizing * {
 .row-menu__item--danger:hover { background: rgba(220,38,38,0.12); color: var(--danger, #dc2626); }
 .row-menu__item svg { width: 13px; height: 13px; flex-shrink: 0; }
 
+.contacts-col-toolbar {
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  padding: 8px 10px 4px;
+}
+.col-menu__title {
+  padding: 4px 10px 8px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+.col-menu__check {
+  min-height: 40px;
+}
+.col-menu__check input {
+  width: 16px;
+  height: 16px;
+  accent-color: var(--accent);
+  flex-shrink: 0;
+}
+
 /* Platform users table: keep it within the card (no horizontal scroll) */
 .admin-table--users td,
 .admin-table--users th { padding: 12px 14px; }

@@ -4,6 +4,7 @@ import axios from 'axios';
 import { Link } from 'react-router-dom';
 import Layout from '../components/Layout';
 import { isDemoMode, getDemoWorkspace } from '../utils/authToken';
+import './EmailSetup.css';
 
 const STATUS_LABELS = {
   not_started: { text: 'Not started', color: '#94a3b8' },
@@ -65,14 +66,17 @@ function DnsChecksSummary({ checks }) {
   ];
 
   return (
-    <p style={{ marginTop: 12, fontSize: 13, lineHeight: 1.8, color: 'var(--text-muted)' }}>
-      {items.map((item, i) => (
-        <React.Fragment key={item.key}>
-          {i > 0 && <span style={{ margin: '0 6px', color: 'var(--text-muted)' }}>·</span>}
-          <span style={{ color: checkSummaryColor(item.status), fontWeight: 500 }}>{item.text}</span>
-        </React.Fragment>
+    <div className="email-setup__checks">
+      {items.map((item) => (
+        <span
+          key={item.key}
+          className="email-setup__check"
+          style={{ color: checkSummaryColor(item.status) }}
+        >
+          {item.text}
+        </span>
       ))}
-    </p>
+    </div>
   );
 }
 
@@ -194,7 +198,7 @@ function DeliverabilityScoreTrend({ history }) {
   return (
     <div style={{ marginTop: 12 }}>
       <div style={{ fontSize: 13, fontWeight: 600, marginBottom: 8 }}>Score trend (30 days)</div>
-      <div style={{ display: 'flex', alignItems: 'flex-end', gap: 4, height: 100, overflowX: 'auto', paddingBottom: 4 }}>
+      <div className="email-setup__trend">
         {points.map((p) => {
           const value = p.value ?? p.score ?? 0;
           const h = Math.max(4, Math.round((value / max) * 100));
@@ -202,8 +206,8 @@ function DeliverabilityScoreTrend({ history }) {
           return (
             <div
               key={ts || value}
+              className="email-setup__trend-bar"
               title={ts ? `${new Date(ts).toLocaleString()} — ${value}` : String(value)}
-              style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', minWidth: 28 }}
             >
               <div style={{
                 width: 20,
@@ -212,9 +216,9 @@ function DeliverabilityScoreTrend({ history }) {
                 background: 'var(--accent, #2563EB)',
                 borderRadius: 4,
               }} />
-              <div style={{ fontSize: 9, color: 'var(--text-muted)', marginTop: 4, whiteSpace: 'nowrap' }}>
+              <span style={{ fontSize: 9, color: 'var(--text-muted)', marginTop: 4, whiteSpace: 'nowrap' }}>
                 {ts ? new Date(ts).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }) : ''}
-              </div>
+              </span>
             </div>
           );
         })}
@@ -403,7 +407,7 @@ export default function EmailSetup() {
 
   return (
     <Layout title="Email setup">
-      <div style={{ maxWidth: 900, margin: '0 auto' }}>
+      <div className="email-setup">
         <p style={{ fontSize: 14, color: 'var(--text-muted)', marginBottom: 20, lineHeight: 1.6 }}>
           Configure email sending <strong>once for your account</strong>. Every workspace you create will use this
           verified domain — you do not need to set it up again per workspace.
@@ -451,7 +455,7 @@ export default function EmailSetup() {
               </p>
               <button
                 type="button"
-                className="btn btn--secondary btn--sm"
+                className="btn btn--secondary btn--sm email-setup__action"
                 style={{ marginTop: 16 }}
                 onClick={() => loadStatus(true)}
                 disabled={refreshing}
@@ -482,7 +486,7 @@ export default function EmailSetup() {
                     Use the same domain as your From address (e.g. news@yourbrand.com → yourbrand.com).
                   </p>
                 </div>
-                <button type="submit" className="btn btn--primary" disabled={submitting || !domainInput.trim()}>
+                <button type="submit" className="btn btn--primary email-setup__action" disabled={submitting || !domainInput.trim()}>
                   {submitting ? 'Starting…' : status?.domain ? 'Update domain & refresh DNS records' : 'Generate DNS records'}
                 </button>
               </form>
@@ -494,10 +498,10 @@ export default function EmailSetup() {
                 <h3 className="camp-card__title">2. DNS records</h3>
                 <p style={{ fontSize: 13, color: 'var(--text-muted)', marginBottom: 16 }}>
                   Add each row at your DNS host. Propagation can take up to 48 hours; then use Check verification above.
-                  Click a <strong>Name / Host</strong> or <strong>Value</strong> cell to copy it. Status reflects live DNS lookups.
+                  Tap a <strong>Name / Host</strong> or <strong>Value</strong> to copy it. Status reflects live DNS lookups.
                 </p>
-                <div className="table-wrap">
-                  <table className="camp-table">
+                <div className="email-setup__table-wrap">
+                  <table className="camp-table email-setup__dns-table">
                     <thead>
                       <tr>
                         <th>Type</th>
@@ -512,10 +516,10 @@ export default function EmailSetup() {
                         const checkStyle = CHECK_STATUS_STYLES[row.check_status] || CHECK_STATUS_STYLES.unknown;
                         return (
                         <tr key={i} className="camp-row">
-                          <td className="camp-cell"><code>{row.type}</code></td>
+                          <td className="camp-cell" data-label="Type"><code>{row.type}</code></td>
                           <td
                             className="camp-cell dns-copy-cell"
-                            style={{ wordBreak: 'break-all', maxWidth: 200 }}
+                            data-label="Name / Host"
                             onClick={() => copyCell(row.name, `${i}-name`)}
                             title="Click to copy"
                             role="button"
@@ -523,11 +527,12 @@ export default function EmailSetup() {
                             onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); copyCell(row.name, `${i}-name`); } }}
                           >
                             {row.name}
+                            <span className="email-setup__copy-hint">Tap to copy</span>
                             {copiedKey === `${i}-name` && <span className="dns-copied-balloon">Copied</span>}
                           </td>
                           <td
                             className="camp-cell dns-copy-cell"
-                            style={{ wordBreak: 'break-all', maxWidth: 280 }}
+                            data-label="Value"
                             onClick={() => copyCell(row.value, `${i}-value`)}
                             title="Click to copy"
                             role="button"
@@ -535,16 +540,17 @@ export default function EmailSetup() {
                             onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); copyCell(row.value, `${i}-value`); } }}
                           >
                             {row.value}
+                            <span className="email-setup__copy-hint">Tap to copy</span>
                             {copiedKey === `${i}-value` && <span className="dns-copied-balloon">Copied</span>}
                           </td>
-                          <td className="camp-cell">
+                          <td className="camp-cell" data-label="Status">
                             <DnsCheckBadge
                               label={checkStyle.label}
                               color={checkStyle.color}
                               title={rowStatusTooltip(row)}
                             />
                           </td>
-                          <td className="camp-cell camp-cell--muted" style={{ fontSize: 12 }}>{row.purpose}</td>
+                          <td className="camp-cell camp-cell--muted" data-label="Notes" style={{ fontSize: 12 }}>{row.purpose}</td>
                         </tr>
                         );
                       })}
@@ -565,7 +571,7 @@ export default function EmailSetup() {
                   Pre-fill new campaigns in any workspace. From email must be on @{status.domain}.
                 </p>
                 <form onSubmit={demoMode ? (e) => e.preventDefault() : saveDefaultSender}>
-                  <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16 }}>
+                  <div className="luxury-field-row">
                     <div className="luxury-modal-field">
                       <label className="luxury-modal-label">From name</label>
                       <input
@@ -589,7 +595,7 @@ export default function EmailSetup() {
                     </div>
                   </div>
                   {!demoMode && (
-                  <button type="submit" className="btn btn--primary" style={{ marginTop: 12 }} disabled={savingSender}>
+                  <button type="submit" className="btn btn--primary email-setup__action" style={{ marginTop: 12 }} disabled={savingSender}>
                     {savingSender ? 'Saving…' : 'Save default sender'}
                   </button>
                   )}

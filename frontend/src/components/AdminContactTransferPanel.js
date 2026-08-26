@@ -286,7 +286,7 @@ export default function AdminContactTransferPanel({ workspaces, auth }) {
         ) : history.length === 0 ? (
           <div style={{ padding: 24, color: 'var(--text-muted)', fontSize: 14 }}>No transfers yet.</div>
         ) : (
-          <table className="admin-table">
+          <table className="admin-table admin-table--stack">
             <thead>
               <tr>
                 <th>When</th>
@@ -302,26 +302,26 @@ export default function AdminContactTransferPanel({ workspaces, auth }) {
             <tbody>
               {history.map(t => (
                 <tr key={t.id}>
-                  <td style={{ fontSize: 13, whiteSpace: 'nowrap' }}>
+                  <td data-label="When" style={{ fontSize: 13 }}>
                     {new Date(t.created_at).toLocaleString()}
                   </td>
-                  <td>
+                  <td data-label="From">
                     <div style={{ fontWeight: 600 }}>{t.source_workspace?.name}</div>
                     <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>{t.source_workspace?.slug}</div>
                   </td>
-                  <td>
+                  <td data-label="To">
                     <div style={{ fontWeight: 600 }}>{t.target_workspace?.name}</div>
                     <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>{t.target_workspace?.slug}</div>
                   </td>
-                  <td>
+                  <td data-label="Status">
                     <span className={`role-pill role-pill--${t.status === 'completed' ? 'owner' : t.status === 'failed' ? 'admin' : 'member'}`}>
                       {t.status}
                     </span>
                   </td>
-                  <td style={{ textAlign: 'right', fontVariantNumeric: 'tabular-nums' }}>{t.transferred_count}</td>
-                  <td style={{ textAlign: 'right', fontVariantNumeric: 'tabular-nums' }}>{t.merged_count}</td>
-                  <td style={{ textAlign: 'right', fontVariantNumeric: 'tabular-nums' }}>{t.skipped_count}</td>
-                  <td style={{ textAlign: 'right', fontVariantNumeric: 'tabular-nums' }}>{t.failed_count}</td>
+                  <td data-label="Moved" style={{ fontVariantNumeric: 'tabular-nums' }}>{t.transferred_count}</td>
+                  <td data-label="Merged" style={{ fontVariantNumeric: 'tabular-nums' }}>{t.merged_count}</td>
+                  <td data-label="Skipped" style={{ fontVariantNumeric: 'tabular-nums' }}>{t.skipped_count}</td>
+                  <td data-label="Failed" style={{ fontVariantNumeric: 'tabular-nums' }}>{t.failed_count}</td>
                 </tr>
               ))}
             </tbody>
