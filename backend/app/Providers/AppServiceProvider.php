@@ -28,6 +28,7 @@ use Illuminate\Database\Eloquent\Relations\Relation;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\ServiceProvider;
+use Laravel\Passport\Passport;
 
 class AppServiceProvider extends ServiceProvider
 {
@@ -62,6 +63,13 @@ class AppServiceProvider extends ServiceProvider
     public function boot(): void
     {
         Gate::define('viewPulse', fn (?User $user) => $user?->isSuperAdmin() ?? false);
+
+        // OAuth for the MCP server. Access tokens are short-lived per the MCP
+        // authorization spec; clients refresh silently. Consent page is the
+        // published resources/views/mcp/authorize.blade.php.
+        Passport::tokensExpireIn(now()->addDays(7));
+        Passport::refreshTokensExpireIn(now()->addDays(90));
+        Passport::authorizationView('mcp.authorize');
 
         Relation::enforceMorphMap([
             'campaign'       => Campaign::class,

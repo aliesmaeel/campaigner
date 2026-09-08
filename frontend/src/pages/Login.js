@@ -5,6 +5,8 @@ import { Link, useSearchParams } from 'react-router-dom';
 import { FaEye, FaEyeSlash, FaGoogle } from 'react-icons/fa';
 import AuthPageLayout from '../components/AuthPageLayout';
 import SeoHead from '../components/SeoHead';
+import { isDemoMode } from '../utils/authToken';
+import { isWebSessionReturn, rememberWebSessionReturn, completeWebSessionReturn } from '../utils/webSession';
 
 const Login = () => {
   const [params] = useSearchParams();
@@ -15,6 +17,16 @@ const Login = () => {
   const [info, setInfo] = useState('');
   const [needsVerify, setNeedsVerify] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
+
+  // An AI client connecting over MCP sends the user here from the API host's
+  // OAuth consent page. Already signed in? Go straight back through the bridge.
+  const returnTo = isWebSessionReturn(params.get('return')) ? params.get('return') : null;
+
+  useEffect(() => {
+    if (returnTo && localStorage.getItem('token') && !isDemoMode()) {
+      completeWebSessionReturn(returnTo).catch(() => setError('Could not continue to the authorization page.'));
+    }
+  }, [returnTo]);
 
   useEffect(() => {
     if (params.get('verified') === '1') setInfo('Email verified — please sign in.');
@@ -31,6 +43,10 @@ const Login = () => {
     try {
       const response = await axios.post(`${API}/auth/login`, { email, password });
       localStorage.setItem('token', response.data.token);
+      if (returnTo) {
+        await completeWebSessionReturn(returnTo);
+        return;
+      }
       const loggedIn = response.data.user;
       window.location.href = loggedIn?.is_sales ? '/sales' : '/workspaces';
     } catch (err) {
@@ -47,6 +63,8 @@ const Login = () => {
 
   const handleGoogle = async () => {
     try {
+      // Google round-trips through the API host; keep the return for the callback page.
+      rememberWebSessionReturn(returnTo);
       const res = await axios.get(`${API}/auth/google/redirect`);
       window.location.href = res.data.url;
     } catch {

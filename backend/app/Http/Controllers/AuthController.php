@@ -3,12 +3,14 @@
 namespace App\Http\Controllers;
 
 use App\Models\User;
+use App\Support\Demo;
 use App\Services\ReferralAttributionService;
 use Illuminate\Auth\Events\Registered;
 use Illuminate\Auth\Events\Verified;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Password;
 use Illuminate\Support\Facades\URL;
@@ -97,6 +99,84 @@ class AuthController extends Controller
      * End the browser web session used by Horizon / Pulse launch.
      * SPA Bearer logout does not clear this cookie on its own.
      */
+    /**
+     * OAuth consent for the MCP server (/oauth/authorize) is a server-rendered
+     * page that needs a web session, but users sign in through the SPA with a
+     * Sanctum token. Mint a one-time URL that logs the web guard in and lands
+     * on the original authorize URL — the same bridge Horizon/Pulse use.
+     */
+    public function webSessionToken(Request $request)
+    {
+        $user = $request->user();
+        if (Demo::isDemoUser($user)) {
+            return response()->json(['message' => 'Demo accounts cannot authorize external apps.'], 403);
+        }
+
+        $return = (string) $request->input('return', '');
+        if (! self::isAllowedWebSessionReturn($return)) {
+            return response()->json(['message' => 'Unsupported return path.'], 422);
+        }
+
+        $token = Str::random(64);
+        Cache::put("web_session_launch:{$token}", [
+            'user_id' => $user->id,
+            'return' => $return,
+        ], now()->addMinutes(2));
+
+        return response()->json([
+            'url' => url("/auth/web-session?launch={$token}"),
+        ]);
+    }
+
+    public function webSessionRedirect(Request $request)
+    {
+        $token = (string) $request->query('launch', '');
+        $payload = $token !== '' ? Cache::pull("web_session_launch:{$token}") : null;
+
+        abort_unless(is_array($payload), 403);
+
+        $user = User::find($payload['user_id'] ?? null);
+        abort_unless($user && ! Demo::isDemoUser($user), 403);
+
+        $return = (string) ($payload['return'] ?? '');
+        abort_unless(self::isAllowedWebSessionReturn($return), 403);
+
+        Auth::guard('web')->login($user);
+        $request->session()->regenerate();
+
+        return redirect($return);
+    }
+
+    /**
+     * Guests hitting a session-only page (Passport's /oauth/authorize) are sent
+     * to the SPA login with the intended path, so it can come back via the
+     * web-session bridge once they have a token.
+     */
+    public function spaLogin(Request $request)
+    {
+        $intended = (string) $request->session()->pull('url.intended', '');
+        $path = $intended !== '' ? (parse_url($intended, PHP_URL_PATH) ?? '') : '';
+        $query = $intended !== '' ? (parse_url($intended, PHP_URL_QUERY) ?? '') : '';
+        $return = $path.($query !== '' ? '?'.$query : '');
+
+        $frontend = rtrim((string) config('services.frontend.url'), '/');
+        $target = $frontend.'/login';
+        if (self::isAllowedWebSessionReturn($return)) {
+            $target .= '?return='.rawurlencode($return);
+        }
+
+        return redirect($target);
+    }
+
+    /** Only same-host OAuth authorize URLs may be reached through the bridge. */
+    public static function isAllowedWebSessionReturn(string $return): bool
+    {
+        return $return !== ''
+            && str_starts_with($return, '/oauth/authorize')
+            && ! str_contains($return, '://')
+            && ! str_starts_with($return, '//');
+    }
+
     public function endMonitoringSession(Request $request)
     {
         $this->forgetWebSession($request);

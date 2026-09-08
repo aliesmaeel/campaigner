@@ -63,6 +63,9 @@ Route::get('/auth/email/verify/{id}/{hash}', [AuthController::class, 'verifyEmai
 Route::get('/auth/google/redirect', [AuthController::class, 'redirectToGoogle']);
 Route::get('/auth/google/callback', [AuthController::class, 'googleCallback']);
 
+// Mint a one-time web-session URL so the SPA can reach Passport's consent page.
+Route::post('/auth/web-session', [AuthController::class, 'webSessionToken'])->middleware('auth:sanctum');
+
 // Stripe webhook (no auth, signed by Stripe)
 Route::post('/stripe/webhook', [\App\Http\Controllers\SubscriptionController::class, 'webhook']);
 

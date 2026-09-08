@@ -12,6 +12,8 @@
         "dompdf/dompdf": "^3.1",
         "laravel/framework": "^13.0",
         "laravel/horizon": "^5.47",
+        "laravel/mcp": "^0.9",
+        "laravel/passport": "^13.0",
         "laravel/pulse": "^1.8",
         "laravel/sanctum": "^4.3",
         "laravel/socialite": "^5.27",

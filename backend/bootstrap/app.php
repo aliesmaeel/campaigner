@@ -26,6 +26,7 @@ return Application::configure(basePath: dirname(__DIR__))
             'set.demo.context' => \App\Http\Middleware\SetDemoContext::class,
             'demo.readonly' => \App\Http\Middleware\DemoReadOnly::class,
             'pages.host' => \App\Http\Middleware\ResolvePagesHost::class,
+            'mcp.scope' => \App\Http\Middleware\EnsureMcpScope::class,
         ]);
 
         $middleware->priority([

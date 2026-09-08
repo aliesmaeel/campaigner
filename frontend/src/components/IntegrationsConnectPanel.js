@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import { API_BASE as API } from '../config';
 import axios from 'axios';
-import { FaCopy, FaTrash, FaPlus, FaPlug, FaGlobe, FaArrowLeft, FaChartBar } from 'react-icons/fa';
+import { FaCopy, FaTrash, FaPlus, FaPlug, FaGlobe, FaArrowLeft, FaChartBar, FaRobot } from 'react-icons/fa';
 
 const DEFAULT_CONSENT = 'I agree to receive marketing emails and understand I can unsubscribe at any time.';
 
@@ -46,6 +46,15 @@ const CONNECT_PATHS = {
       { n: 1, label: 'Create API key' },
       { n: 2, label: 'Field mapping' },
       { n: 3, label: 'Endpoint & setup' },
+    ],
+  },
+  ai: {
+    id: 'ai',
+    label: 'AI assistant (MCP)',
+    blurb: 'Let Claude, ChatGPT or Cursor read reports, manage contacts and draft campaigns for you.',
+    steps: [
+      { n: 1, label: 'Add the server' },
+      { n: 2, label: 'Approve access' },
     ],
   },
 };
@@ -140,6 +149,7 @@ export default function IntegrationsConnectPanel({
 
   const [publicContactsUrl, setPublicContactsUrl] = useState(`${API}/contacts`);
   const [publicPurchasesUrl, setPublicPurchasesUrl] = useState(`${API}/purchases`);
+  const [mcpUrl, setMcpUrl] = useState(`${API.replace(/\/api\/?$/, '')}/mcp`);
   const [rateStats, setRateStats] = useState(null);
   const [blocks, setBlocks] = useState([]);
   const [gdprSettings, setGdprSettings] = useState(null);
@@ -171,6 +181,11 @@ export default function IntegrationsConnectPanel({
     if (endpointRes.data?.purchases_url) setPublicPurchasesUrl(endpointRes.data.purchases_url);
   };
 
+  const loadMcp = async () => {
+    const r = await axios.get(`${API}/workspaces/${workspaceId}/integrations/public-endpoint`, auth());
+    if (r.data?.mcp_url) setMcpUrl(r.data.mcp_url);
+  };
+
   const loadRate = async () => {
     const [stats, bl] = await Promise.all([
       axios.get(`${API}/workspaces/${workspaceId}/rate-limiting/stats`, auth()),
@@ -195,6 +210,8 @@ export default function IntegrationsConnectPanel({
     const tasks = [];
     if (!connectPath) {
       tasks.push(loadKeys(), loadRate());
+    } else if (connectPath === 'ai') {
+      tasks.push(loadMcp());
     } else if (connectStep === 1) {
       tasks.push(loadKeys(), loadRate());
     } else if (connectStep === 2) {
@@ -817,10 +834,89 @@ window.CampaignerConfig = {
     </div>
   );
 
+  const renderAiPanel = () => {
+    if (connectStep === 2) {
+      return (
+        <div>
+          <h2 style={{ fontSize: 16, marginTop: 0 }}>Approve access</h2>
+          <p style={{ color: 'var(--text-muted)', fontSize: 14, lineHeight: 1.6 }}>
+            The first time your AI app uses the server it opens a SwiftCampaign page asking you to sign in
+            and approve the connection. That approval is tied to <strong>your</strong> account: the assistant
+            can only reach workspaces you belong to, with the same permissions you have there.
+          </p>
+          <ul style={{ fontSize: 13, color: 'var(--text-muted)', lineHeight: 1.7, paddingLeft: 18 }}>
+            <li>Reading contacts, campaigns and reports never changes anything.</li>
+            <li>Adding contacts and creating campaigns respect your plan limits.</li>
+            <li>Sending a campaign always requires an explicit confirmation in the chat.</li>
+            <li>Revoke access at any time from your AI app's connector settings; the token stops working immediately.</li>
+          </ul>
+        </div>
+      );
+    }
+
+    const local = mcpUrl.includes('localhost') || mcpUrl.includes('127.0.0.1');
+    return (
+      <div>
+        <h2 style={{ fontSize: 16, marginTop: 0 }}>Add SwiftCampaign to your AI app</h2>
+        <p style={{ color: 'var(--text-muted)', fontSize: 14, lineHeight: 1.6 }}>
+          SwiftCampaign speaks the <strong>Model Context Protocol</strong>. Paste this server address into any
+          MCP-capable app and it can list your contacts, read campaign reports, add subscribers and draft
+          campaigns on your behalf.
+        </p>
+
+        <h3 style={{ fontSize: 14, marginBottom: 8 }}>Server address</h3>
+        <div style={{ background: 'var(--bg-surface)', border: '1px solid var(--border)', borderRadius: 8, padding: 12, marginBottom: 16 }}>
+          <code style={{ display: 'block', wordBreak: 'break-all', marginBottom: 8 }}>{mcpUrl}</code>
+          <button type="button" className="btn btn--secondary btn--sm" onClick={() => copyText(mcpUrl)}>
+            <FaCopy /> Copy address
+          </button>
+        </div>
+        {local && (
+          <p style={{ fontSize: 13, color: 'var(--danger, #dc2626)', marginTop: 0 }}>
+            This is a local address — hosted AI apps cannot reach it. Run <code>./start-project</code> so ngrok
+            sets <code>PUBLIC_API_URL</code>, then refresh this page.
+          </p>
+        )}
+
+        <h3 style={{ fontSize: 14, marginBottom: 8 }}>Where to paste it</h3>
+        <div style={{ background: 'var(--bg-surface)', border: '1px solid var(--border)', borderRadius: 8, padding: 12, marginBottom: 16 }}>
+          <table className="camp-table" style={{ width: '100%', margin: 0 }}>
+            <thead>
+              <tr>
+                <th style={{ width: '32%' }}>App</th>
+                <th>Steps</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td>Claude (web / desktop)</td>
+                <td>Settings → Connectors → <strong>Add custom connector</strong> → paste the address. No client ID is needed.</td>
+              </tr>
+              <tr>
+                <td>ChatGPT</td>
+                <td>Settings → Connectors → <strong>Create</strong> → MCP server URL → paste the address, authentication <strong>OAuth</strong>.</td>
+              </tr>
+              <tr>
+                <td>Cursor / VS Code</td>
+                <td>Add an MCP server of type <strong>http</strong> with this URL; the editor opens the sign-in page on first use.</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <p style={{ fontSize: 13, color: 'var(--text-muted)', marginTop: 0 }}>
+          Ask things like <em>"how did last week's campaign do?"</em>, <em>"add jane@example.com with the tag Webinar"</em>,
+          or <em>"draft a campaign announcing the spring sale"</em>.
+        </p>
+      </div>
+    );
+  };
+
   const renderWizardNav = () => {
     if (!pathDef || !connectStep) return null;
     const atFirst = connectStep === 1;
-    const atLast = connectStep === 3;
+    const lastStep = pathDef.steps[pathDef.steps.length - 1].n;
+    const atLast = connectStep === lastStep;
+    const hasMapping = connectPath !== 'ai';
     return (
       <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 24, alignItems: 'center' }}>
         <button
@@ -830,7 +926,7 @@ window.CampaignerConfig = {
         >
           Back
         </button>
-        {connectStep === 2 && (
+        {connectStep === 2 && hasMapping && (
           <button type="button" className="btn btn--ghost btn--sm" onClick={() => goPath(connectPath, 3)}>
             Skip mapping
           </button>
@@ -892,7 +988,8 @@ window.CampaignerConfig = {
             })}
           </div>
 
-          {connectStep === 1 && renderKeysPanel({
+          {connectPath === 'ai' && renderAiPanel()}
+          {connectPath !== 'ai' && connectStep === 1 && renderKeysPanel({
             intro: connectPath === 'form'
               ? 'Each website form connection uses an API key. Copy the full key once — it is only shown at creation.'
               : 'Zapier and custom webhooks authenticate with an API key. Copy the full key once — it is only shown at creation.',
@@ -916,6 +1013,7 @@ window.CampaignerConfig = {
         {[
           { path: 'form', Icon: FaGlobe, title: 'Website form', blurb: CONNECT_PATHS.form.blurb },
           { path: 'zapier', Icon: FaPlug, title: 'Zapier / API', blurb: CONNECT_PATHS.zapier.blurb },
+          { path: 'ai', Icon: FaRobot, title: 'AI assistant (MCP)', blurb: CONNECT_PATHS.ai.blurb },
         ].map(({ path, Icon, title, blurb }) => (
           <button
             key={path}

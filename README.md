@@ -71,6 +71,7 @@ Free-tier defaults (no paid plan): **1 workspace**, **100 contacts**, **500 emai
 - **Form embed** — field mapping, rate limits, GDPR consent; lifecycle drips after submit
 - **Behavior workflows** — triggers (tag, open/click, …), waits, conditions, send/tag actions
 - **API keys & webhooks** — Zapier, Make, n8n, Shopify, WooCommerce, etc.
+- **MCP server** — `/mcp` lets Claude, ChatGPT, Cursor and other MCP clients read reports, manage contacts and draft/send campaigns with the user's own permissions (OAuth 2.1)
 - **Landing pages** — `{subdomain}.pages.swiftcampaign.net/{slug}`; optional custom domain + Certbot SSL
 - **Purchase events** — ecommerce-style attribution
 
@@ -132,6 +133,7 @@ Super admins (`php artisan admin:promote`) use `/admin` for users/workspaces, pl
 | Billing / Stripe | [`SubscriptionController`](backend/app/Http/Controllers/SubscriptionController.php) |
 | Plan caps | [`PlanLimits`](backend/app/Support/PlanLimits.php) |
 | Workspace authz | [`WorkspacePermission`](backend/app/Http/Middleware/WorkspacePermission.php) |
+| MCP server | [`routes/ai.php`](backend/routes/ai.php) → [`SwiftCampaignServer`](backend/app/Mcp/Servers/SwiftCampaignServer.php) → `app/Mcp/Tools/*` |
 
 ---
 
@@ -277,6 +279,34 @@ Common `backend/.env` groups — full list and comments in [`backend/.env.exampl
 | DNS checks | `MXTOOLBOX_API_KEY`, `DNS_CHECK_RESOLVER` |
 | Demo | `DEMO_ENABLED`, `DEMO_USER_EMAIL`, `DEMO_WORKSPACE_SLUG` |
 | PAYG | `PAYG_INVOICE_ENABLED`, `PAYG_INVOICE_USER_IDS` |
+
+---
+
+## MCP server (AI assistants)
+
+SwiftCampaign exposes a remote [Model Context Protocol](https://modelcontextprotocol.io) server at **`/mcp`** (Streamable HTTP) so customers can connect Claude, ChatGPT, Cursor, VS Code, etc. to their workspaces. Users find the address under **Workspace → Integrations → AI assistant (MCP)**.
+
+| Piece | Where |
+|-------|-------|
+| Server + tools | [`app/Mcp/Servers/SwiftCampaignServer.php`](backend/app/Mcp/Servers/SwiftCampaignServer.php), [`app/Mcp/Tools/`](backend/app/Mcp/Tools/) |
+| Routes | [`routes/ai.php`](backend/routes/ai.php) — `Mcp::oauthRoutes()` + `Mcp::web('/mcp')` behind `auth:api` (Passport) and `mcp.scope` |
+| Workspace authz | [`app/Mcp/Concerns/ResolvesWorkspace.php`](backend/app/Mcp/Concerns/ResolvesWorkspace.php) — same owner/member/permission rules as the REST API |
+| OAuth | Passport 13 issues tokens (`mcp:use` scope); `laravel/mcp` provides RFC 9728/8414 discovery and dynamic client registration at `POST /oauth/register` |
+| Consent page | [`resources/views/mcp/authorize.blade.php`](backend/resources/views/mcp/authorize.blade.php) |
+
+**Tools:** `list_workspaces`, `list_tags`, `list_contacts`, `create_contact`, `list_campaigns`, `get_campaign_report`, `create_campaign`, `send_campaign` (destructive; requires `confirm: true`, runs `CampaignSendGuard::blockReason`).
+
+**Sign-in bridge.** Passport's `/oauth/authorize` needs a web session on the API host, but users sign in through the SPA. Guests are bounced to `FRONTEND_URL/login?return=/oauth/authorize?…`; after login the SPA calls `POST /api/auth/web-session`, receives a one-time URL (`/auth/web-session?launch=…`) that logs the `web` guard in and redirects back to the authorize page. Same pattern as the Horizon/Pulse launch links.
+
+**Setup (once per environment):**
+
+```bash
+cd backend
+php artisan passport:keys          # storage/oauth-*.key (gitignored)
+php artisan migrate                # oauth_* tables
+```
+
+`APP_URL` must be the public API origin — it is the OAuth issuer and the `resource` in protected-resource metadata. Locally, hosted clients (Claude.ai, ChatGPT) cannot reach `localhost`; use the ngrok URL from `./start-project`. Redirect URIs accepted at registration are governed by `config/mcp.php` (`redirect_domains`, `custom_schemes`).
 
 ---
 
