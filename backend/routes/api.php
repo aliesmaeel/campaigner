@@ -7,6 +7,7 @@ use App\Http\Controllers\AdminDeliverabilityController;
 use App\Http\Controllers\AdminFinanceController;
 use App\Http\Controllers\AdminHorizonController;
 use App\Http\Controllers\AdminPulseController;
+use App\Http\Controllers\AdminQueueTuningController;
 use App\Http\Controllers\AdminSimulatorContactsController;
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\AssistantController;
@@ -231,6 +232,13 @@ Route::middleware(['auth:sanctum', 'set.demo.context', 'demo.readonly'])->group(
             Route::get('/jobs/failed', [AdminHorizonController::class, 'failedJobs']);
             Route::post('/jobs/{id}/retry', [AdminHorizonController::class, 'retry']);
             Route::post('/horizon-launch', [AdminHorizonController::class, 'horizonLaunchToken']);
+
+            // Supervisor sizing: measured host metrics, what-if projections, overrides.
+            Route::get('/tuning', [AdminQueueTuningController::class, 'show']);
+            Route::post('/tuning/project', [AdminQueueTuningController::class, 'project']);
+            Route::put('/tuning', [AdminQueueTuningController::class, 'update']);
+            Route::post('/tuning/apply', [AdminQueueTuningController::class, 'apply']);
+            Route::delete('/tuning', [AdminQueueTuningController::class, 'reset']);
         });
 
         Route::post('/pulse-launch', [AdminPulseController::class, 'pulseLaunchToken']);
