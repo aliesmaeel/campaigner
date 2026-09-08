@@ -3,6 +3,7 @@
 namespace App\Providers;
 
 use App\Models\User;
+use App\Support\HorizonTuning;
 use Illuminate\Support\Facades\Gate;
 use Laravel\Horizon\Horizon;
 use Laravel\Horizon\HorizonApplicationServiceProvider;
@@ -12,6 +13,11 @@ class HorizonServiceProvider extends HorizonApplicationServiceProvider
     public function boot(): void
     {
         parent::boot();
+
+        // Layer admin-panel supervisor overrides onto config/horizon.php. The
+        // master reads this once at boot, so a saved change needs
+        // `horizon:terminate` (Admin -> Monitoring -> Queue tuning -> Apply).
+        HorizonTuning::applyToConfig();
 
         // Horizon::routeSmsNotificationsTo('15556667777');
         // Horizon::routeMailNotificationsTo('example@example.com');

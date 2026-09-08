@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom';
 import { useParams, useNavigate } from 'react-router-dom';
 import { API_BASE as API } from '../config';
 import axios from 'axios';
-import { FaBuilding, FaUserShield, FaArrowLeft, FaPen, FaKey, FaCreditCard, FaTrash, FaSync, FaTasks, FaExternalLinkAlt, FaRedo, FaChartBar, FaFlask, FaEnvelopeOpenText, FaUndo, FaEllipsisV, FaFileInvoiceDollar, FaAws, FaExchangeAlt, FaFileAlt, FaEnvelope, FaSearch, FaUsers, FaHeartbeat } from 'react-icons/fa';
+import { FaBuilding, FaUserShield, FaArrowLeft, FaPen, FaKey, FaCreditCard, FaTrash, FaSync, FaTasks, FaExternalLinkAlt, FaRedo, FaChartBar, FaFlask, FaEnvelopeOpenText, FaUndo, FaEllipsisV, FaFileInvoiceDollar, FaAws, FaExchangeAlt, FaFileAlt, FaEnvelope, FaSearch, FaUsers, FaHeartbeat, FaSlidersH } from 'react-icons/fa';
 import Layout from '../components/Layout';
 import AdminDeliverabilityPanel from '../components/AdminDeliverabilityPanel';
 import AdminSimulatorContactsPanel from '../components/AdminSimulatorContactsPanel';
@@ -14,10 +14,11 @@ import AdminProposalPanel from '../components/AdminProposalPanel';
 import AdminSeoPanel from '../components/AdminSeoPanel';
 import AdminSalesPeoplePanel from '../components/AdminSalesPeoplePanel';
 import AdminSalesCommissionsPanel from '../components/AdminSalesCommissionsPanel';
+import AdminQueueTuningPanel from '../components/AdminQueueTuningPanel';
 
 const SECTION_TABS = {
   operations: ['workspaces', 'admins', 'contact-transfer', 'deliverability', 'email-usage', 'resubscribes', 'simulator'],
-  monitoring: ['queue', 'horizon', 'pulse'],
+  monitoring: ['queue', 'queue-tuning', 'horizon', 'pulse'],
   contacts: ['contact', 'proposal'],
   billing: ['plans', 'subscriptions', 'overage', 'aws-costs'],
   sales: ['people', 'commissions'],
@@ -30,6 +31,7 @@ const TAB_META = {
   contact: { label: 'Contact', icon: FaEnvelope },
   'contact-transfer': { label: 'Contact transfer', icon: FaExchangeAlt },
   queue: { label: 'Queue', icon: FaTasks },
+  'queue-tuning': { label: 'Queue tuning', icon: FaSlidersH },
   horizon: { label: 'Horizon', icon: FaExternalLinkAlt },
   pulse: { label: 'Pulse', icon: FaHeartbeat },
   deliverability: { label: 'Deliverability', icon: FaChartBar },
@@ -1294,6 +1296,10 @@ const AdminPanel = () => {
           togglingId={contactMarkId}
           deletingId={contactDeleteId}
         />
+      )}
+
+      {tab === 'queue-tuning' && (
+        <AdminQueueTuningPanel />
       )}
 
       {tab === 'simulator' && (

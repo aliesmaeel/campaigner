@@ -20,6 +20,11 @@ Route::get('/', function () {
     return view('welcome');
 });
 
+// Passport redirects guests here from /oauth/authorize (route name 'login').
+Route::get('/login', [AuthController::class, 'spaLogin'])->name('login');
+// One-time bridge: SPA token -> web session -> back to /oauth/authorize.
+Route::get('/auth/web-session', [AuthController::class, 'webSessionRedirect']);
+
 Route::get('/admin/queue/horizon-launch', [AdminHorizonController::class, 'horizonLaunchRedirect']);
 Route::get('/admin/pulse-launch', [AdminPulseController::class, 'pulseLaunchRedirect']);
 

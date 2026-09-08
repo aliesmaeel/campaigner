@@ -2,6 +2,7 @@ import React, { useEffect } from 'react';
 import { useSearchParams, useNavigate } from 'react-router-dom';
 import axios from 'axios';
 import { API_BASE as API } from '../config';
+import { takeWebSessionReturn, completeWebSessionReturn } from '../utils/webSession';
 
 const GoogleCallback = () => {
   const [params] = useSearchParams();
@@ -15,6 +16,12 @@ const GoogleCallback = () => {
     }
 
     localStorage.setItem('token', token);
+
+    const returnTo = takeWebSessionReturn();
+    if (returnTo) {
+      completeWebSessionReturn(returnTo).catch(() => navigate('/workspaces', { replace: true }));
+      return;
+    }
 
     axios.get(`${API}/auth/me`, {
       headers: { Authorization: `Bearer ${token}` },

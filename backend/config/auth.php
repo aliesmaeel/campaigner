@@ -42,6 +42,13 @@ return [
             'driver' => 'session',
             'provider' => 'users',
         ],
+
+        // OAuth 2.1 bearer tokens issued by Passport for the MCP server (/mcp).
+        // The SPA keeps using Sanctum (auth:sanctum); this guard is MCP-only.
+        'api' => [
+            'driver' => 'passport',
+            'provider' => 'users',
+        ],
     ],
 
     /*
