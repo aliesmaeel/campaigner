@@ -134,7 +134,13 @@ class McpServerTest extends TestCase
                 'code_challenge_method' => 'S256',
             ]))
             ->assertOk()
-            ->assertSee('Claude Desktop');
+            ->assertSee('Claude Desktop')
+            ->assertSee($user->email)
+            // Passport's approve/deny contract — the page must post these exactly.
+            ->assertSee(route('passport.authorizations.approve'), false)
+            ->assertSee(route('passport.authorizations.deny'), false)
+            ->assertSee('name="auth_token"', false)
+            ->assertSee('name="client_id" value="'.$client->id.'"', false);
     }
 
     public function test_web_session_bridge_logs_in_and_returns_to_authorize(): void
