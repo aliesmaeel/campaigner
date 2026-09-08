@@ -15,6 +15,7 @@ import AdminSeoPanel from '../components/AdminSeoPanel';
 import AdminSalesPeoplePanel from '../components/AdminSalesPeoplePanel';
 import AdminSalesCommissionsPanel from '../components/AdminSalesCommissionsPanel';
 import AdminQueueTuningPanel from '../components/AdminQueueTuningPanel';
+import { formatDate } from '../utils/dates';
 
 const SECTION_TABS = {
   operations: ['workspaces', 'admins', 'contact-transfer', 'deliverability', 'email-usage', 'resubscribes', 'simulator'],
@@ -1162,7 +1163,7 @@ const AdminPanel = () => {
                       )}
                     </td>
                     <td data-label="Joined" style={{ color: 'var(--text-muted)', fontSize: 13 }}>
-                      {u.created_at ? new Date(u.created_at).toLocaleDateString() : '—'}
+                      {u.created_at ? formatDate(u.created_at) : '—'}
                     </td>
                     <td data-label="Actions">
                       <div style={{ display: 'flex', justifyContent: 'flex-start' }}>
@@ -1450,7 +1451,7 @@ const buildMonthOptions = (count = 12) => {
   for (let i = 0; i < count; i += 1) {
     const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
     const value = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
-    const label = d.toLocaleDateString(undefined, { month: 'long', year: 'numeric' });
+    const label = formatDate(d, { month: 'long', year: 'numeric' });
     out.push({ value, label });
   }
   return out;

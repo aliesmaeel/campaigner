@@ -4,6 +4,7 @@ import axios from 'axios';
 import { useSearchParams } from 'react-router-dom';
 import { FaCheckCircle, FaCheck, FaCreditCard } from 'react-icons/fa';
 import Layout from '../components/Layout';
+import { formatDate } from '../utils/dates';
 
 
 
@@ -302,7 +303,7 @@ export default function Billing() {
 
 /* ---------- helpers + subcomponents ---------- */
 
-const fmtDate = (iso) => iso ? new Date(iso).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' }) : '—';
+const fmtDate = (iso) => iso ? formatDate(iso, { year: 'numeric', month: 'short', day: 'numeric' }) : '—';
 
 const currencySymbol = (c) => ({ usd: '$', gbp: '£', eur: '€' }[(c || 'usd').toLowerCase()] || '$');
 

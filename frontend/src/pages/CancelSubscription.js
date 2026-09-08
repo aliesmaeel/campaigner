@@ -4,6 +4,7 @@ import axios from 'axios';
 import { Link } from 'react-router-dom';
 import { FaArrowLeft, FaTimes, FaUndo, FaExclamationTriangle, FaCheckCircle } from 'react-icons/fa';
 import Layout from '../components/Layout';
+import { formatDate } from '../utils/dates';
 
 
 
@@ -169,7 +170,7 @@ const Banner = ({ type, children }) => (
   }}>{children}</div>
 );
 
-const fmtDate = (iso) => iso ? new Date(iso).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' }) : '—';
+const fmtDate = (iso) => iso ? formatDate(iso, { year: 'numeric', month: 'short', day: 'numeric' }) : '—';
 
 const S = {
   page: { maxWidth: 720, margin: '0 auto', display: 'flex', flexDirection: 'column', gap: 16 },

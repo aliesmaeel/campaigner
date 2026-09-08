@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { API_BASE as API } from '../config';
 import axios from 'axios';
 import { FaSync, FaUserPlus, FaCopy, FaPen, FaTrash, FaTimes, FaUsers, FaUnlink } from 'react-icons/fa';
+import { formatDate } from '../utils/dates';
 
 const money = (cents, currency = 'usd') => {
   const sym = ({ usd: '$', gbp: '£', eur: '€' }[String(currency).toLowerCase()]) || '$';
@@ -565,7 +566,7 @@ export default function AdminSalesPeoplePanel() {
                           <td data-label="Status">{c.subscription_status || '—'}</td>
                           <td data-label="Pending">{money(c.commission_pending_cents)}</td>
                           <td data-label="Paid">{money(c.commission_paid_cents)}</td>
-                          <td data-label="Joined">{c.created_at ? new Date(c.created_at).toLocaleDateString() : '—'}</td>
+                          <td data-label="Joined">{c.created_at ? formatDate(c.created_at) : '—'}</td>
                           <td data-label="Actions">
                             <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
                               <button

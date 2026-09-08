@@ -1,3 +1,4 @@
+import { formatDate } from './dates';
 const YMD = /^\d{4}-\d{2}-\d{2}$/;
 
 export function parseReportDate(value) {
@@ -38,7 +39,7 @@ export function formatReportPeriodLabel(fromYmd, toYmd) {
   if (!from && !to) return null;
   const fmt = (ymd) => {
     const [y, m, d] = ymd.split('-').map(Number);
-    return new Date(y, m - 1, d).toLocaleDateString();
+    return formatDate(new Date(y, m - 1, d));
   };
   if (from && to) return `${fmt(from)} – ${fmt(to)}`;
   if (from) return `From ${fmt(from)}`;

@@ -10,6 +10,7 @@ import Layout from '../components/Layout';
 import SendingDomainBanner from '../components/SendingDomainBanner';
 import { isDemoMode } from '../utils/authToken';
 import { InfoBox } from '../components/adminlte';
+import { formatDate } from '../utils/dates';
 
 const STATUS_META = {
   active: { label: 'Active', color: '#22c55e' },
@@ -126,7 +127,7 @@ const UpcomingSends = ({ newsletters, workspaceId, navigate }) => {
             </span>
             <span className="upcoming-send-row__when">
               <span className="upcoming-send-row__date">
-                {n._next.toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' })}
+                {formatDate(n._next, { weekday: 'short', month: 'short', day: 'numeric' })}
                 {', '}
                 {n._next.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })}
               </span>

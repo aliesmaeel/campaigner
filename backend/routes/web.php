@@ -20,10 +20,14 @@ Route::get('/', function () {
     return view('welcome');
 });
 
-// Passport redirects guests here from /oauth/authorize (route name 'login').
-Route::get('/login', [AuthController::class, 'spaLogin'])->name('login');
+// Guests bounced off /oauth/authorize land here (Laravel resolves the route
+// NAMED 'login'; the path is ours to choose). It must NOT be /login — on a
+// single-origin deploy the SPA owns that path, so nginx would serve the React
+// login page and the OAuth flow would be lost. Both routes sit under /oauth so
+// one nginx prefix covers the whole OAuth surface.
+Route::get('/oauth/sign-in', [AuthController::class, 'spaLogin'])->name('login');
 // One-time bridge: SPA token -> web session -> back to /oauth/authorize.
-Route::get('/auth/web-session', [AuthController::class, 'webSessionRedirect']);
+Route::get('/oauth/web-session', [AuthController::class, 'webSessionRedirect']);
 
 Route::get('/admin/queue/horizon-launch', [AdminHorizonController::class, 'horizonLaunchRedirect']);
 Route::get('/admin/pulse-launch', [AdminPulseController::class, 'pulseLaunchRedirect']);

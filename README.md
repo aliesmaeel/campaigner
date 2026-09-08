@@ -296,7 +296,7 @@ SwiftCampaign exposes a remote [Model Context Protocol](https://modelcontextprot
 
 **Tools:** `list_workspaces`, `list_tags`, `list_contacts`, `create_contact`, `list_campaigns`, `get_campaign_report`, `create_campaign`, `send_campaign` (destructive; requires `confirm: true`, runs `CampaignSendGuard::blockReason`).
 
-**Sign-in bridge.** Passport's `/oauth/authorize` needs a web session on the API host, but users sign in through the SPA. Guests are bounced to `FRONTEND_URL/login?return=/oauth/authorize?…`; after login the SPA calls `POST /api/auth/web-session`, receives a one-time URL (`/auth/web-session?launch=…`) that logs the `web` guard in and redirects back to the authorize page. Same pattern as the Horizon/Pulse launch links.
+**Sign-in bridge.** Passport's `/oauth/authorize` needs a web session on the API host, but users sign in through the SPA. Guests are bounced to `FRONTEND_URL/login?return=/oauth/authorize?…`; after login the SPA calls `POST /api/auth/web-session`, receives a one-time URL (`/oauth/web-session?launch=…`) that logs the `web` guard in and redirects back to the authorize page. Same pattern as the Horizon/Pulse launch links.
 
 **Setup (once per environment):**
 
@@ -305,6 +305,27 @@ cd backend
 php artisan passport:keys          # storage/oauth-*.key (gitignored)
 php artisan migrate                # oauth_* tables
 ```
+
+**nginx — required.** The public vhost serves the React build, so unknown paths
+resolve to `index.html`; only `/api/`, `/horizon`, `/pulse`, `/livewire` and
+`/admin/*` are proxied to Laravel on `:8080`. Three more prefixes must be added
+or the endpoint is unreachable (a POST to `/mcp` returns nginx's own **405**,
+which AI clients report as "Connect to the server — Not found"):
+
+| Prefix | Serves |
+|--------|--------|
+| `/mcp` | the MCP endpoint (needs `proxy_buffering off` for streamed replies) |
+| `/oauth` | Passport authorize/token, `POST /oauth/register`, and the sign-in bridge |
+| `/.well-known/oauth-` | RFC 9728 / 8414 discovery — must be at the origin root |
+
+Copy the blocks from [`scripts/nginx-mcp.conf`](scripts/nginx-mcp.conf), then
+`nginx -t && systemctl reload nginx`. The `.well-known` block is deliberately
+scoped to `oauth-` so ACME challenges still reach certbot.
+
+The two browser-facing OAuth routes are `/oauth/sign-in` (named `login`, where
+Laravel sends guests) and `/oauth/web-session`. They live under `/oauth`, not
+`/login` and `/auth/*`, because the SPA owns those paths on a single-origin
+deploy — nginx would serve the React login page and the flow would be lost.
 
 `APP_URL` must be the public API origin — it is the OAuth issuer and the `resource` in protected-resource metadata. Locally, hosted clients (Claude.ai, ChatGPT) cannot reach `localhost`; use the ngrok URL from `./start-project`. Redirect URIs accepted at registration are governed by `config/mcp.php` (`redirect_domains`, `custom_schemes`).
 

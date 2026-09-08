@@ -99,9 +99,9 @@ class McpServerTest extends TestCase
 
         $authorize = '/oauth/authorize?'.$query;
         $first = $this->get($authorize);
-        $first->assertRedirect(url('/login'));
+        $first->assertRedirect(url('/oauth/sign-in'));
 
-        $login = $this->get(url('/login'));
+        $login = $this->get(url('/oauth/sign-in'));
         $target = $login->headers->get('Location');
 
         $this->assertStringStartsWith(rtrim(config('services.frontend.url'), '/').'/login?return=', $target);
@@ -152,7 +152,7 @@ class McpServerTest extends TestCase
             ->assertOk();
 
         $url = $mint->json('url');
-        $this->assertStringContainsString('/auth/web-session?launch=', $url);
+        $this->assertStringContainsString('/oauth/web-session?launch=', $url);
 
         $this->app['auth']->forgetGuards();
         $this->get($url)->assertRedirect('/oauth/authorize?client_id=1');
@@ -162,6 +162,23 @@ class McpServerTest extends TestCase
         // One-time: the same link must not work twice.
         $this->app['auth']->forgetGuards();
         $this->get($url)->assertForbidden();
+    }
+
+    /**
+     * The SPA owns /login and /auth/* on a single-origin deploy. If these ever
+     * move back there, nginx serves the React build and the OAuth flow breaks
+     * silently in production while every other test still passes.
+     */
+    public function test_oauth_browser_routes_stay_off_spa_paths(): void
+    {
+        $this->assertSame(url('/oauth/sign-in'), route('login'));
+
+        $paths = collect(app('router')->getRoutes()->getRoutes())
+            ->map(fn ($route) => $route->uri())
+            ->all();
+
+        $this->assertNotContains('login', $paths);
+        $this->assertNotContains('auth/web-session', $paths);
     }
 
     public function test_web_session_bridge_rejects_foreign_return_paths(): void

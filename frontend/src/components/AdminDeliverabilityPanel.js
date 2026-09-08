@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useCallback, useRef, useMemo } from 'react';
 import { API_BASE as API } from '../config';
 import axios from 'axios';
+import { formatDate } from '../utils/dates';
 
 const RANGES = [
   { id: '1h', label: '1 hour' },
@@ -332,7 +333,7 @@ function formatTs(iso, range) {
   if (range === '1h' || range === '3h' || range === '12h' || range === '1d') {
     return d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
   }
-  return d.toLocaleDateString([], { month: 'short', day: 'numeric' });
+  return formatDate(d, { month: 'short', day: 'numeric' });
 }
 
 function healthColor(metric) {

@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { API_BASE as API } from '../config';
 import axios from 'axios';
 import { FaCheck, FaBan, FaSync } from 'react-icons/fa';
+import { formatDate } from '../utils/dates';
 
 const money = (cents, currency = 'usd') => {
   const sym = ({ usd: '$', gbp: '£', eur: '€' }[String(currency).toLowerCase()]) || '$';
@@ -162,7 +163,7 @@ export default function AdminSalesCommissionsPanel() {
                   <td>{money(row.payment_amount_cents, row.currency)}</td>
                   <td>{money(row.amount_cents, row.currency)}</td>
                   <td style={{ textTransform: 'capitalize' }}>{row.status}</td>
-                  <td>{row.created_at ? new Date(row.created_at).toLocaleDateString() : '—'}</td>
+                  <td>{row.created_at ? formatDate(row.created_at) : '—'}</td>
                   <td style={{ whiteSpace: 'nowrap' }}>
                     {row.status === 'pending' && (
                       <>

@@ -5,6 +5,7 @@ import { Link } from 'react-router-dom';
 import Layout from '../components/Layout';
 import { isDemoMode, getDemoWorkspace } from '../utils/authToken';
 import './EmailSetup.css';
+import { formatDate } from '../utils/dates';
 
 const STATUS_LABELS = {
   not_started: { text: 'Not started', color: '#94a3b8' },
@@ -217,7 +218,7 @@ function DeliverabilityScoreTrend({ history }) {
                 borderRadius: 4,
               }} />
               <span style={{ fontSize: 9, color: 'var(--text-muted)', marginTop: 4, whiteSpace: 'nowrap' }}>
-                {ts ? new Date(ts).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }) : ''}
+                {ts ? formatDate(ts, { month: 'short', day: 'numeric' }) : ''}
               </span>
             </div>
           );

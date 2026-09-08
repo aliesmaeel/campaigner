@@ -19,6 +19,11 @@ if [[ ! -f .env ]]; then
   exit 1
 fi
 php artisan migrate --force
+
+# OAuth signing keys for the MCP server. Gitignored, so a fresh server has none
+# and every /mcp request would 500. Idempotent: skipped once they exist.
+[ -f storage/oauth-private.key ] || php artisan passport:keys --no-interaction
+
 php artisan optimize:clear
 php artisan config:cache
 php artisan route:cache

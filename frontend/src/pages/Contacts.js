@@ -10,6 +10,7 @@ import * as XLSX from 'xlsx';
 import Layout from '../components/Layout';
 import { isDemoMode } from '../utils/authToken';
 import { useWorkspacePermissions } from '../hooks/useWorkspacePermissions';
+import { formatDate } from '../utils/dates';
 
 const SkeletonRows = () => (
   <div className="skeleton-table">
@@ -995,7 +996,7 @@ const Contacts = () => {
         case 'tags':       obj['Tags']         = c.tags?.map(t => t.name).join(', ') || ''; break;
         case 'status':     obj['Status']       = c.is_active ? 'Active' : 'Inactive'; break;
         case 'notes':      obj['Notes']        = c.notes      || ''; break;
-        case 'created_at': obj['Created Date'] = new Date(c.created_at).toLocaleDateString(); break;
+        case 'created_at': obj['Created Date'] = formatDate(c.created_at); break;
         default: break;
       }
     });
@@ -1267,7 +1268,7 @@ const Contacts = () => {
                           <td className="camp-cell">{row.email}</td>
                           <td className="camp-cell camp-cell--muted">
                             {[row.reason, row.sub_type].filter(Boolean).join(' / ') || '—'}
-                            {row.expires_at ? ` · until ${new Date(row.expires_at).toLocaleDateString()}` : ''}
+                            {row.expires_at ? ` · until ${formatDate(row.expires_at)}` : ''}
                           </td>
                           <td className="camp-cell camp-cell--muted" style={{ fontSize: 12 }}>
                             {row.last_seen_at ? new Date(row.last_seen_at).toLocaleString() : '—'}

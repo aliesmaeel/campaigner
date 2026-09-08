@@ -16,6 +16,7 @@ import {
   reportPeriodParams,
   searchToQuery,
 } from '../utils/reportPeriod';
+import { formatDate } from '../utils/dates';
 
 export default function CampaignReports() {
   const { workspaceId, campaignId: campaignIdParam } = useParams();
@@ -243,7 +244,7 @@ export default function CampaignReports() {
                       <option key={c.id} value={c.id}>
                         {c.name}
                         {c.design_theme_name ? ` · ${c.design_theme_name}` : ''}
-                        {c.sent_at ? ` — ${new Date(c.sent_at).toLocaleDateString()}` : ''}
+                        {c.sent_at ? ` — ${formatDate(c.sent_at)}` : ''}
                       </option>
                     ))
                   )}
@@ -318,7 +319,7 @@ export default function CampaignReports() {
                   <span className="reports-merge-item__body">
                     <span className="reports-merge-item__name">{c.name}</span>
                     <span className="reports-merge-item__meta">
-                      {c.sent_at ? new Date(c.sent_at).toLocaleDateString() : 'No send date'}
+                      {c.sent_at ? formatDate(c.sent_at) : 'No send date'}
                       {c.design_theme_name ? ` · ${c.design_theme_name}` : ''}
                       {!c.content_fingerprint ? ' · No design' : ''}
                       {disabled && c.content_fingerprint ? ' · Different design' : ''}

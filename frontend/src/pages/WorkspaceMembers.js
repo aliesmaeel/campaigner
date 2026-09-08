@@ -6,6 +6,7 @@ import { FaUserPlus, FaTrash } from 'react-icons/fa';
 import Layout from '../components/Layout';
 import { isDemoMode } from '../utils/authToken';
 import { useWorkspacePermissions } from '../hooks/useWorkspacePermissions';
+import { formatDate } from '../utils/dates';
 
 const WorkspaceMembers = () => {
   const { workspaceId } = useParams();
@@ -188,7 +189,7 @@ const WorkspaceMembers = () => {
   const formatExpires = (iso) => {
     if (!iso) return '';
     const d = new Date(iso);
-    return d.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
+    return formatDate(d, { month: 'short', day: 'numeric', year: 'numeric' });
   };
 
   return (

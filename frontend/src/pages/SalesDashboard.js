@@ -5,6 +5,7 @@ import { Navigate } from 'react-router-dom';
 import { FaCopy, FaCheck } from 'react-icons/fa';
 import Layout from '../components/Layout';
 import { InfoBox } from '../components/adminlte';
+import { formatDate } from '../utils/dates';
 
 const money = (cents, currency = 'usd') => {
   const sym = ({ usd: '$', gbp: '£', eur: '€' }[String(currency).toLowerCase()]) || '$';
@@ -160,7 +161,7 @@ export default function SalesDashboard() {
                       <td>{c.email}</td>
                       <td>{c.plan?.name || '—'}</td>
                       <td>{c.subscription_status || '—'}</td>
-                      <td>{c.created_at ? new Date(c.created_at).toLocaleDateString() : '—'}</td>
+                      <td>{c.created_at ? formatDate(c.created_at) : '—'}</td>
                     </tr>
                   ))}
                 </tbody>
@@ -207,7 +208,7 @@ export default function SalesDashboard() {
                       <td>{money(row.amount_cents, row.currency)}</td>
                       <td>{row.percentage}%</td>
                       <td style={{ textTransform: 'capitalize' }}>{row.status}</td>
-                      <td>{row.created_at ? new Date(row.created_at).toLocaleDateString() : '—'}</td>
+                      <td>{row.created_at ? formatDate(row.created_at) : '—'}</td>
                     </tr>
                   ))}
                 </tbody>

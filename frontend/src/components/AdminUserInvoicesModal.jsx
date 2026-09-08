@@ -3,9 +3,10 @@ import { API_BASE as API } from '../config';
 import axios from 'axios';
 import { FaDownload, FaExternalLinkAlt, FaPlus } from 'react-icons/fa';
 import { FiX } from 'react-icons/fi';
+import { formatDate } from '../utils/dates';
 
 const fmtDate = (ts) => (ts
-  ? new Date(ts * 1000).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' })
+  ? formatDate(ts * 1000, { year: 'numeric', month: 'short', day: 'numeric' })
   : '—');
 
 const currencySymbol = (c) => ({ usd: '$', gbp: '£', eur: '€' }[(c || 'usd').toLowerCase()] || '$');

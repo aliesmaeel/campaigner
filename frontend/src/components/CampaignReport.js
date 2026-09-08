@@ -11,6 +11,7 @@ import {
   StatSection,
 } from './engagement/EngagementCharts';
 import { formatReportPeriodLabel, reportPeriodParams } from '../utils/reportPeriod';
+import { formatDate } from '../utils/dates';
 
 const downloadBlob = (blob, filename) => {
   const url = URL.createObjectURL(blob);
@@ -349,7 +350,7 @@ export default function CampaignReport({
               {engagement.campaigns.map((c) => (
                 <li key={c.id}>
                   {c.name}
-                  {c.sent_at ? ` — ${new Date(c.sent_at).toLocaleDateString()}` : ''}
+                  {c.sent_at ? ` — ${formatDate(c.sent_at)}` : ''}
                 </li>
               ))}
             </ul>

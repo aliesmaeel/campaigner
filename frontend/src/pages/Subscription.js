@@ -7,6 +7,7 @@ import {
 } from 'react-icons/fa';
 import Layout from '../components/Layout';
 import { currencySymbol as currencySym, isPaidSubscription } from '../utils/billingUsage';
+import { formatDate } from '../utils/dates';
 
 export default function Subscription() {
   const [billing, setBilling] = useState(null);
@@ -249,7 +250,7 @@ const creditCents = (b) =>
   b?.available_credit > 0 ? b.available_credit
   : (b?.customer_balance < 0 ? Math.abs(b.customer_balance) : 0);
 
-const fmtDate = (iso) => iso ? new Date(iso).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' }) : '—';
+const fmtDate = (iso) => iso ? formatDate(iso, { year: 'numeric', month: 'short', day: 'numeric' }) : '—';
 
 const S = {
   page: { maxWidth: 760, margin: '0 auto', display: 'flex', flexDirection: 'column', gap: 16 },

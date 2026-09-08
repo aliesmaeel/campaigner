@@ -124,7 +124,7 @@ class AuthController extends Controller
         ], now()->addMinutes(2));
 
         return response()->json([
-            'url' => url("/auth/web-session?launch={$token}"),
+            'url' => url("/oauth/web-session?launch={$token}"),
         ]);
     }
 

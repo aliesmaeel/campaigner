@@ -4,6 +4,7 @@ import axios from 'axios';
 import { Link } from 'react-router-dom';
 import { FaArrowLeft, FaFileInvoiceDollar, FaDownload, FaExternalLinkAlt } from 'react-icons/fa';
 import Layout from '../components/Layout';
+import { formatDate } from '../utils/dates';
 
 export default function BillingHistory() {
   const [invoices, setInvoices] = useState(null);
@@ -106,7 +107,7 @@ const StatusBadge = ({ status }) => {
   );
 };
 
-const fmtDate = (ts) => ts ? new Date(ts * 1000).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' }) : '—';
+const fmtDate = (ts) => ts ? formatDate(ts * 1000, { year: 'numeric', month: 'short', day: 'numeric' }) : '—';
 const currencySymbol = (c) => ({ usd: '$', gbp: '£', eur: '€' }[(c || 'usd').toLowerCase()] || '$');
 
 const S = {

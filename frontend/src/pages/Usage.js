@@ -14,6 +14,7 @@ import {
   isPaidSubscription,
   resolveEmailQuota,
 } from '../utils/billingUsage';
+import { formatDate } from '../utils/dates';
 
 export default function Usage() {
   const demoMode = isDemoMode();
@@ -176,8 +177,8 @@ export default function Usage() {
             {billing.current_period_end && paid && (
               <div style={{ fontSize: 13, color: 'var(--text-muted)', marginTop: 4 }}>
                 {hasCanceled
-                  ? <>Access ends {new Date(billing.current_period_end).toLocaleDateString()}</>
-                  : <>Renews {new Date(billing.current_period_end).toLocaleDateString()}</>}
+                  ? <>Access ends {formatDate(billing.current_period_end)}</>
+                  : <>Renews {formatDate(billing.current_period_end)}</>}
               </div>
             )}
           </div>

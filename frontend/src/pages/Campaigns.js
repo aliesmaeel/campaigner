@@ -10,6 +10,7 @@ import Layout from '../components/Layout';
 import SendingDomainBanner from '../components/SendingDomainBanner';
 import { isDemoMode } from '../utils/authToken';
 import { InfoBox } from '../components/adminlte';
+import { formatDate } from '../utils/dates';
 
 const STATUS_META = {
   draft:     { label: 'Draft',     color: '#6b7280' },
@@ -494,10 +495,10 @@ export default function Campaigns() {
                     </td>
                     <td className="camp-cell camp-cell--muted">
                       {c.status === 'sent' && c.sent_at
-                        ? new Date(c.sent_at).toLocaleDateString()
+                        ? formatDate(c.sent_at)
                         : c.status === 'scheduled' && c.scheduled_at
-                        ? new Date(c.scheduled_at).toLocaleDateString()
-                        : new Date(c.created_at).toLocaleDateString()}
+                        ? formatDate(c.scheduled_at)
+                        : formatDate(c.created_at)}
                     </td>
                     <td className="camp-cell" onClick={e => e.stopPropagation()}>
                       <div style={{ display: 'flex', gap: 4, justifyContent: 'flex-end' }}>
