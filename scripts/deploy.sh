@@ -22,7 +22,14 @@ php artisan migrate --force
 
 # OAuth signing keys for the MCP server. Gitignored, so a fresh server has none
 # and every /mcp request would 500. Idempotent: skipped once they exist.
-[ -f storage/oauth-private.key ] || php artisan passport:keys --no-interaction
+if [ ! -f storage/oauth-private.key ]; then
+  php artisan passport:keys --no-interaction
+  # passport:keys writes the private key 0600, readable only by whoever ran
+  # this script. If that is not the PHP-FPM user, every /mcp request dies with
+  # 'Key path ... does not exist or is not readable'. storage/ already has the
+  # right ownership, so copy it.
+  chown --reference=storage storage/oauth-private.key storage/oauth-public.key 2>/dev/null || true
+fi
 
 php artisan optimize:clear
 php artisan config:cache
