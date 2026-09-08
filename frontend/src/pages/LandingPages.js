@@ -27,7 +27,6 @@ function Spinner({ size = 14, label }) {
 const CREATE_STEPS = [
   { id: 1, label: 'Host type' },
   { id: 2, label: 'URL' },
-  { id: 3, label: 'Design' },
 ];
 
 const HOSTING_STEPS = [
@@ -197,7 +196,6 @@ export default function LandingPages() {
   const demoMode = isDemoMode();
 
   const [pages, setPages] = useState([]);
-  const [starters, setStarters] = useState([]);
   const [baseUrl, setBaseUrl] = useState('');
   const [pagesScheme, setPagesScheme] = useState('https');
   const [hostSuffix, setHostSuffix] = useState('pages.swiftcampaign.net');
@@ -295,7 +293,6 @@ export default function LandingPages() {
     try {
       const r = await axios.get(`${API_BASE}/workspaces/${workspaceId}/landing-pages`, { headers: headers() });
       setPages(r.data.data || []);
-      setStarters(r.data.starters || []);
       setSubdomainDraft(r.data.pages_subdomain || '');
       setBaseUrl(r.data.pages_base_url || '');
       setPagesScheme(r.data.pages_scheme || 'https');
@@ -323,14 +320,6 @@ export default function LandingPages() {
     setMode('create');
     setStep(1);
     // Always start with host-type choice — don't assume auto-allocated subdomain.
-    setHostType(customHostingActive ? 'custom' : 'subdomain');
-  };
-
-  const openHosting = () => {
-    setError('');
-    setMessage('');
-    setMode('hosting');
-    setStep(1);
     setHostType(customHostingActive ? 'custom' : 'subdomain');
   };
 
@@ -370,7 +359,7 @@ export default function LandingPages() {
     }
   };
 
-  const createPage = async (starter) => {
+  const createPage = async () => {
     if (demoMode) return;
     const sub = subdomainDraft.trim();
     if (!sub) {
@@ -383,7 +372,7 @@ export default function LandingPages() {
     try {
       const r = await axios.post(
         `${API_BASE}/workspaces/${workspaceId}/landing-pages`,
-        { starter, pages_subdomain: sub },
+        { pages_subdomain: sub },
         { headers: headers() },
       );
       navigate(`/workspaces/${workspaceId}/pages/${r.data.id}/edit`);
@@ -546,7 +535,7 @@ export default function LandingPages() {
         await load();
         return;
       }
-      setStep(3);
+      await createPage();
       return;
     }
 
@@ -569,7 +558,7 @@ export default function LandingPages() {
         await load();
         return;
       }
-      setStep(3);
+      await createPage();
       return;
     }
 
@@ -595,7 +584,7 @@ export default function LandingPages() {
         ? 'Continuing on your subdomain while SSL finishes. Custom domain will apply when Active.'
         : 'Continuing on your subdomain. Complete DNS + Check status anytime under Change hosting.',
     );
-    setStep(3);
+    await createPage();
   };
 
   const useSubdomainForNow = async () => {
@@ -614,7 +603,7 @@ export default function LandingPages() {
       await load();
       return;
     }
-    setStep(3);
+    await createPage();
   };
 
   const panelStyle = {
@@ -871,50 +860,14 @@ export default function LandingPages() {
               disabled={demoMode || isBusy}
               onClick={continueFromUrl}
             >
-              {savingSubdomain
-                ? <Spinner label="Saving…" />
-                : mode === 'hosting'
-                  ? 'Save hosting'
-                  : hostType === 'custom' && customDomain?.status && customDomain.status !== 'active'
-                    ? 'Continue to design'
-                    : 'Continue'}
+              {savingSubdomain || creating
+                ? <Spinner label={creating ? 'Creating…' : 'Saving…'} />
+                : 'Create page'}
             </button>
           </div>
         </>
       )}
 
-      {step === 3 && mode === 'create' && (
-        <>
-          <div style={{ fontWeight: 600, marginBottom: 8 }}>Pick a starter</div>
-          <p style={{ margin: '0 0 12px', fontSize: 13, color: 'var(--text-muted)' }}>
-            We’ll create a draft page and open the designer. Hosting:
-            {' '}
-            <code>{liveBaseUrl || previewBaseUrl || hostingLabel}</code>
-          </p>
-          <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap' }}>
-            {(starters.length ? starters : [
-              { key: 'join', name: 'Join the list' },
-              { key: 'waitlist', name: 'Lead magnet / waitlist' },
-            ]).map((s) => (
-              <button
-                key={s.key}
-                type="button"
-                className="btn btn-primary"
-                disabled={demoMode || creating || !subdomainDraft.trim()}
-                onClick={() => createPage(s.key)}
-                style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}
-              >
-                {creating ? <Spinner label="Creating…" /> : <><FaPlus /> {s.name}</>}
-              </button>
-            ))}
-          </div>
-          <div style={{ marginTop: 16 }}>
-            <button type="button" className="btn btn-secondary" onClick={() => setStep(2)}>
-              Back
-            </button>
-          </div>
-        </>
-      )}
     </section>
   );
 
@@ -939,115 +892,110 @@ export default function LandingPages() {
 
         {mode !== 'list' ? renderWizard() : (
           <>
-            <section style={panelStyle}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', gap: 12, alignItems: 'center', flexWrap: 'wrap' }}>
-                <div>
-                  <div style={{ fontSize: 12, fontWeight: 600, color: 'var(--text-muted)', marginBottom: 4 }}>Hosting</div>
-                  {hostingIsSet ? (
-                    <>
-                      <div style={{ fontWeight: 600 }}>{hostingLabel}</div>
-                      {liveBaseUrl ? (
-                        <div style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 4 }}>
-                          <code>{liveBaseUrl}</code>
-                        </div>
-                      ) : null}
-                    </>
-                  ) : (
-                    <>
-                      <div style={{ fontWeight: 600 }}>Not set up yet</div>
-                      <div style={{ fontSize: 13, color: 'var(--text-muted)', marginTop: 4, maxWidth: 420, lineHeight: 1.5 }}>
-                        Create a page and choose a <strong>SwiftCampaign subdomain</strong> or your own <strong>custom domain</strong> first — then design.
-                      </div>
-                    </>
-                  )}
-                </div>
-                <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-                  {hostingIsSet ? (
-                    <button type="button" className="btn btn-secondary" disabled={demoMode} onClick={openHosting}>
-                      Change hosting
-                    </button>
-                  ) : null}
-                  <button type="button" className="btn btn-primary" disabled={demoMode} onClick={openCreate}>
-                    <FaPlus /> Create page
-                  </button>
-                </div>
-              </div>
-            </section>
+            <div style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: 12 }}>
+              <button type="button" className="btn btn-primary" disabled={demoMode} onClick={openCreate}>
+                <FaPlus /> Create page
+              </button>
+            </div>
 
             {loading ? (
               <p style={{ color: 'var(--text-muted)', display: 'inline-flex', alignItems: 'center', gap: 8 }}>
                 <FaSpinner className="animate-spin" aria-hidden /> Loading pages…
               </p>
             ) : pages.length === 0 ? (
-              <p style={{ color: 'var(--text-muted)' }}>
-                No landing pages yet. Click <strong>Create page</strong> — you’ll pick subdomain or custom domain, then a starter design.
-              </p>
+              <section style={{ ...panelStyle, textAlign: 'center', padding: 40 }}>
+                <div style={{ fontWeight: 600, marginBottom: 6 }}>No landing pages yet</div>
+                <p style={{ margin: '0 auto 16px', fontSize: 13, color: 'var(--text-muted)', maxWidth: '30em' }}>
+                  Create your first page and you’ll go straight into the designer.
+                </p>
+                <button type="button" className="btn btn-primary" disabled={demoMode} onClick={openCreate}>
+                  <FaPlus /> Create page
+                </button>
+              </section>
             ) : (
-              <div style={{ display: 'grid', gap: 12 }}>
-                {pages.map((page) => (
-                  <div
-                    key={page.id}
-                    style={{
-                      display: 'flex',
-                      justifyContent: 'space-between',
-                      gap: 12,
-                      alignItems: 'center',
-                      flexWrap: 'wrap',
-                      padding: 14,
-                      border: '1px solid var(--border)',
-                      borderRadius: 12,
-                      background: 'var(--surface)',
-                    }}
-                  >
-                    <div>
-                      <div style={{ fontWeight: 600 }}>{page.name}</div>
-                      <div style={{ fontSize: 13, color: 'var(--text-muted)', marginTop: 4 }}>
-                        /{page.slug}
-                        {' · '}
-                        <span style={{
-                          color: page.status === 'published' ? 'var(--success, #15803d)' : 'var(--text-muted)',
-                          textTransform: 'capitalize',
-                        }}
-                        >
-                          {page.status}
-                        </span>
-                      </div>
-                      {page.public_url && page.status === 'published' ? (
-                        <div style={{ fontSize: 12, marginTop: 6, color: 'var(--text-muted)' }}>{page.public_url}</div>
-                      ) : null}
-                    </div>
-                    <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-                      {page.public_url && page.status === 'published' ? (
-                        <>
-                          <button type="button" className="btn btn-secondary" onClick={() => copy(page.public_url)} title="Copy link">
-                            <FaCopy />
-                          </button>
-                          <a className="btn btn-secondary" href={page.public_url} target="_blank" rel="noopener noreferrer" title="Open">
-                            <FaExternalLinkAlt />
-                          </a>
-                        </>
-                      ) : null}
-                      <button
-                        type="button"
-                        className="btn btn-secondary"
-                        onClick={() => navigate(`/workspaces/${workspaceId}/pages/${page.id}/edit`)}
-                      >
-                        <FaEdit /> Edit
-                      </button>
-                      <button
-                        type="button"
-                        className="btn btn-secondary"
-                        disabled={demoMode}
-                        onClick={() => removePage(page)}
-                        title="Delete"
-                      >
-                        <FaTrash />
-                      </button>
-                    </div>
-                  </div>
-                ))}
+              <div className="table-wrap">
+                <table className="camp-table">
+                  <thead>
+                    <tr>
+                      <th>Name</th>
+                      <th>Address</th>
+                      <th>Status</th>
+                      <th style={{ textAlign: 'right' }}>Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {pages.map((page) => (
+                      <tr key={page.id} className="camp-row">
+                        <td className="camp-cell" style={{ fontWeight: 600 }}>{page.name}</td>
+                        <td className="camp-cell" style={{ wordBreak: 'break-all' }}>
+                          <code style={{ fontSize: 12 }}>{page.public_url || `${liveBaseUrl}/${page.slug}`}</code>
+                        </td>
+                        <td className="camp-cell">
+                          <span
+                            style={{
+                              fontSize: 12,
+                              fontWeight: 600,
+                              padding: '2px 9px',
+                              borderRadius: 999,
+                              textTransform: 'capitalize',
+                              background: page.status === 'published' ? 'rgba(34,197,94,0.14)' : 'var(--chip-bg, rgba(148,163,184,0.16))',
+                              color: page.status === 'published' ? '#15803d' : 'var(--text-muted)',
+                            }}
+                          >
+                            {page.status}
+                          </span>
+                        </td>
+                        <td className="camp-cell">
+                          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', justifyContent: 'flex-end' }}>
+                            {page.public_url && page.status === 'published' ? (
+                              <>
+                                <button type="button" className="btn btn-secondary" onClick={() => copy(page.public_url)} title="Copy link">
+                                  <FaCopy />
+                                </button>
+                                <a className="btn btn-secondary" href={page.public_url} target="_blank" rel="noopener noreferrer" title="Open">
+                                  <FaExternalLinkAlt />
+                                </a>
+                              </>
+                            ) : null}
+                            <button
+                              type="button"
+                              className="btn btn-secondary"
+                              onClick={() => navigate(`/workspaces/${workspaceId}/pages/${page.id}/edit`)}
+                            >
+                              <FaEdit /> Edit
+                            </button>
+                            <button
+                              type="button"
+                              className="btn btn-secondary"
+                              disabled={demoMode}
+                              onClick={() => removePage(page)}
+                              title="Delete"
+                            >
+                              <FaTrash />
+                            </button>
+                          </div>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
               </div>
             )}
+
+            {/* Only meaningful once something is actually published there. The
+                subdomain is allocated server-side regardless, so showing it on an
+                empty workspace just raises the question "what is that URL?". */}
+            {pages.length > 0 ? (
+              <section style={{ ...panelStyle, marginTop: 20, marginBottom: 0 }}>
+                <div style={{ fontSize: 12, fontWeight: 600, color: 'var(--text-muted)', marginBottom: 4 }}>Published at</div>
+                <div style={{ fontWeight: 600 }}>{hostingLabel}</div>
+                {liveBaseUrl ? (
+                  <div style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 4 }}>
+                    <code>{liveBaseUrl}</code>
+                  </div>
+                ) : null}
+              </section>
+            ) : null}
           </>
         )}
 
