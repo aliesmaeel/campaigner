@@ -264,16 +264,6 @@ export default function LandingPages() {
     return baseUrl || previewBaseUrl || '';
   }, [customHostingActive, customDomain, hostingIsSet, baseUrl, previewBaseUrl]);
 
-  const hostingLabel = useMemo(() => {
-    if (customHostingActive) {
-      return customDomain.custom_domain;
-    }
-    if (!hostingIsSet) {
-      return 'Not set up yet';
-    }
-    if (subdomainDraft) return `${subdomainDraft}.${hostSuffix}`;
-    return 'Not configured';
-  }, [customHostingActive, customDomain, hostingIsSet, subdomainDraft, hostSuffix]);
 
   const loadCustomDomain = async () => {
     try {
@@ -981,21 +971,6 @@ export default function LandingPages() {
                 </table>
               </div>
             )}
-
-            {/* Only meaningful once something is actually published there. The
-                subdomain is allocated server-side regardless, so showing it on an
-                empty workspace just raises the question "what is that URL?". */}
-            {pages.length > 0 ? (
-              <section style={{ ...panelStyle, marginTop: 20, marginBottom: 0 }}>
-                <div style={{ fontSize: 12, fontWeight: 600, color: 'var(--text-muted)', marginBottom: 4 }}>Published at</div>
-                <div style={{ fontWeight: 600 }}>{hostingLabel}</div>
-                {liveBaseUrl ? (
-                  <div style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 4 }}>
-                    <code>{liveBaseUrl}</code>
-                  </div>
-                ) : null}
-              </section>
-            ) : null}
           </>
         )}
 
