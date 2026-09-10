@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\LandingPage;
 use App\Services\InboundContactService;
+use App\Support\LandingPageRenderer;
 use App\Support\LandingPageStarters;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -133,26 +134,6 @@ class PublicLandingPageController extends Controller
 
     private function renderPage(LandingPage $page, $workspace): View
     {
-        $styles = array_merge(LandingPageStarters::defaultStyles(), $page->styles ?? []);
-        $formSettings = array_merge(LandingPageStarters::defaultFormSettings(), $page->form_settings ?? []);
-        $thankYou = array_merge(LandingPageStarters::defaultThankYou(), $page->thank_you ?? []);
-        $seo = $page->seo ?? [];
-        $apiBase = rtrim((string) config('services.campaigner.public_api_url'), '/');
-
-        return view('landing-pages.show', [
-            'page' => $page,
-            'workspace' => $workspace,
-            'blocks' => $page->blocks ?? [],
-            'styles' => $styles,
-            'formSettings' => $formSettings,
-            'thankYou' => $thankYou,
-            'seo' => $seo,
-            'submitUrl' => $apiBase.'/api/public/pages/'.$page->public_id.'/submit',
-            'requireGdpr' => (bool) $workspace->require_gdpr_consent,
-            'gdprText' => $formSettings['gdpr_consent_text']
-                ?: ($workspace->gdpr_consent_text ?: 'I agree to receive emails and accept the privacy policy.'),
-            'privacyUrl' => $formSettings['privacy_policy_url']
-                ?: $workspace->privacy_policy_url,
-        ]);
+        return LandingPageRenderer::view($page, $workspace);
     }
 }

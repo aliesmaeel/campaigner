@@ -4023,9 +4023,9 @@ html[data-bs-theme="dark"] { color-scheme: dark; }
   background: var(--glass-border); color: var(--text-muted);
 }
 .camp-step--active .camp-step__num { background: var(--accent); color: #fff; }
-.camp-step--done .camp-step__num { background: rgba(37,99,235,0.2); color: var(--accent); }
+.camp-step--done .camp-step__num { background: var(--accent); color: white; }
 .camp-step__label { white-space: nowrap; }
-.camp-step__line { flex: 1; height: 1px; background: var(--glass-border); min-width: 20px; }
+.camp-step__line { flex: 1; height: 1px; background: var(--border); min-width: 20px; }
 .camp-step__line--done { background: rgba(37,99,235,0.3); }
 
 /* Campaign card — use structural border so edges read on light glass surfaces */
@@ -4604,6 +4604,23 @@ html[data-bs-theme="dark"] .contact-msg-badge--unread {
 .easy-email-editor-frame .arco-layout-sider {
   overflow: hidden;
   position: relative;
+}
+
+/* Block palette: the library spaces cards for a 3-per-row layout via
+   nth-child margins; our sidebar fits 2 per row, so rows drift. Lay the
+   cards out on a real grid that adapts to the panel width instead. */
+.easy-email-editor-frame .arco-row:has(> [class*="_blockItem_"]) {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(96px, 1fr));
+  gap: 14px;
+  padding: 0 14px 6px;
+}
+.easy-email-editor-frame .arco-row > [class*="_blockItem_"] {
+  margin: 0 !important;
+  min-width: 0;
+}
+.easy-email-editor-frame .arco-row > [class*="_blockItem_"] [class*="_blockItemContainer_"] {
+  width: 100%;
 }
 .easy-email-editor-frame .arco-layout-sider .ee-panel-resize-handle {
   position: absolute;

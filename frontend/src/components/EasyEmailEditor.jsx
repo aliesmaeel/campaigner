@@ -68,6 +68,8 @@ export default function EasyEmailEditor({
   toolbarTitle,
   backDisabled = false,
   onImportDesign,
+  onDownload,
+  downloadingPdf = false,
   readOnly = false,
 }) {
   const formApiRef = useRef(null);
@@ -140,6 +142,12 @@ export default function EasyEmailEditor({
     const exported = collectExport();
     if (!exported) return;
     onSave(exported);
+  };
+
+  const handleDownload = (format) => {
+    const exported = collectExport();
+    if (!exported || !onDownload) return;
+    onDownload(format, exported);
   };
 
   const handleSaveTemplate = () => {
@@ -216,6 +224,27 @@ export default function EasyEmailEditor({
             >
               Import HTML
             </button>
+          )}
+          {onDownload && (
+            <>
+              <button
+                type="button"
+                className="email-editor-toolbar__action"
+                onClick={() => handleDownload('html')}
+                title="Download the current design as an .html file"
+              >
+                ⬇ HTML
+              </button>
+              <button
+                type="button"
+                className="email-editor-toolbar__action"
+                onClick={() => handleDownload('pdf')}
+                disabled={downloadingPdf}
+                title="Download the current design as a PDF"
+              >
+                {downloadingPdf ? 'Generating PDF…' : '⬇ PDF'}
+              </button>
+            </>
           )}
         </div>
         <div className="email-editor-toolbar__right">

@@ -4,7 +4,7 @@ import axios from 'axios';
 import { useParams } from 'react-router-dom';
 import { FaPlus, FaEdit, FaTrash, FaCode, FaChevronDown, FaExchangeAlt } from 'react-icons/fa';
 import { FiX } from 'react-icons/fi';
-import Layout from '../components/Layout';
+import Layout, { useDashboardChrome } from '../components/Layout';
 import { isDemoMode } from '../utils/authToken';
 import EasyEmailEditor from '../components/EasyEmailEditor';
 import ImportHtmlModal from '../components/ImportHtmlModal';
@@ -96,6 +96,7 @@ export default function EmailTemplates() {
   const [tenantLoading, setTenantLoading] = useState(false);
   const [targetWorkspaceId, setTargetWorkspaceId] = useState('');
   const [moving, setMoving] = useState(false);
+  useDashboardChrome(!!editing); // keep dashboard modal styling in full-screen editor mode
 
   const isSuperAdmin = Boolean(user?.is_super_admin) && !demoMode;
 

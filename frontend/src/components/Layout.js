@@ -30,6 +30,33 @@ import '../styles/adminlte-compat.css';
 
 const BODY_BASE = ['layout-fixed', 'sidebar-expand-lg', 'bg-body-tertiary', 'sidebar-mini'];
 
+/**
+ * Keeps the dashboard body classes and Bootstrap theme attribute applied while
+ * `active` is true. Full-screen editors unmount <Layout>, which would otherwise
+ * strip them and make dashboard modals fall back to the public glass style.
+ */
+export function useDashboardChrome(active) {
+  const { theme } = useTheme();
+
+  useEffect(() => {
+    if (!active) return undefined;
+    const body = document.body;
+    const html = document.documentElement;
+    BODY_BASE.forEach((c) => body.classList.add(c));
+    return () => {
+      BODY_BASE.forEach((c) => body.classList.remove(c));
+      html.removeAttribute('data-bs-theme');
+      html.style.colorScheme = '';
+    };
+  }, [active]);
+
+  useEffect(() => {
+    if (!active) return;
+    document.documentElement.setAttribute('data-bs-theme', theme);
+    document.documentElement.style.colorScheme = theme;
+  }, [active, theme]);
+}
+
 const Layout = ({ children, title }) => {
   const navigate = useNavigate();
   const location = useLocation();
@@ -62,6 +89,13 @@ const Layout = ({ children, title }) => {
     axios.get(`${API_BASE}/billing/status`)
       .then(r => setBilling(r.data)).catch(() => setBilling(null));
   }, [location.pathname, demoMode]);
+
+  // Profile edits (photo, name) announce themselves so the header follows without a reload.
+  useEffect(() => {
+    const onUserChange = (e) => { if (e.detail) setUser(e.detail); };
+    window.addEventListener('userchange', onUserChange);
+    return () => window.removeEventListener('userchange', onUserChange);
+  }, []);
 
   useEffect(() => {
     if (!user || !isSalesOnly) return;
@@ -328,7 +362,9 @@ const Layout = ({ children, title }) => {
                 onClick={() => setDropdownOpen((o) => !o)}
                 aria-expanded={dropdownOpen}
               >
-                <span className="navbar-user-avatar">{user?.name?.[0]?.toUpperCase() || 'U'}</span>
+                {user?.avatar_url
+                  ? <img className="navbar-user-avatar" src={user.avatar_url} alt="" />
+                  : <span className="navbar-user-avatar">{user?.name?.[0]?.toUpperCase() || 'U'}</span>}
                 <span className="d-none d-md-inline">{user?.name || 'User'}</span>
               </button>
               {dropdownOpen && (

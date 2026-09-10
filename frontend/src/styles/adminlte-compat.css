@@ -501,6 +501,7 @@ body.sidebar-collapse .app-wrapper .sidebar-brand .brand-logo-icon {
   width: 2rem;
   height: 2rem;
   border-radius: 50%;
+  object-fit: cover; /* when it's an <img> */
   background: var(--bs-primary);
   color: var(--sc-orange-ink);
   display: grid;

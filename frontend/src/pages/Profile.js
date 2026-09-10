@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { API_BASE as API } from '../config';
 import axios from 'axios';
 import { Link } from 'react-router-dom';
@@ -18,6 +18,49 @@ export default function Profile() {
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const [msg, setMsg] = useState(null);
   const [pwMsg, setPwMsg] = useState(null);
+  const [avatarBusy, setAvatarBusy] = useState(false);
+  const [avatarMsg, setAvatarMsg] = useState(null);
+  const fileRef = useRef(null);
+
+  // Other views (the header) cache the user; tell them it changed.
+  const publishUser = (next) => {
+    setUser(next);
+    window.dispatchEvent(new CustomEvent('userchange', { detail: next }));
+  };
+
+  const uploadAvatar = async (file) => {
+    if (!file) return;
+    if (file.size > 2 * 1024 * 1024) {
+      setAvatarMsg({ type: 'error', text: 'Please choose an image under 2 MB.' });
+      return;
+    }
+    setAvatarBusy(true);
+    setAvatarMsg(null);
+    try {
+      const data = new FormData();
+      data.append('avatar', file);
+      const res = await axios.post(`${API}/auth/avatar`, data, { headers: headers() });
+      publishUser(res.data);
+      setAvatarMsg({ type: 'success', text: 'Photo updated.' });
+    } catch (err) {
+      setAvatarMsg({ type: 'error', text: err.response?.data?.message || 'Could not upload the photo.' });
+    } finally {
+      setAvatarBusy(false);
+    }
+  };
+
+  const removeAvatar = async () => {
+    setAvatarBusy(true);
+    setAvatarMsg(null);
+    try {
+      const res = await axios.delete(`${API}/auth/avatar`, { headers: headers() });
+      publishUser(res.data);
+    } catch (err) {
+      setAvatarMsg({ type: 'error', text: err.response?.data?.message || 'Could not remove the photo.' });
+    } finally {
+      setAvatarBusy(false);
+    }
+  };
 
   const token = () => localStorage.getItem('token');
   const headers = () => ({ Authorization: `Bearer ${token()}` });
@@ -67,17 +110,43 @@ export default function Profile() {
 
         {/* Avatar + name hero */}
         <div className="camp-card" style={{ display: 'flex', alignItems: 'center', gap: 20 }}>
-          <div style={{
-            width: 64, height: 64, borderRadius: '50%', flexShrink: 0,
-            background: 'linear-gradient(135deg,#ffd700,#ffed4e)',
-            color: '#0f0f23', fontSize: 26, fontWeight: 700,
-            display: 'flex', alignItems: 'center', justifyContent: 'center',
-          }}>
-            {user?.name?.[0]?.toUpperCase() || 'U'}
-          </div>
-          <div>
+          {user?.avatar_url ? (
+            <img
+              src={user.avatar_url}
+              alt=""
+              style={{ width: 64, height: 64, borderRadius: '50%', flexShrink: 0, objectFit: 'cover' }}
+            />
+          ) : (
+            <div style={{
+              width: 64, height: 64, borderRadius: '50%', flexShrink: 0,
+              background: 'linear-gradient(135deg,#ffd700,#ffed4e)',
+              color: '#0f0f23', fontSize: 26, fontWeight: 700,
+              display: 'flex', alignItems: 'center', justifyContent: 'center',
+            }}>
+              {user?.name?.[0]?.toUpperCase() || 'U'}
+            </div>
+          )}
+          <div style={{ flex: 1, minWidth: 0 }}>
             <div style={{ fontSize: 18, fontWeight: 700, color: 'var(--text-primary)' }}>{user?.name || '—'}</div>
             <div style={{ fontSize: 13, color: 'var(--text-muted)', marginTop: 4 }}>{user?.email || '—'}</div>
+            <div style={{ display: 'flex', gap: 8, marginTop: 10, flexWrap: 'wrap', alignItems: 'center' }}>
+              <input
+                ref={fileRef}
+                type="file"
+                accept="image/png,image/jpeg,image/gif,image/webp"
+                style={{ display: 'none' }}
+                onChange={(e) => { uploadAvatar(e.target.files?.[0]); e.target.value = ''; }}
+              />
+              <button type="button" className="btn btn--secondary btn--sm" onClick={() => fileRef.current?.click()} disabled={avatarBusy}>
+                {avatarBusy ? 'Uploading…' : user?.avatar_url ? 'Change photo' : 'Add photo'}
+              </button>
+              {user?.avatar_url && (
+                <button type="button" className="btn btn--ghost btn--sm" onClick={removeAvatar} disabled={avatarBusy}>Remove</button>
+              )}
+              {avatarMsg && (
+                <span style={{ fontSize: 12, color: avatarMsg.type === 'success' ? '#22c55e' : '#ef4444' }}>{avatarMsg.text}</span>
+              )}
+            </div>
           </div>
         </div>
 

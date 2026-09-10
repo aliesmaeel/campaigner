@@ -3,7 +3,7 @@ import { API_BASE } from '../config';
 import axios from 'axios';
 import { useParams, useNavigate, useLocation } from 'react-router-dom';
 import { FiX } from 'react-icons/fi';
-import Layout from '../components/Layout';
+import Layout, { useDashboardChrome } from '../components/Layout';
 import SendingDomainBanner from '../components/SendingDomainBanner';
 import EasyEmailEditor from '../components/EasyEmailEditor';
 import ImportHtmlModal from '../components/ImportHtmlModal';
@@ -56,6 +56,7 @@ export default function CampaignEditor() {
   const [step, setStep]         = useState(0); // 0=Details 1=Design 2=Audience/Recipients 3=Review
   const [saving, setSaving]     = useState(false);
   const [sending, setSending]   = useState(false);
+  const [downloadingPdf, setDownloadingPdf] = useState(false);
   const [error, setError]       = useState(null);
   const [tags, setTags]         = useState([]);
   const [segments, setSegments] = useState([]);
@@ -110,6 +111,7 @@ export default function CampaignEditor() {
   const [audienceCountLoading, setAudienceCountLoading] = useState(false);
 
   const [sendingStatus, setSendingStatus] = useState(null);
+  useDashboardChrome(editorMode); // keep dashboard modal styling in full-screen editor mode
   const fromEmailManual = useRef(false);
 
   const handleFromNameChange = (from_name) => {
@@ -401,6 +403,48 @@ export default function CampaignEditor() {
     URL.revokeObjectURL(url);
   };
 
+  const designSlug = () => (details.name || `${resource}-${campaignId}`).replace(/[^\w.-]+/g, '-').toLowerCase();
+
+  // html: the design to export; falls back to the last saved design.
+  const handleDownloadDesignHtml = (html = savedHtml) => {
+    if (!html) return;
+    downloadHtmlFile(html, `${designSlug()}-design.html`);
+  };
+
+  const handleDownloadDesignPdf = async (html = null) => {
+    if (!html && !savedHtml) return;
+    setDownloadingPdf(true);
+    setError(null);
+    try {
+      const url_ = `${API_BASE}/workspaces/${workspaceId}/${resource}/${campaignId}/design/pdf`;
+      const res = html
+        ? await axios.post(url_, { html }, { headers: headers(), responseType: 'blob' })
+        : await axios.get(url_, { headers: headers(), responseType: 'blob' });
+      const url = URL.createObjectURL(res.data);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = `${designSlug()}-design.pdf`;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      URL.revokeObjectURL(url);
+    } catch (e) {
+      let message = 'Failed to generate design PDF';
+      if (e.response?.data instanceof Blob) {
+        try { message = JSON.parse(await e.response.data.text()).message || message; } catch { /* keep default */ }
+      }
+      setError(message);
+    } finally {
+      setDownloadingPdf(false);
+    }
+  };
+
+  // Called from the editor toolbar with the current (possibly unsaved) design.
+  const handleEditorDownload = (format, { html }) => {
+    if (format === 'pdf') handleDownloadDesignPdf(html);
+    else handleDownloadDesignHtml(html);
+  };
+
   const handleDownloadPreview = async () => {
     setSending(true);
     setError(null);
@@ -519,6 +563,8 @@ export default function CampaignEditor() {
             backLabel="← Back"
             toolbarTitle={details.name}
             onImportDesign={viewOnly ? undefined : handleEditorHtmlImport}
+            onDownload={handleEditorDownload}
+            downloadingPdf={downloadingPdf}
             readOnly={viewOnly}
           />
         </div>
@@ -726,9 +772,17 @@ export default function CampaignEditor() {
                     </span>
                   )}
                 </div>
-                {!viewOnly && (
-                  <button className="btn btn--secondary btn--sm" onClick={() => { setEditorInit({ html: savedHtml, json: savedJson }); setEditorMode(true); }}>Edit Design</button>
-                )}
+                <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                  <button type="button" className="btn btn--secondary btn--sm" onClick={() => handleDownloadDesignHtml()} title="Download the saved design as an .html file">
+                    ⬇ HTML
+                  </button>
+                  <button type="button" className="btn btn--secondary btn--sm" onClick={() => handleDownloadDesignPdf()} disabled={downloadingPdf} title="Download the saved design as a PDF">
+                    {downloadingPdf ? 'Generating PDF…' : '⬇ PDF'}
+                  </button>
+                  {!viewOnly && (
+                    <button className="btn btn--secondary btn--sm" onClick={() => { setEditorInit({ html: savedHtml, json: savedJson }); setEditorMode(true); }}>Edit Design</button>
+                  )}
+                </div>
               </div>
               <iframe
                 srcDoc={savedHtml}
@@ -1223,7 +1277,7 @@ export default function CampaignEditor() {
                     style={{ marginTop: 3 }}
                   />
                   <span>
-                    <strong style={{ fontWeight: 600 }}>Optimize send time</strong>
+                    <strong style={{ fontWeight: 600,color: 'var(--text-muted)' }}>Optimize send time</strong>
                     <span style={{ display: 'block', fontSize: 12, color: 'var(--text-muted)', marginTop: 4, lineHeight: 1.4 }}>
                       Send each contact at their usual open hour (from past opens). Contacts without enough history
                       get the {sendType === 'schedule' ? 'scheduled' : 'start'} time. Delivery may span up to 24 hours.

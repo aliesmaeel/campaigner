@@ -138,6 +138,8 @@ Route::middleware(['auth:sanctum', 'set.demo.context', 'demo.readonly'])->group(
     Route::post('/auth/logout', [AuthController::class, 'logout']);
     Route::get('/auth/me', [AuthController::class, 'me']);
     Route::put('/auth/profile', [AuthController::class, 'updateProfile']);
+    Route::post('/auth/avatar', [AuthController::class, 'updateAvatar']);
+    Route::delete('/auth/avatar', [AuthController::class, 'removeAvatar']);
     Route::get('/onboarding/first-send', [\App\Http\Controllers\FirstSendChecklistController::class, 'show']);
     Route::post('/onboarding/first-send/dismiss', [\App\Http\Controllers\FirstSendChecklistController::class, 'dismiss']);
     Route::post('/auth/change-password', [AuthController::class, 'changePassword']);
@@ -343,6 +345,7 @@ Route::middleware(['auth:sanctum', 'set.demo.context', 'demo.readonly'])->group(
     Route::delete('workspaces/{workspace}/campaigns/bulk-delete', [CampaignController::class, 'bulkDestroy']);
     Route::delete('workspaces/{workspace}/campaigns/{campaign}', [CampaignController::class, 'destroy']);
     Route::get('workspaces/{workspace}/campaigns/{campaign}/audience-count', [CampaignController::class, 'audienceCount']);
+    Route::match(['get', 'post'], 'workspaces/{workspace}/campaigns/{campaign}/design/pdf', [CampaignController::class, 'designPdf']);
     Route::get('workspaces/{workspace}/campaigns/{campaign}/preview-html', [CampaignController::class, 'previewHtml'])
         ->middleware('workspace.permission:campaigns.send');
     Route::post('workspaces/{workspace}/campaigns/{campaign}/send', [CampaignController::class, 'send'])
@@ -381,6 +384,7 @@ Route::middleware(['auth:sanctum', 'set.demo.context', 'demo.readonly'])->group(
     Route::delete('workspaces/{workspace}/test-emails/{campaign}', [TestEmailController::class, 'destroy'])
         ->middleware('workspace.permission:test_emails.delete');
     Route::get('workspaces/{workspace}/test-emails/{campaign}/audience-count', [TestEmailController::class, 'audienceCount']);
+    Route::match(['get', 'post'], 'workspaces/{workspace}/test-emails/{campaign}/design/pdf', [TestEmailController::class, 'designPdf']);
     Route::get('workspaces/{workspace}/test-emails/{campaign}/preview-html', [TestEmailController::class, 'previewHtml'])
         ->middleware('workspace.permission:test_emails.send');
     Route::post('workspaces/{workspace}/test-emails/{campaign}/send', [TestEmailController::class, 'send'])
@@ -466,7 +470,10 @@ Route::middleware(['auth:sanctum', 'set.demo.context', 'demo.readonly'])->group(
     Route::post('workspaces/{workspace}/landing-pages', [LandingPageController::class, 'store']);
     Route::get('workspaces/{workspace}/landing-pages/{landingPage}', [LandingPageController::class, 'show']);
     Route::put('workspaces/{workspace}/landing-pages/{landingPage}', [LandingPageController::class, 'update']);
+    Route::get('workspaces/{workspace}/landing-pages/{landingPage}/preview-html', [LandingPageController::class, 'previewHtml']);
+    Route::get('workspaces/{workspace}/landing-pages/{landingPage}/preview-link', [LandingPageController::class, 'previewLink']);
     Route::delete('workspaces/{workspace}/landing-pages/{landingPage}', [LandingPageController::class, 'destroy']);
+    Route::post('workspaces/{workspace}/landing-pages/{landingPage}/duplicate', [LandingPageController::class, 'duplicate']);
     Route::post('workspaces/{workspace}/landing-pages/{landingPage}/publish', [LandingPageController::class, 'publish']);
     Route::post('workspaces/{workspace}/landing-pages/{landingPage}/unpublish', [LandingPageController::class, 'unpublish']);
     Route::put('workspaces/{workspace}/pages-subdomain', [LandingPageController::class, 'updateSubdomain']);

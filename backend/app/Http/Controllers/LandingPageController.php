@@ -4,11 +4,15 @@ namespace App\Http\Controllers;
 
 use App\Models\LandingPage;
 use App\Models\Workspace;
+use App\Support\LandingPageBlocks;
+use App\Support\LandingPageRenderer;
 use App\Support\LandingPageStarters;
 use App\Support\PagesSubdomain;
 use App\Services\PagesCustomDomainService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\Response;
+use Illuminate\Support\Facades\URL;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 
@@ -19,10 +23,22 @@ class LandingPageController extends Controller
         $this->authorizeWorkspace($workspace, 'pages.read');
         PagesSubdomain::ensureForWorkspace($workspace);
 
-        $pages = $workspace->landingPages()
-            ->orderByDesc('updated_at')
-            ->get()
-            ->map(fn (LandingPage $page) => $page->setRelation('workspace', $workspace)->toEditorArray());
+        $query = $workspace->landingPages()->orderByDesc('updated_at');
+
+        // The builder's page switcher only needs identity, not every block.
+        if ($request->boolean('summary')) {
+            $pages = $query->get(['id', 'name', 'slug', 'status', 'updated_at'])
+                ->map(fn (LandingPage $page) => [
+                    'id' => $page->id,
+                    'name' => $page->name,
+                    'slug' => $page->slug,
+                    'status' => $page->status,
+                    'updated_at' => $page->updated_at?->toIso8601String(),
+                ]);
+        } else {
+            $pages = $query->get()
+                ->map(fn (LandingPage $page) => $page->setRelation('workspace', $workspace)->toEditorArray());
+        }
 
         return response()->json([
             'data' => $pages,
@@ -122,25 +138,13 @@ class LandingPageController extends Controller
                     ->where('workspace_id', $workspace->id)
                     ->ignore($landingPage->id),
             ],
-            'blocks' => 'sometimes|array',
-            'blocks.*.id' => 'required|string|max:64',
-            'blocks.*.type' => 'required|string|in:hero,text,image,form,button',
-            'blocks.*.headline' => 'nullable|string|max:500',
-            'blocks.*.subheadline' => 'nullable|string|max:2000',
-            'blocks.*.background_image' => 'nullable|string|max:2000',
-            'blocks.*.align' => 'nullable|string|in:center,left',
-            'blocks.*.body' => 'nullable|string|max:20000',
-            'blocks.*.url' => 'nullable|string|max:2000',
-            'blocks.*.alt' => 'nullable|string|max:500',
-            'blocks.*.width' => 'nullable|integer|min:1|max:4000',
-            'blocks.*.label' => 'nullable|string|max:200',
-            'blocks.*.style' => 'nullable|string|in:primary,secondary',
+            ...LandingPageBlocks::rules(),
             'styles' => 'sometimes|array',
             'styles.background' => 'nullable|string|max:64',
             'styles.text_color' => 'nullable|string|max:64',
             'styles.accent' => 'nullable|string|max:64',
             'styles.font' => 'nullable|string|max:255',
-            'styles.max_width' => 'nullable|integer|min:320|max:1200',
+            'styles.max_width' => 'nullable|integer|min:320|max:1440',
             'thank_you' => 'sometimes|array',
             'thank_you.mode' => 'sometimes|string|in:message,redirect',
             'thank_you.message' => 'nullable|string|max:2000',
@@ -163,13 +167,6 @@ class LandingPageController extends Controller
             'seo.description' => 'nullable|string|max:500',
         ]);
 
-        if (isset($data['blocks'])) {
-            $formCount = collect($data['blocks'])->where('type', 'form')->count();
-            if ($formCount > 1) {
-                return response()->json(['message' => 'Only one form block is allowed per page.'], 422);
-            }
-        }
-
         $landingPage->fill($data);
         $landingPage->save();
 
@@ -180,6 +177,72 @@ class LandingPageController extends Controller
                 'pages_subdomain' => $workspace->pages_subdomain,
             ],
         ));
+    }
+
+    /**
+     * A short-lived signed URL that renders the draft in a real tab. The editor
+     * opens this instead of a blob: URL, which browsers treat as a non-secure
+     * origin and block from loading images off localhost / private networks.
+     */
+    public function previewLink(Request $request, Workspace $workspace, LandingPage $landingPage): JsonResponse
+    {
+        $this->authorizeWorkspace($workspace, 'pages.read');
+        $this->assertPageBelongs($workspace, $landingPage);
+
+        return response()->json([
+            'url' => URL::temporarySignedRoute('landing-pages.preview', now()->addMinutes(30), ['landingPage' => $landingPage->id]),
+        ]);
+    }
+
+    /** Renders a draft for a signed preview link (no session; the signature is the authorisation). */
+    public function previewPage(Request $request, LandingPage $landingPage): Response
+    {
+        $workspace = $landingPage->workspace;
+        abort_unless($workspace, 404);
+
+        return response(LandingPageRenderer::view($landingPage, $workspace)->render(), 200, [
+            'Content-Type' => 'text/html; charset=utf-8',
+            'X-Robots-Tag' => 'noindex',
+        ]);
+    }
+
+    /** The page rendered exactly as the public route would, for download from the editor. */
+    public function previewHtml(Request $request, Workspace $workspace, LandingPage $landingPage): Response
+    {
+        $this->authorizeWorkspace($workspace, 'pages.read');
+        $this->assertPageBelongs($workspace, $landingPage);
+
+        $html = LandingPageRenderer::view($landingPage, $workspace)->render();
+
+        return response($html, 200, ['Content-Type' => 'text/html; charset=utf-8']);
+    }
+
+    /** Copy a page, including its blocks and design, as a new draft. */
+    public function duplicate(Request $request, Workspace $workspace, LandingPage $landingPage): JsonResponse
+    {
+        $this->authorizeWorkspace($workspace, 'pages.write');
+        $this->assertPageBelongs($workspace, $landingPage);
+
+        $data = $request->validate([
+            'name' => 'nullable|string|max:255',
+            'slug' => ['nullable', 'string', 'max:100', 'regex:/^[a-z0-9]+(?:-[a-z0-9]+)*$/'],
+        ]);
+
+        $name = $data['name'] ?? $landingPage->name.' (copy)';
+
+        $copy = LandingPage::create([
+            'workspace_id' => $workspace->id,
+            'name' => $name,
+            'slug' => $this->uniqueSlug($workspace, $data['slug'] ?? $landingPage->slug),
+            'status' => 'draft',
+            'blocks' => $landingPage->blocks ?? [],
+            'styles' => $landingPage->styles,
+            'thank_you' => $landingPage->thank_you,
+            'form_settings' => $landingPage->form_settings,
+            'seo' => $landingPage->seo,
+        ]);
+
+        return response()->json($copy->setRelation('workspace', $workspace)->toEditorArray(), 201);
     }
 
     public function destroy(Request $request, Workspace $workspace, LandingPage $landingPage): JsonResponse
