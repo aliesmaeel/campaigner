@@ -468,7 +468,10 @@ Route::middleware(['auth:sanctum', 'set.demo.context', 'demo.readonly'])->group(
     Route::post('workspaces/{workspace}/landing-pages', [LandingPageController::class, 'store']);
     Route::get('workspaces/{workspace}/landing-pages/{landingPage}', [LandingPageController::class, 'show']);
     Route::put('workspaces/{workspace}/landing-pages/{landingPage}', [LandingPageController::class, 'update']);
+    Route::get('workspaces/{workspace}/landing-pages/{landingPage}/preview-html', [LandingPageController::class, 'previewHtml']);
+    Route::get('workspaces/{workspace}/landing-pages/{landingPage}/preview-link', [LandingPageController::class, 'previewLink']);
     Route::delete('workspaces/{workspace}/landing-pages/{landingPage}', [LandingPageController::class, 'destroy']);
+    Route::post('workspaces/{workspace}/landing-pages/{landingPage}/duplicate', [LandingPageController::class, 'duplicate']);
     Route::post('workspaces/{workspace}/landing-pages/{landingPage}/publish', [LandingPageController::class, 'publish']);
     Route::post('workspaces/{workspace}/landing-pages/{landingPage}/unpublish', [LandingPageController::class, 'unpublish']);
     Route::put('workspaces/{workspace}/pages-subdomain', [LandingPageController::class, 'updateSubdomain']);

@@ -25,6 +25,10 @@ Route::get('/', function () {
 // single-origin deploy the SPA owns that path, so nginx would serve the React
 // login page and the OAuth flow would be lost. Both routes sit under /oauth so
 // one nginx prefix covers the whole OAuth surface.
+Route::get('/preview/pages/{landingPage}', [\App\Http\Controllers\LandingPageController::class, 'previewPage'])
+    ->middleware('signed')
+    ->name('landing-pages.preview');
+
 Route::get('/oauth/sign-in', [AuthController::class, 'spaLogin'])->name('login');
 // One-time bridge: SPA token -> web session -> back to /oauth/authorize.
 Route::get('/oauth/web-session', [AuthController::class, 'webSessionRedirect']);
