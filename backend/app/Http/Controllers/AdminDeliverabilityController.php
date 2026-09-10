@@ -7,7 +7,9 @@ use App\Models\Contact;
 use App\Models\EmailSuppression;
 use App\Services\BounceBreakdownService;
 use App\Services\CloudWatchMetricsService;
+use App\Services\SesSuppressionSyncService;
 use App\Support\SoftBounceSettings;
+use Aws\Exception\AwsException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -150,6 +152,66 @@ class AdminDeliverabilityController extends Controller
             'message' => 'Email added to suppression list',
             'suppression' => $suppression,
             'contacts_deactivated' => $contactsDeactivated,
+        ]);
+    }
+
+    public function suppressions(Request $request): JsonResponse
+    {
+        $validated = $request->validate([
+            'search' => 'nullable|string|max:255',
+            'reason' => 'nullable|in:hard_bounce,complaint,manual,soft_bounce',
+            'source' => 'nullable|in:ses,app',
+            'per_page' => 'nullable|integer|min:1|max:100',
+        ]);
+
+        $query = EmailSuppression::query()
+            ->orderByDesc('last_seen_at')
+            ->orderByDesc('id');
+
+        if (! empty($validated['search'])) {
+            $term = addcslashes(EmailSuppression::normalizeEmail($validated['search']), '%_\\');
+            $query->where('email', 'like', "%{$term}%");
+        }
+        if (! empty($validated['reason'])) {
+            $query->where('reason', $validated['reason']);
+        }
+        if (($validated['source'] ?? null) === 'ses') {
+            $query->where('sub_type', SesSuppressionSyncService::SUB_TYPE);
+        } elseif (($validated['source'] ?? null) === 'app') {
+            $query->where(fn ($q) => $q->whereNull('sub_type')
+                ->orWhere('sub_type', '!=', SesSuppressionSyncService::SUB_TYPE));
+        }
+
+        $summary = [
+            'total' => EmailSuppression::query()->count(),
+            'active' => EmailSuppression::query()->active()->count(),
+            'from_ses' => EmailSuppression::query()->where('sub_type', SesSuppressionSyncService::SUB_TYPE)->count(),
+            'by_reason' => EmailSuppression::query()
+                ->selectRaw('reason, count(*) as count')
+                ->groupBy('reason')
+                ->pluck('count', 'reason'),
+        ];
+
+        return response()->json(array_merge(
+            $query->paginate($validated['per_page'] ?? 50)->toArray(),
+            ['summary' => $summary],
+        ));
+    }
+
+    public function syncSesSuppressions(SesSuppressionSyncService $sync): JsonResponse
+    {
+        try {
+            $result = $sync->sync();
+        } catch (AwsException $e) {
+            return response()->json([
+                'message' => 'SES sync failed: ' . ($e->getAwsErrorMessage() ?? $e->getMessage()),
+            ], 502);
+        }
+
+        return response()->json([
+            'message' => "Imported {$result['imported']} of {$result['ses_total']} SES suppressed address(es); "
+                . "{$result['contacts_deactivated']} contact(s) deactivated.",
+            'result' => $result,
         ]);
     }
 }

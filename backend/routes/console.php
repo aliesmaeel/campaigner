@@ -29,6 +29,9 @@ Schedule::command('gdpr:apply-retention-policies')->dailyAt('02:00');
 
 Schedule::command('deliverability:snapshot-scores')->dailyAt('04:00');
 
+// Mirror the SES account-level suppression list so campaigns skip those addresses before sending.
+Schedule::command('ses:sync-suppressions')->dailyAt('23:00')->withoutOverlapping();
+
 // Refresh MXToolbox SPF/DKIM/DMARC cache for sending domains (page loads are cache-only).
 Schedule::command('mxtoolbox:refresh-sending-domains')->hourly()->withoutOverlapping();
 
