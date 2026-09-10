@@ -72,6 +72,7 @@ class LandingPageBlocks
             'blocks.*.logos.*.alt' => 'nullable|string|max:200',
             'blocks.*.logos.*.url' => 'nullable|string|max:2000',
             'blocks.*.grayscale' => 'nullable|boolean',
+            'blocks.*.logo_height' => 'nullable|integer|min:16|max:160',
             // pricing
             'blocks.*.plans' => 'nullable|array|max:4',
             'blocks.*.plans.*.name' => 'nullable|string|max:100',

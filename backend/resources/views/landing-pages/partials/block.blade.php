@@ -303,7 +303,13 @@
     @elseif($type === 'logos')
         @php $items = array_values(array_filter($block['logos'] ?? [], fn ($x) => !empty($x['image']))); @endphp
         @if($items)
-            <div class="lp-logos{{ !empty($block['grayscale']) ? ' is-gray' : '' }}">
+            @php
+                $logoVars = implode(';', array_filter([
+                    !empty($block['logo_height']) ? '--lp-logo-h: '.max(16, min(160, (int) $block['logo_height'])).'px' : '',
+                    isset($block['gap']) && $block['gap'] !== null && $block['gap'] !== '' ? '--lp-gap: '.max(0, min(80, (int) $block['gap'])).'px' : '',
+                ]));
+            @endphp
+            <div class="lp-logos{{ !empty($block['grayscale']) ? ' is-gray' : '' }}" @if($logoVars !== '') style="{{ $logoVars }}" @endif>
                 @if(!empty($block['heading']))<h2>{{ $block['heading'] }}</h2>@endif
                 <div class="lp-logos-row">
                     @foreach($items as $x)

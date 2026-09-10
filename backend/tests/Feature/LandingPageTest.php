@@ -596,7 +596,7 @@ class LandingPageTest extends TestCase
                 ['id' => 'ac-1', 'type' => 'accordion', 'heading' => 'FAQ', 'open_first' => true, 'faqs' => [
                     ['q' => 'Is it free?', 'a' => 'Yes.'], ['q' => '', 'a' => 'dropped'],
                 ]],
-                ['id' => 'lg-1', 'type' => 'logos', 'grayscale' => true, 'logos' => [
+                ['id' => 'lg-1', 'type' => 'logos', 'grayscale' => true, 'logo_height' => 72, 'gap' => 48, 'logos' => [
                     ['image' => 'https://cdn.example.com/a.png', 'alt' => 'Acme', 'url' => 'https://acme.test'],
                 ]],
                 ['id' => 'pr-1', 'type' => 'pricing', 'heading' => 'Plans', 'columns' => 2, 'plans' => [
@@ -626,6 +626,7 @@ class LandingPageTest extends TestCase
         $this->assertStringContainsString('lp-stat-value">10k+', $html);
         $this->assertSame(1, substr_count($html, '<details class="lp-faq"'));
         $this->assertStringContainsString('lp-logos is-gray', $html);
+        $this->assertStringContainsString('--lp-logo-h: 72px;--lp-gap: 48px', $html);
         $this->assertStringContainsString('Most popular', $html);
         $this->assertStringContainsString('One page', $html);
         $this->assertStringNotContainsString('javascript:bad', $html);

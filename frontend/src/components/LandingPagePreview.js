@@ -674,12 +674,14 @@ export function LandingBlock({ block, theme, formSettings = {}, first = false, m
     case 'logos': {
       const items = (block.logos || []).filter((x) => x.image);
       if (items.length === 0) return <div style={BLOCK_STYLES.placeholder}>Logos — add images in the panel</div>;
+      const logoH = Number(block.logo_height) >= 16 ? Math.min(160, Number(block.logo_height)) : 40;
+      const logoGap = block.gap === null || block.gap === undefined || block.gap === '' ? 32 : Math.max(0, Math.min(80, Number(block.gap)));
       return (
         <div style={{ margin: '0 0 28px', textAlign: 'center' }}>
           {block.heading ? <h2 style={{ fontSize: '0.9em', textTransform: 'uppercase', letterSpacing: '0.08em', opacity: 0.6, margin: '0 0 16px', fontWeight: 600 }}>{block.heading}</h2> : null}
-          <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'center', gap: 32 }}>
+          <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'center', gap: logoGap }}>
             {items.map((x, i) => (
-              <img key={i} src={x.image} alt={x.alt || ''} style={{ maxHeight: 40, maxWidth: 140, width: 'auto', height: 'auto', display: 'block', filter: block.grayscale ? 'grayscale(1)' : undefined, opacity: block.grayscale ? 0.6 : 0.85 }} />
+              <img key={i} src={x.image} alt={x.alt || ''} style={{ maxHeight: logoH, width: 'auto', height: 'auto', display: 'block', filter: block.grayscale ? 'grayscale(1)' : undefined, opacity: block.grayscale ? 0.6 : 0.85 }} />
             ))}
           </div>
         </div>
@@ -1034,7 +1036,7 @@ export function newBlock(type) {
         ],
       };
     case 'logos':
-      return { id, type: 'logos', heading: 'Trusted by', grayscale: true, logos: [{ image: '', alt: '', url: '' }, { image: '', alt: '', url: '' }] };
+      return { id, type: 'logos', heading: 'Trusted by', grayscale: true, logo_height: 40, gap: 32, logos: [{ image: '', alt: '', url: '' }, { image: '', alt: '', url: '' }] };
     case 'pricing':
       return {
         id,

@@ -264,8 +264,8 @@
         /* Logos */
         .lp-logos { margin: 0 0 28px; text-align: center; }
         .lp-logos h2 { font-size: 0.9em; text-transform: uppercase; letter-spacing: 0.08em; opacity: 0.6; margin: 0 0 16px; font-weight: 600; }
-        .lp-logos-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 32px; }
-        .lp-logos-row img { max-height: 40px; max-width: 140px; width: auto; height: auto; display: block; opacity: 0.85; }
+        .lp-logos-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: var(--lp-gap, 32px); }
+        .lp-logos-row img { max-height: var(--lp-logo-h, 40px); max-width: none; width: auto; height: auto; display: block; opacity: 0.85; }
         .lp-logos.is-gray img { filter: grayscale(1); opacity: 0.6; transition: filter 0.2s, opacity 0.2s; }
         .lp-logos.is-gray a:hover img, .lp-logos.is-gray img:hover { filter: none; opacity: 1; }
         /* Pricing */

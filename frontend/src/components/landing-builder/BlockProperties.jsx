@@ -721,6 +721,12 @@ export default function BlockProperties({
         {block.type === 'logos' && (
           <>
             <Field label="Heading"><input className="lpb-input" disabled={readOnly} value={block.heading || ''} placeholder="Trusted by" onChange={(e) => set({ heading: e.target.value }, 'heading')} /></Field>
+            <Field label={`Logo height: ${block.logo_height ?? 40}px`} help="Each logo scales to this height, keeping its own width.">
+              <input type="range" min={16} max={160} step={2} disabled={readOnly} value={block.logo_height ?? 40} onChange={(e) => set({ logo_height: Number(e.target.value) }, 'lh')} />
+            </Field>
+            <Field label={`Space between: ${block.gap ?? 32}px`}>
+              <input type="range" min={0} max={80} step={2} disabled={readOnly} value={block.gap ?? 32} onChange={(e) => set({ gap: Number(e.target.value) }, 'lgap')} />
+            </Field>
             <label className="lpb-check"><input type="checkbox" disabled={readOnly} checked={!!block.grayscale} onChange={(e) => set({ grayscale: e.target.checked })} />Fade to grey until hovered</label>
             <div className="lpb-field"><span>Logos</span></div>
             {(block.logos || []).map((x, i) => {
