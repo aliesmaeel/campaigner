@@ -90,6 +90,13 @@ const Layout = ({ children, title }) => {
       .then(r => setBilling(r.data)).catch(() => setBilling(null));
   }, [location.pathname, demoMode]);
 
+  // Profile edits (photo, name) announce themselves so the header follows without a reload.
+  useEffect(() => {
+    const onUserChange = (e) => { if (e.detail) setUser(e.detail); };
+    window.addEventListener('userchange', onUserChange);
+    return () => window.removeEventListener('userchange', onUserChange);
+  }, []);
+
   useEffect(() => {
     if (!user || !isSalesOnly) return;
     const path = location.pathname;
@@ -355,7 +362,9 @@ const Layout = ({ children, title }) => {
                 onClick={() => setDropdownOpen((o) => !o)}
                 aria-expanded={dropdownOpen}
               >
-                <span className="navbar-user-avatar">{user?.name?.[0]?.toUpperCase() || 'U'}</span>
+                {user?.avatar_url
+                  ? <img className="navbar-user-avatar" src={user.avatar_url} alt="" />
+                  : <span className="navbar-user-avatar">{user?.name?.[0]?.toUpperCase() || 'U'}</span>}
                 <span className="d-none d-md-inline">{user?.name || 'User'}</span>
               </button>
               {dropdownOpen && (

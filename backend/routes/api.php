@@ -138,6 +138,8 @@ Route::middleware(['auth:sanctum', 'set.demo.context', 'demo.readonly'])->group(
     Route::post('/auth/logout', [AuthController::class, 'logout']);
     Route::get('/auth/me', [AuthController::class, 'me']);
     Route::put('/auth/profile', [AuthController::class, 'updateProfile']);
+    Route::post('/auth/avatar', [AuthController::class, 'updateAvatar']);
+    Route::delete('/auth/avatar', [AuthController::class, 'removeAvatar']);
     Route::get('/onboarding/first-send', [\App\Http\Controllers\FirstSendChecklistController::class, 'show']);
     Route::post('/onboarding/first-send/dismiss', [\App\Http\Controllers\FirstSendChecklistController::class, 'dismiss']);
     Route::post('/auth/change-password', [AuthController::class, 'changePassword']);

@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\User;
 use App\Support\Demo;
+use App\Support\EmailHtml;
 use App\Services\ReferralAttributionService;
 use Illuminate\Auth\Events\Registered;
 use Illuminate\Auth\Events\Verified;
@@ -13,6 +14,7 @@ use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Password;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Facades\URL;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
@@ -229,6 +231,49 @@ class AuthController extends Controller
         }
 
         return response()->json($payload);
+    }
+
+    /** Storage prefix for avatars we host; Google-hosted avatar URLs are never touched. */
+    private const AVATAR_DIR = 'avatars';
+
+    public function updateAvatar(Request $request)
+    {
+        $request->validate([
+            'avatar' => 'required|file|image|mimes:jpeg,jpg,png,gif,webp|max:2048',
+        ]);
+
+        $user = $request->user();
+        $file = $request->file('avatar');
+        $ext = strtolower($file->getClientOriginalExtension() ?: 'jpg');
+        $path = $file->storeAs(self::AVATAR_DIR.'/'.$user->id, Str::uuid().'.'.$ext, 'public');
+
+        $this->deleteHostedAvatar($user->avatar_url);
+        $user->forceFill(['avatar_url' => EmailHtml::publicAssetUrl($path)])->save();
+
+        return response()->json($user->fresh());
+    }
+
+    public function removeAvatar(Request $request)
+    {
+        $user = $request->user();
+        $this->deleteHostedAvatar($user->avatar_url);
+        $user->forceFill(['avatar_url' => null])->save();
+
+        return response()->json($user->fresh());
+    }
+
+    /** Remove the file behind an avatar URL when it lives on our public disk. */
+    private function deleteHostedAvatar(?string $url): void
+    {
+        if (! $url) {
+            return;
+        }
+        $marker = '/storage/'.self::AVATAR_DIR.'/';
+        $pos = strpos($url, $marker);
+        if ($pos === false) {
+            return;
+        }
+        Storage::disk('public')->delete(self::AVATAR_DIR.'/'.substr($url, $pos + strlen($marker)));
     }
 
     public function updateProfile(Request $request)
