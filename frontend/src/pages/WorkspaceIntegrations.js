@@ -1,17 +1,17 @@
-import React, { useState, useEffect, useCallback, useMemo } from 'react';
+import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { API_BASE as API } from '../config';
 import { useParams, useSearchParams } from 'react-router-dom';
 import axios from 'axios';
 import Layout from '../components/Layout';
 import { isDemoMode } from '../utils/authToken';
-import { FaShieldAlt, FaEnvelope, FaProjectDiagram, FaTrash, FaPlus } from 'react-icons/fa';
-import WorkflowsPanel from '../components/WorkflowsPanel';
-import TemplatePickerDropdown from '../components/TemplatePickerDropdown';
+import { FaShieldAlt, FaProjectDiagram, FaArrowLeft, FaPlus } from 'react-icons/fa';
+import AutomationsPanel from '../components/automations/AutomationsPanel';
 import IntegrationsConnectPanel, { resolveConnectNav } from '../components/IntegrationsConnectPanel';
+import FlowStrip from '../components/integrations/FlowStrip';
+import { FLOWS } from '../components/integrations/flows';
 
 const ALL_TABS = {
-  workflows: { id: 'workflows', label: 'Workflows', icon: FaProjectDiagram },
-  automation: { id: 'automation', label: 'Form drips', icon: FaEnvelope },
+  automations: { id: 'automations', label: 'Automations', icon: FaProjectDiagram },
   gdpr: { id: 'gdpr', label: 'GDPR', icon: FaShieldAlt },
 };
 
@@ -27,8 +27,8 @@ const SECTIONS = {
     id: 'automate',
     title: 'Automations',
     description: 'Run workflows from tags, clicks, and form submits — or classic drip emails after a form/Zapier signup.',
-    tabIds: ['workflows', 'automation'],
-    defaultTab: 'workflows',
+    tabIds: ['automations'],
+    defaultTab: 'automations',
   },
   privacy: {
     id: 'privacy',
@@ -47,7 +47,7 @@ function resolveSectionAndTab(searchParams) {
   // Legacy bookmarks: tab alone without section
   if (!rawSection && rawTab) {
     if (rawTab === 'workflows' || rawTab === 'automation') {
-      return { sectionId: 'automate', tabId: rawTab };
+      return { sectionId: 'automate', tabId: 'automations' };
     }
     if (rawTab === 'gdpr') {
       return { sectionId: 'privacy', tabId: 'gdpr' };
@@ -86,28 +86,6 @@ function privacyPolicyUrlError(url) {
   return '';
 }
 
-function emptyLifecycleStep(position = 1) {
-  return {
-    name: position === 1 ? 'Welcome email' : `Follow-up ${position}`,
-    delay_days: position === 1 ? 0 : 3,
-    email_template_id: '',
-    subject: position === 1 ? 'Welcome!' : 'Following up',
-    is_active: true,
-  };
-}
-
-function lifecycleStepsFromKey(key) {
-  const steps = key?.lifecycle_steps || key?.lifecycleSteps || [];
-  if (!steps.length) return [];
-  return steps.map((s) => ({
-    name: s.name || '',
-    delay_days: s.delay_days ?? 0,
-    email_template_id: s.email_template_id ? String(s.email_template_id) : '',
-    subject: s.subject || '',
-    is_active: s.is_active !== false,
-  }));
-}
-
 export default function WorkspaceIntegrations() {
   const { workspaceId } = useParams();
   const demoMode = isDemoMode();
@@ -118,6 +96,10 @@ export default function WorkspaceIntegrations() {
   );
   const section = SECTIONS[sectionId];
   const sectionTabs = section.tabIds.map((id) => ALL_TABS[id]);
+  const flowPath = sectionId === 'connect' ? resolveConnectNav(searchParams).connectPath : null;
+  // Automations: the Create button lives in the page header; it opens the panel's chooser.
+  const [autoOpen, setAutoOpen] = useState(false);
+  const autoCreateRef = useRef(null);
 
   const setTab = (nextTabId) => {
     const allowed = section.tabIds.includes(nextTabId) ? nextTabId : section.defaultTab;
@@ -126,19 +108,6 @@ export default function WorkspaceIntegrations() {
 
   const [loading, setLoading] = useState(sectionId !== 'connect');
   const [error, setError] = useState('');
-
-  const [apiKeys, setApiKeys] = useState([]);
-  const [workspaceTags, setWorkspaceTags] = useState([]);
-  const [emailTemplates, setEmailTemplates] = useState([]);
-  const [selectedAutomationKeyId, setSelectedAutomationKeyId] = useState('');
-  const [submissionTagIds, setSubmissionTagIds] = useState([]);
-  const [lifecycleFromName, setLifecycleFromName] = useState('');
-  const [lifecycleFromEmail, setLifecycleFromEmail] = useState('');
-  const [lifecycleReplyTo, setLifecycleReplyTo] = useState('');
-  const [lifecycleSteps, setLifecycleSteps] = useState([]);
-  const [savingAutomation, setSavingAutomation] = useState(false);
-  const [automationSaved, setAutomationSaved] = useState(false);
-  const [planEmails, setPlanEmails] = useState(null);
 
   const [gdprSettings, setGdprSettings] = useState(null);
   const [compliance, setCompliance] = useState(null);
@@ -152,23 +121,6 @@ export default function WorkspaceIntegrations() {
   const auth = useCallback(() => ({
     headers: { Authorization: `Bearer ${localStorage.getItem('token')}` },
   }), []);
-
-  const loadKeys = async () => {
-    const r = await axios.get(`${API}/workspaces/${workspaceId}/api-keys`, auth());
-    setApiKeys(r.data);
-  };
-
-  const loadAutomationResources = async () => {
-    const [tagsRes, templatesRes, statsRes] = await Promise.all([
-      axios.get(`${API}/workspaces/${workspaceId}/tags`, auth()),
-      axios.get(`${API}/workspaces/${workspaceId}/email-templates`, auth()),
-      axios.get(`${API}/workspaces/${workspaceId}/rate-limiting/stats`, auth()),
-    ]);
-    setWorkspaceTags(tagsRes.data);
-    setEmailTemplates(templatesRes.data);
-    setPlanEmails(statsRes.data.plan_emails);
-    await loadKeys();
-  };
 
   const loadGdpr = async () => {
     const [settings, comp, audit, reqs] = await Promise.all([
@@ -191,105 +143,13 @@ export default function WorkspaceIntegrations() {
     setLoading(true);
     setError('');
     const loaders = {
-      automation: loadAutomationResources,
-      workflows: async () => {},
+      automations: async () => {},
       gdpr: loadGdpr,
     };
     (loaders[tab] || (async () => {}))()
       .catch((e) => setError(e.response?.data?.message || e.response?.data?.error || 'Failed to load'))
       .finally(() => setLoading(false));
   }, [workspaceId, tab, sectionId, auth]);
-
-  useEffect(() => {
-    if (!selectedAutomationKeyId || apiKeys.length === 0) return;
-    const key = apiKeys.find((k) => String(k.id) === String(selectedAutomationKeyId));
-    if (!key) return;
-    setSubmissionTagIds(key.submission_tag_ids || []);
-    setLifecycleFromName(key.lifecycle_from_name || '');
-    setLifecycleFromEmail(key.lifecycle_from_email || '');
-    setLifecycleReplyTo(key.lifecycle_reply_to || '');
-    setLifecycleSteps(lifecycleStepsFromKey(key));
-    setAutomationSaved(false);
-  }, [selectedAutomationKeyId, apiKeys]);
-
-  useEffect(() => {
-    if (tab !== 'automation' || apiKeys.length === 0 || selectedAutomationKeyId) return;
-    const active = apiKeys.find((k) => k.is_active);
-    if (active) setSelectedAutomationKeyId(String(active.id));
-  }, [tab, apiKeys, selectedAutomationKeyId]);
-
-  const toggleSubmissionTag = (tagId) => {
-    setSubmissionTagIds((prev) =>
-      prev.includes(tagId) ? prev.filter((id) => id !== tagId) : [...prev, tagId]
-    );
-    setAutomationSaved(false);
-  };
-
-  const updateLifecycleStep = (index, field, value) => {
-    setLifecycleSteps((prev) => prev.map((step, i) => (i === index ? { ...step, [field]: value } : step)));
-    setAutomationSaved(false);
-  };
-
-  const addLifecycleStep = () => {
-    setLifecycleSteps((prev) => [...prev, emptyLifecycleStep(prev.length + 1)]);
-    setAutomationSaved(false);
-  };
-
-  const removeLifecycleStep = (index) => {
-    setLifecycleSteps((prev) => prev.filter((_, i) => i !== index));
-    setAutomationSaved(false);
-  };
-
-  const saveAutomation = async () => {
-    if (!selectedAutomationKeyId) {
-      setError('Select an API key to save automation to.');
-      return;
-    }
-    if (lifecycleSteps.length > 0) {
-      const missingTemplate = lifecycleSteps.find((s) => !s.email_template_id);
-      const missingSubject = lifecycleSteps.find((s) => !s.subject?.trim());
-      if (missingTemplate) {
-        setError('Each lifecycle step needs an email template.');
-        return;
-      }
-      if (missingSubject) {
-        setError('Each lifecycle step needs a subject line.');
-        return;
-      }
-      if (!lifecycleFromEmail.trim() || !lifecycleFromName.trim()) {
-        setError('From name and from email are required when lifecycle emails are configured.');
-        return;
-      }
-    }
-    setSavingAutomation(true);
-    setError('');
-    setAutomationSaved(false);
-    try {
-      await axios.put(
-        `${API}/workspaces/${workspaceId}/api-keys/${selectedAutomationKeyId}`,
-        {
-          submission_tag_ids: submissionTagIds,
-          lifecycle_from_name: lifecycleFromName.trim() || null,
-          lifecycle_from_email: lifecycleFromEmail.trim() || null,
-          lifecycle_reply_to: lifecycleReplyTo.trim() || null,
-          lifecycle_steps: lifecycleSteps.map((s) => ({
-            name: s.name.trim(),
-            delay_days: Number(s.delay_days) || 0,
-            email_template_id: s.email_template_id ? Number(s.email_template_id) : null,
-            subject: s.subject.trim(),
-            is_active: s.is_active !== false,
-          })),
-        },
-        auth()
-      );
-      await loadKeys();
-      setAutomationSaved(true);
-    } catch (e) {
-      setError(e.response?.data?.message || 'Could not save automation');
-    } finally {
-      setSavingAutomation(false);
-    }
-  };
 
   const saveGdprSettings = async () => {
     const privacyUrl = (gdprSettings.privacy_policy_url || '').trim();
@@ -334,12 +194,43 @@ export default function WorkspaceIntegrations() {
 
   return (
     <Layout title={section.title}>
+      {sectionId === 'automate' ? (
+        // No title card here: the Create button is the whole header.
+        !autoOpen && !demoMode && (
+          <div style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: 16 }}>
+            <button type="button" className="btn btn--primary btn--sm" onClick={() => autoCreateRef.current?.()}>
+              <FaPlus style={{ marginRight: 6 }} /> Create automation
+            </button>
+          </div>
+        )
+      ) : (
       <div className="camp-card-full" style={{ marginBottom: 16 }}>
-        <h1 style={{ margin: '0 0 8px', fontSize: 22 }}>{section.title}</h1>
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap', marginBottom: 8 }}>
+          <h1 style={{ margin: 0, fontSize: 22 }}>{section.title}</h1>
+          {/* Stays put across the wizard's steps: it belongs to the page, not the step form. */}
+          {flowPath && (
+            <button
+              type="button"
+              className="btn btn--secondary btn--sm"
+              onClick={() => setSearchParams({ section: 'connect' }, { replace: true })}
+            >
+              <FaArrowLeft style={{ marginRight: 6 }} /> All connection options
+            </button>
+          )}
+        </div>
         <p style={{ margin: 0, color: 'var(--text-muted)', fontSize: 14 }}>
           {section.description}
         </p>
+        {/* How the chosen path works. Lives here, not in the panel, so the
+            panel's per-step reload never remounts it: it plays once when a
+            path is opened and again only on hover. */}
+        {sectionId === 'connect' && flowPath && (
+          <div style={{ marginTop: 20 }}>
+            <FlowStrip steps={FLOWS[flowPath]} playKey={flowPath} />
+          </div>
+        )}
       </div>
+      )}
 
       {sectionTabs.length > 1 && (
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 16 }}>
@@ -374,196 +265,8 @@ export default function WorkspaceIntegrations() {
         <p style={{ color: 'var(--text-muted)' }}>Loading…</p>
       )}
 
-      {!loading && tab === 'workflows' && (
-        <WorkflowsPanel workspaceId={workspaceId} auth={auth} demoMode={demoMode} />
-      )}
-
-      {!loading && tab === 'automation' && (
-        <div className="camp-card-full">
-          <h2 style={{ fontSize: 16, marginTop: 0 }}>Form automation</h2>
-          <p style={{ color: 'var(--text-muted)', fontSize: 13, marginBottom: 16 }}>
-            When someone submits your form: apply tags, then run an email lifecycle (welcome email, reminders, etc.).
-            Delays are counted <strong>after the previous email</strong> in the sequence.
-          </p>
-
-          {planEmails && planEmails.limit != null && (
-            <div style={{
-              marginBottom: 16, padding: 12, borderRadius: 8, fontSize: 13,
-              background: planEmails.remaining === 0 ? 'var(--danger-bg, #fef2f2)' : 'var(--bg-subtle)',
-              border: `1px solid ${planEmails.remaining === 0 ? '#fecaca' : 'var(--border)'}`,
-            }}>
-              <strong>Plan email allowance ({planEmails.plan_name}):</strong>{' '}
-              {planEmails.used} / {planEmails.limit} used this month
-              {planEmails.from_integrations > 0 && (
-                <span style={{ color: 'var(--text-muted)' }}> ({planEmails.from_integrations} from form automation)</span>
-              )}
-              {planEmails.remaining === 0 && (
-                <span style={{ display: 'block', marginTop: 6, color: 'var(--danger, #dc2626)' }}>
-                  Monthly limit reached — lifecycle emails will not send until next month or you upgrade your plan.
-                </span>
-              )}
-            </div>
-          )}
-
-          <div className="luxury-modal-field" style={{ marginBottom: 20 }}>
-            <label className="luxury-modal-label">API key</label>
-            <select
-              className="luxury-modal-input"
-              value={selectedAutomationKeyId}
-              onChange={(e) => setSelectedAutomationKeyId(e.target.value)}
-              style={{ width: '100%', maxWidth: 420 }}
-            >
-              <option value="">Select API key…</option>
-              {apiKeys.filter((k) => k.is_active).map((k) => (
-                <option key={k.id} value={k.id}>{k.name} ({k.key_prefix}…)</option>
-              ))}
-            </select>
-          </div>
-
-          <h3 style={{ fontSize: 14, marginBottom: 8 }}>Tags on submit</h3>
-          <p style={{ color: 'var(--text-muted)', fontSize: 12, marginTop: 0, marginBottom: 8 }}>
-            Contacts who submit this form will receive these tags automatically.
-          </p>
-          {workspaceTags.length === 0 ? (
-            <p style={{ fontSize: 13, color: 'var(--text-muted)' }}>No tags yet — create tags in Contacts first.</p>
-          ) : (
-            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginBottom: 20 }}>
-              {workspaceTags.map((tag) => (
-                <label key={tag.id} style={{ display: 'flex', alignItems: 'center', gap: 6, cursor: 'pointer' }}>
-                  <input
-                    type="checkbox"
-                    checked={submissionTagIds.includes(tag.id)}
-                    onChange={() => toggleSubmissionTag(tag.id)}
-                  />
-                  <span style={{
-                    padding: '2px 10px', borderRadius: 20, fontSize: 12, fontWeight: 600,
-                    backgroundColor: tag.color + '22', color: tag.color, border: `1px solid ${tag.color}44`,
-                  }}>{tag.name}</span>
-                </label>
-              ))}
-            </div>
-          )}
-
-          <h3 style={{ fontSize: 14, marginBottom: 8 }}>Email lifecycle</h3>
-          <p style={{ color: 'var(--text-muted)', fontSize: 12, marginTop: 0, marginBottom: 12 }}>
-            Example: Step 1 welcome (0 days) → Step 2 reminder (3 days later) → Step 3 final nudge (5 days later).
-            Uses your saved email templates. Requires a verified sending domain.
-          </p>
-
-          <div className="luxury-modal-row" style={{ marginBottom: 16, display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(200px,1fr))', gap: 12 }}>
-            <div className="luxury-modal-field">
-              <label className="luxury-modal-label">From name</label>
-              <input className="luxury-modal-input" value={lifecycleFromName} onChange={(e) => { setLifecycleFromName(e.target.value); setAutomationSaved(false); }} placeholder="Your Company" />
-            </div>
-            <div className="luxury-modal-field">
-              <label className="luxury-modal-label">From email</label>
-              <input type="email" className="luxury-modal-input" value={lifecycleFromEmail} onChange={(e) => { setLifecycleFromEmail(e.target.value); setAutomationSaved(false); }} placeholder="hello@yourdomain.com" />
-            </div>
-            <div className="luxury-modal-field">
-              <label className="luxury-modal-label">Reply-to (optional)</label>
-              <input type="email" className="luxury-modal-input" value={lifecycleReplyTo} onChange={(e) => { setLifecycleReplyTo(e.target.value); setAutomationSaved(false); }} placeholder="support@yourdomain.com" />
-            </div>
-          </div>
-
-          {emailTemplates.length === 0 && lifecycleSteps.length > 0 && (
-            <div className="camp-alert camp-alert--error" style={{ marginBottom: 12 }}>
-              Create email templates first (Email Templates in the sidebar).
-            </div>
-          )}
-
-          <div style={{ overflowX: 'auto' }}>
-            <table className="camp-table" style={{ width: '100%', minWidth: 720 }}>
-              <thead>
-                <tr>
-                  <th style={{ width: 40 }}>#</th>
-                  <th>Step name</th>
-                  <th style={{ width: 120 }}>Days after previous</th>
-                  <th>Email template</th>
-                  <th>Subject line</th>
-                  <th style={{ width: 48 }} />
-                </tr>
-              </thead>
-              <tbody>
-                {lifecycleSteps.length === 0 ? (
-                  <tr>
-                    <td colSpan={6} style={{ color: 'var(--text-muted)', fontSize: 13, padding: 16 }}>
-                      No lifecycle steps yet. Add a welcome email or a full drip sequence.
-                    </td>
-                  </tr>
-                ) : lifecycleSteps.map((step, index) => (
-                  <tr key={index}>
-                    <td style={{ verticalAlign: 'middle', fontWeight: 600 }}>{index + 1}</td>
-                    <td>
-                      <input
-                        className="luxury-modal-input"
-                        value={step.name}
-                        onChange={(e) => updateLifecycleStep(index, 'name', e.target.value)}
-                        placeholder="Welcome email"
-                        style={{ width: '100%' }}
-                      />
-                    </td>
-                    <td>
-                      <input
-                        type="number"
-                        min={0}
-                        max={365}
-                        className="luxury-modal-input"
-                        value={step.delay_days}
-                        onChange={(e) => updateLifecycleStep(index, 'delay_days', e.target.value)}
-                        style={{ width: '100%' }}
-                      />
-                    </td>
-                    <td>
-                      <TemplatePickerDropdown
-                        workspaceId={workspaceId}
-                        auth={auth}
-                        value={step.email_template_id}
-                        preferSubject
-                        disabled={demoMode}
-                        onChange={({ email_template_id, subject }) => {
-                          setLifecycleSteps((prev) => prev.map((s, i) => {
-                            if (i !== index) return s;
-                            const next = { ...s, email_template_id };
-                            if (subject && !String(s.subject || '').trim()) {
-                              next.subject = subject;
-                            }
-                            return next;
-                          }));
-                        }}
-                      />
-                    </td>
-                    <td>
-                      <input
-                        className="luxury-modal-input"
-                        value={step.subject}
-                        onChange={(e) => updateLifecycleStep(index, 'subject', e.target.value)}
-                        placeholder="Welcome {{first_name}}!"
-                        style={{ width: '100%' }}
-                      />
-                    </td>
-                    <td>
-                      <button type="button" className="btn btn--ghost btn--sm" onClick={() => removeLifecycleStep(index)} title="Remove step">
-                        <FaTrash />
-                      </button>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-
-          {!demoMode && (
-          <div style={{ display: 'flex', gap: 8, marginTop: 16, flexWrap: 'wrap', alignItems: 'center' }}>
-            <button type="button" className="btn btn--secondary btn--sm" onClick={addLifecycleStep} disabled={!selectedAutomationKeyId}>
-              <FaPlus /> Add step
-            </button>
-            <button type="button" className="btn btn--primary" onClick={saveAutomation} disabled={savingAutomation || !selectedAutomationKeyId}>
-              {savingAutomation ? 'Saving…' : 'Save automation'}
-            </button>
-            {automationSaved && <span style={{ color: 'var(--success, #16a34a)', fontSize: 13 }}>Saved</span>}
-          </div>
-          )}
-        </div>
+      {!loading && tab === 'automations' && (
+        <AutomationsPanel workspaceId={workspaceId} auth={auth} demoMode={demoMode} onOpenChange={setAutoOpen} createRef={autoCreateRef} />
       )}
 
       {!loading && tab === 'gdpr' && gdprSettings && (

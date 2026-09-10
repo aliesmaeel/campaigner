@@ -1,7 +1,10 @@
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import { API_BASE as API } from '../config';
 import axios from 'axios';
-import { FaCopy, FaTrash, FaPlus, FaPlug, FaGlobe, FaArrowLeft, FaChartBar, FaRobot } from 'react-icons/fa';
+import { FaCopy, FaTrash, FaPlus, FaPlug, FaGlobe, FaChartBar, FaRobot } from 'react-icons/fa';
+import CodePanel, { str, key, comment, token } from './integrations/CodePanel';
+import Details from './integrations/Details';
+import './integrations/IntegrationsFlow.css';
 
 const DEFAULT_CONSENT = 'I agree to receive marketing emails and understand I can unsubscribe at any time.';
 
@@ -150,6 +153,13 @@ export default function IntegrationsConnectPanel({
   const [publicContactsUrl, setPublicContactsUrl] = useState(`${API}/contacts`);
   const [publicPurchasesUrl, setPublicPurchasesUrl] = useState(`${API}/purchases`);
   const [mcpUrl, setMcpUrl] = useState(`${API.replace(/\/api\/?$/, '')}/mcp`);
+  // The API origin customers' sites must call — not window.location.origin,
+  // which is the SPA (localhost:3000 in dev) and produced broken snippets.
+  const [publicApiBase, setPublicApiBase] = useState(API.replace(/\/api\/?$/, ''));
+  // Stored keys are hashed, so a snippet can only be pre-filled with the key
+  // created in this session; for any other key the user pastes the one they saved.
+  const [createdKeyId, setCreatedKeyId] = useState('');
+  const [snippetKeyId, setSnippetKeyId] = useState('');
   const [rateStats, setRateStats] = useState(null);
   const [blocks, setBlocks] = useState([]);
   const [gdprSettings, setGdprSettings] = useState(null);
@@ -179,11 +189,13 @@ export default function IntegrationsConnectPanel({
     setApiKeys(keysRes.data);
     if (endpointRes.data?.contacts_url) setPublicContactsUrl(endpointRes.data.contacts_url);
     if (endpointRes.data?.purchases_url) setPublicPurchasesUrl(endpointRes.data.purchases_url);
+    if (endpointRes.data?.public_api_base) setPublicApiBase(endpointRes.data.public_api_base);
   };
 
-  const loadMcp = async () => {
+  const loadEndpoint = async () => {
     const r = await axios.get(`${API}/workspaces/${workspaceId}/integrations/public-endpoint`, auth());
     if (r.data?.mcp_url) setMcpUrl(r.data.mcp_url);
+    if (r.data?.public_api_base) setPublicApiBase(r.data.public_api_base);
   };
 
   const loadRate = async () => {
@@ -211,13 +223,13 @@ export default function IntegrationsConnectPanel({
     if (!connectPath) {
       tasks.push(loadKeys(), loadRate());
     } else if (connectPath === 'ai') {
-      tasks.push(loadMcp());
+      tasks.push(loadEndpoint());
     } else if (connectStep === 1) {
       tasks.push(loadKeys(), loadRate());
     } else if (connectStep === 2) {
       tasks.push(loadKeys());
     } else if (connectStep === 3 && connectPath === 'form') {
-      tasks.push(loadKeys(), loadGdprLight());
+      tasks.push(loadKeys(), loadGdprLight(), loadEndpoint());
     } else if (connectStep === 3 && connectPath === 'zapier') {
       tasks.push(loadZapier());
     } else {
@@ -252,7 +264,11 @@ export default function IntegrationsConnectPanel({
         auth(),
       );
       setPlainKey(r.data.plain_key);
-      if (r.data.key?.id) setSelectedMappingKeyId(String(r.data.key.id));
+      if (r.data.key?.id) {
+        setSelectedMappingKeyId(String(r.data.key.id));
+        setCreatedKeyId(String(r.data.key.id));
+        setSnippetKeyId(String(r.data.key.id));
+      }
       setNewKeyName('');
       await loadKeys();
     } catch (e) {
@@ -332,24 +348,31 @@ export default function IntegrationsConnectPanel({
     setMappingSaved(false);
   };
 
-  const embedSnippet = () => {
-    const origin = typeof window !== 'undefined' ? window.location.origin : 'https://your-domain.com';
-    const keyPlaceholder = plainKey || 'YOUR_API_KEY';
-    return `<!-- SwiftCampaign form integration -->
+  const snippetKey = () => {
+    const activeKeys = apiKeys.filter((k) => k.is_active);
+    const chosen = activeKeys.find((k) => String(k.id) === String(snippetKeyId)) || activeKeys[0] || null;
+    const filled = chosen && plainKey && String(chosen.id) === createdKeyId;
+    return { chosen, value: filled ? plainKey : 'YOUR_API_KEY', filled: Boolean(filled) };
+  };
+
+  const consentText = () => gdprSettings?.gdpr_consent_text || DEFAULT_CONSENT;
+  const privacyUrl = () => gdprSettings?.privacy_policy_url || '';
+
+  const embedConfig = () => `<!-- SwiftCampaign form -->
 <script>
 window.CampaignerConfig = {
-  apiKey: '${keyPlaceholder}',
-  apiUrl: '${origin}/api',
+  apiKey: '${snippetKey().value}',
+  apiUrl: '${publicApiBase}/api',
   formType: 'contact_form',
   requireConsent: true,
-  consentText: ${JSON.stringify(gdprSettings?.gdpr_consent_text || DEFAULT_CONSENT)},
-  privacyPolicyUrl: ${JSON.stringify(gdprSettings?.privacy_policy_url || '')},
+  consentText: ${JSON.stringify(consentText())},
+  privacyPolicyUrl: ${JSON.stringify(privacyUrl())},
   formSelector: 'form[data-campaigner-form]',
 };
 </script>
-<script src="${origin}/js/form-handler.js"></script>
+<script src="${publicApiBase}/js/form-handler.js"></script>`;
 
-<!-- Example form -->
+  const embedForm = () => `<!-- Example form -->
 <form data-campaigner-form>
   <input type="email" name="email" required placeholder="Email" />
   <input type="text" name="first_name" placeholder="First name" />
@@ -357,7 +380,8 @@ window.CampaignerConfig = {
   <label><input type="checkbox" name="gdpr_consent" data-campaigner-consent /> I consent to receive emails</label>
   <button type="submit">Subscribe</button>
 </form>`;
-  };
+
+  const embedSnippet = () => `${embedConfig()}\n\n${embedForm()}`;
 
   const copyText = (text) => {
     navigator.clipboard.writeText(text).catch(() => {});
@@ -455,8 +479,8 @@ window.CampaignerConfig = {
     <div>
       <h2 style={{ fontSize: 16, marginTop: 0 }}>Field mapping</h2>
       <p style={{ color: 'var(--text-muted)', fontSize: 13, marginBottom: 16 }}>
-        Only needed if your form or Zapier fields use non-standard names. Skip if you already use
-        {' '}<code>email</code>, <code>first_name</code>, etc.
+        Skip this if your fields are already named <code>email</code>, <code>first_name</code>, etc.
+        Otherwise enter your field name for each row (commas for aliases).
       </p>
 
       <div className="luxury-modal-field" style={{ marginBottom: 16 }}>
@@ -474,10 +498,6 @@ window.CampaignerConfig = {
         </select>
       </div>
 
-      <p style={{ color: 'var(--text-muted)', fontSize: 12, marginTop: 0, marginBottom: 12 }}>
-        For each SwiftCampaign field, enter the <code>name</code> attribute from your HTML form (or JSON key).
-        Leave blank if unused. Use commas for aliases (e.g. <code>email, user_email</code>).
-      </p>
 
       <div style={{ overflowX: 'auto' }}>
         <table className="camp-table" style={{ width: '100%', minWidth: 560 }}>
@@ -573,30 +593,131 @@ window.CampaignerConfig = {
     </div>
   );
 
-  const renderEmbedPanel = () => (
-    <div>
-      <h2 style={{ fontSize: 16, marginTop: 0 }}>Embed snippet</h2>
-      <p style={{ color: 'var(--text-muted)', fontSize: 13 }}>
-        Add this to your website. Generate an API key first and replace <code>YOUR_API_KEY</code> if needed
-        {plainKey ? ' (your new key is already filled in below).' : '.'}
-      </p>
-      <pre style={{ background: 'var(--bg-subtle)', padding: 12, borderRadius: 8, overflow: 'auto', fontSize: 12 }}>
-        {embedSnippet()}
-      </pre>
-      <button type="button" className="btn btn--secondary btn--sm" onClick={() => copyText(embedSnippet())}>
-        <FaCopy /> Copy snippet
-      </button>
-    </div>
-  );
+  const renderEmbedPanel = () => {
+    const sk = snippetKey();
+    const activeKeys = apiKeys.filter((k) => k.is_active);
+    const apiUrl = `${publicApiBase}/api`;
+    const lines = [
+      comment('<!-- SwiftCampaign form -->'),
+      <>{'<script>'}</>,
+      <>window.CampaignerConfig = {'{'}</>,
+      <>  {key('apiKey')}: {str(<>'{token(sk.value, !sk.filled)}'</>)},</>,
+      <>  {key('apiUrl')}: {str(<>'{token(apiUrl)}'</>)},</>,
+      <>  {key('formType')}: {str("'contact_form'")},</>,
+      <>  {key('requireConsent')}: true,</>,
+      <>  {key('consentText')}: {str(JSON.stringify(consentText()))},</>,
+      <>  {key('privacyPolicyUrl')}: {str(JSON.stringify(privacyUrl()))},</>,
+      <>  {key('formSelector')}: {str("'form[data-campaigner-form]'")},</>,
+      <>{'};'}</>,
+      <>{'</script>'}</>,
+      <>{'<script src='}{str(`"${publicApiBase}/js/form-handler.js"`)}{'></script>'}</>,
+    ];
+
+    return (
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+        <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 16, flexWrap: 'wrap' }}>
+          <div>
+            <h2 style={{ fontSize: 16, margin: 0 }}>Paste this before <code>&lt;/body&gt;</code></h2>
+            <p style={{ color: 'var(--text-muted)', fontSize: 13, margin: '4px 0 0' }}>
+              {sk.filled
+                ? 'Your key and address are already filled in.'
+                : activeKeys.length
+                  ? 'Replace the highlighted key with the one you saved in step 1 — keys are only shown once.'
+                  : 'Create a key in step 1 first, then replace the highlighted value.'}
+            </p>
+          </div>
+          <button type="button" className="btn btn--primary btn--sm" onClick={() => copyText(embedSnippet())}>
+            <FaCopy /> Copy snippet
+          </button>
+        </div>
+
+        <CodePanel
+          file="index.html"
+          lang="HTML"
+          lines={lines}
+          copyText={embedSnippet()}
+          onCopy={copyText}
+          controls={activeKeys.length > 0 ? (
+            <select
+              className="icode__select"
+              value={sk.chosen ? String(sk.chosen.id) : ''}
+              onChange={(e) => setSnippetKeyId(e.target.value)}
+              aria-label="API key used in the snippet"
+            >
+              {activeKeys.map((k) => (
+                <option key={k.id} value={k.id}>Key: {k.name} ({k.key_prefix}…)</option>
+              ))}
+            </select>
+          ) : (
+            <button type="button" className="icode__btn" onClick={() => goPath('form', 1)}>Create a key</button>
+          )}
+        />
+        {publicApiBase.includes('localhost') && (
+          <p style={{ fontSize: 13, color: 'var(--danger, #dc2626)', margin: 0 }}>
+            The address is local — a live website cannot reach it. Run <code>./start-project</code> so ngrok sets <code>PUBLIC_API_URL</code>, then refresh.
+          </p>
+        )}
+
+        <Details label="Example form markup & consent text">
+          <p style={{ color: 'var(--text-muted)', fontSize: 13, marginTop: 0 }}>
+            Any form with <code>data-campaigner-form</code> works; field names follow your mapping from step 2.
+            The consent checkbox is required while GDPR consent is enforced.
+          </p>
+          <CodePanel
+            file="form.html"
+            lang="HTML"
+            lines={embedForm().split('\n').map((l) => <>{l}</>)}
+            copyText={embedForm()}
+            onCopy={copyText}
+          />
+        </Details>
+      </div>
+    );
+  };
+
+  const ZAPIER_SAMPLE = `{
+  "email": "customer@example.com",
+  "first_name": "Ada",
+  "last_name": "Lovelace",
+  "subscribe": true,
+  "gdpr_consent": true,
+  "source": "shopify",
+  "tags": "vip, newsletter"
+}`;
 
   const renderZapierPanel = () => (
-    <div>
-      <h2 style={{ fontSize: 16, marginTop: 0 }}>Zapier &amp; webhooks</h2>
-      <p style={{ color: 'var(--text-muted)', fontSize: 14, lineHeight: 1.6 }}>
-        Use <strong>Webhooks by Zapier</strong> (or Make / n8n) to create or update contacts from Shopify,
-        WooCommerce, Typeform, and other apps. POST JSON to the endpoint below with a workspace API key.
-      </p>
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+      <div>
+        <h2 style={{ fontSize: 16, margin: 0 }}>In your Zap, add a <strong>Webhooks → POST</strong> step</h2>
+        <p style={{ color: 'var(--text-muted)', fontSize: 13, margin: '4px 0 0' }}>Three settings. Everything else is optional.</p>
+      </div>
 
+      <div className="ikv">
+        <span className="ikv__k">URL</span>
+        <span><code>{publicContactsUrl}</code> <button type="button" className="btn btn--ghost btn--sm" onClick={() => copyText(publicContactsUrl)} title="Copy URL"><FaCopy /></button></span>
+        <span className="ikv__k">Header</span>
+        <code>Authorization: Bearer {plainKey ? <span className="tok">{plainKey}</span> : <span className="tok tok--warn">YOUR_FULL_KEY</span>}</code>
+        <span className="ikv__k">Body</span>
+        <span style={{ color: 'var(--text-muted)' }}>JSON — map only the keys below</span>
+      </div>
+      {publicContactsUrl.includes('localhost') && (
+        <p style={{ fontSize: 13, color: 'var(--danger, #dc2626)', margin: 0 }}>
+          This is a local URL — Zapier cannot reach it. Run <code>./start-project</code> so ngrok sets <code>PUBLIC_API_URL</code>, then refresh.
+        </p>
+      )}
+
+      <CodePanel
+        file="body.json"
+        lang="JSON"
+        lines={ZAPIER_SAMPLE.split('\n').map((l) => {
+          const m = l.match(/^(\s*)"([^"]+)":\s*(.*)$/);
+          return m ? <>{m[1]}{key(`"${m[2]}"`)}: {str(m[3])}</> : <>{l}</>;
+        })}
+        copyText={ZAPIER_SAMPLE}
+        onCopy={copyText}
+      />
+
+      <Details label="Shopify field names, headers, purchase webhooks & responses">
       <div
         style={{
           background: 'rgba(245, 158, 11, 0.08)',
@@ -618,25 +739,6 @@ window.CampaignerConfig = {
         </ul>
       </div>
 
-      {plainKey && (
-        <div style={{ background: 'var(--bg-surface)', border: '1px solid var(--border)', borderRadius: 8, padding: 12, marginBottom: 16 }}>
-          <strong>Your API key (copy if you still need it):</strong>
-          <code style={{ display: 'block', marginTop: 8, wordBreak: 'break-all' }}>{plainKey}</code>
-        </div>
-      )}
-
-      <h3 style={{ fontSize: 14, marginBottom: 8 }}>Endpoint</h3>
-      <div style={{ background: 'var(--bg-surface)', border: '1px solid var(--border)', borderRadius: 8, padding: 12, marginBottom: 16 }}>
-        <code style={{ display: 'block', wordBreak: 'break-all', marginBottom: 8 }}>{publicContactsUrl}</code>
-        <button type="button" className="btn btn--secondary btn--sm" onClick={() => copyText(publicContactsUrl)}>
-          <FaCopy /> Copy URL
-        </button>
-      </div>
-      {publicContactsUrl.includes('localhost') && (
-        <p style={{ fontSize: 13, color: 'var(--danger, #dc2626)', marginTop: 0 }}>
-          This looks like a local URL — Zapier cannot reach localhost. Run <code>./start-project</code> so ngrok sets <code>PUBLIC_API_URL</code>, then refresh this page.
-        </p>
-      )}
 
       <h3 style={{ fontSize: 14, marginBottom: 8 }}>Headers (required)</h3>
       <p style={{ color: 'var(--text-muted)', fontSize: 13, marginTop: 0 }}>
@@ -797,6 +899,7 @@ window.CampaignerConfig = {
       >
         <FaCopy /> Copy sample
       </button>
+      </Details>
     </div>
   );
 
@@ -856,57 +959,40 @@ window.CampaignerConfig = {
 
     const local = mcpUrl.includes('localhost') || mcpUrl.includes('127.0.0.1');
     return (
-      <div>
-        <h2 style={{ fontSize: 16, marginTop: 0 }}>Add SwiftCampaign to your AI app</h2>
-        <p style={{ color: 'var(--text-muted)', fontSize: 14, lineHeight: 1.6 }}>
-          SwiftCampaign speaks the <strong>Model Context Protocol</strong>. Paste this server address into any
-          MCP-capable app and it can list your contacts, read campaign reports, add subscribers and draft
-          campaigns on your behalf.
-        </p>
-
-        <h3 style={{ fontSize: 14, marginBottom: 8 }}>Server address</h3>
-        <div style={{ background: 'var(--bg-surface)', border: '1px solid var(--border)', borderRadius: 8, padding: 12, marginBottom: 16 }}>
-          <code style={{ display: 'block', wordBreak: 'break-all', marginBottom: 8 }}>{mcpUrl}</code>
-          <button type="button" className="btn btn--secondary btn--sm" onClick={() => copyText(mcpUrl)}>
-            <FaCopy /> Copy address
-          </button>
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+        <div>
+          <h2 style={{ fontSize: 16, margin: 0 }}>Server address</h2>
+          <p style={{ color: 'var(--text-muted)', fontSize: 13, margin: '4px 0 0' }}>Add it as a custom connector — no client ID or secret needed.</p>
+        </div>
+        <div className="iaddr">
+          <FaGlobe style={{ color: 'var(--text-muted)', flexShrink: 0 }} />
+          <code>{mcpUrl}</code>
+          <button type="button" className="icode__btn" onClick={() => copyText(mcpUrl)}><FaCopy /> Copy</button>
         </div>
         {local && (
-          <p style={{ fontSize: 13, color: 'var(--danger, #dc2626)', marginTop: 0 }}>
+          <p style={{ fontSize: 13, color: 'var(--danger, #dc2626)', margin: 0 }}>
             This is a local address — hosted AI apps cannot reach it. Run <code>./start-project</code> so ngrok
             sets <code>PUBLIC_API_URL</code>, then refresh this page.
           </p>
         )}
-
-        <h3 style={{ fontSize: 14, marginBottom: 8 }}>Where to paste it</h3>
-        <div style={{ background: 'var(--bg-surface)', border: '1px solid var(--border)', borderRadius: 8, padding: 12, marginBottom: 16 }}>
-          <table className="camp-table" style={{ width: '100%', margin: 0 }}>
-            <thead>
-              <tr>
-                <th style={{ width: '32%' }}>App</th>
-                <th>Steps</th>
-              </tr>
-            </thead>
+        <div className="ichips">
+          <span className="ichip">Claude · Settings → Connectors</span>
+          <span className="ichip">ChatGPT · Settings → Connectors</span>
+          <span className="ichip">Cursor / VS Code · MCP → http</span>
+        </div>
+        <Details label="Step-by-step for each app & example questions">
+          <table className="camp-table" style={{ width: '100%', margin: '0 0 12px' }}>
             <tbody>
-              <tr>
-                <td>Claude (web / desktop)</td>
-                <td>Settings → Connectors → <strong>Add custom connector</strong> → paste the address. No client ID is needed.</td>
-              </tr>
-              <tr>
-                <td>ChatGPT</td>
-                <td>Settings → Connectors → <strong>Create</strong> → MCP server URL → paste the address, authentication <strong>OAuth</strong>.</td>
-              </tr>
-              <tr>
-                <td>Cursor / VS Code</td>
-                <td>Add an MCP server of type <strong>http</strong> with this URL; the editor opens the sign-in page on first use.</td>
-              </tr>
+              <tr><td>Claude (web / desktop)</td><td>Settings → Connectors → <strong>Add custom connector</strong> → paste the address.</td></tr>
+              <tr><td>ChatGPT</td><td>Settings → Connectors → <strong>Create</strong> → MCP server URL → paste the address, authentication <strong>OAuth</strong>.</td></tr>
+              <tr><td>Cursor / VS Code</td><td>Add an MCP server of type <strong>http</strong> with this URL; the editor opens the sign-in page on first use.</td></tr>
             </tbody>
           </table>
-        </div>
-        <p style={{ fontSize: 13, color: 'var(--text-muted)', marginTop: 0 }}>
-          Ask things like <em>"how did last week's campaign do?"</em>, <em>"add jane@example.com with the tag Webinar"</em>,
-          or <em>"draft a campaign announcing the spring sale"</em>.
-        </p>
+          <p style={{ fontSize: 13, color: 'var(--text-muted)', margin: 0 }}>
+            Ask things like <em>“how did last week's campaign do?”</em>, <em>“add jane@example.com with the tag Webinar”</em>,
+            or <em>“draft a campaign announcing the spring sale”</em>.
+          </p>
+        </Details>
       </div>
     );
   };
@@ -954,15 +1040,6 @@ window.CampaignerConfig = {
       <div>
         {error && <div className="camp-alert camp-alert--error" style={{ marginBottom: 12 }}>{error}</div>}
 
-        <button
-          type="button"
-          className="btn btn--ghost btn--sm"
-          onClick={goHub}
-          style={{ marginBottom: 12, paddingLeft: 0 }}
-        >
-          <FaArrowLeft style={{ marginRight: 6 }} /> All connection options
-        </button>
-
         <div className="camp-card-full" style={{ marginBottom: 16 }}>
           <div style={{ fontSize: 12, color: 'var(--text-muted)', marginBottom: 6, textTransform: 'uppercase', letterSpacing: '0.04em' }}>
             {pathDef.label}
@@ -988,15 +1065,21 @@ window.CampaignerConfig = {
             })}
           </div>
 
-          {connectPath === 'ai' && renderAiPanel()}
-          {connectPath !== 'ai' && connectStep === 1 && renderKeysPanel({
-            intro: connectPath === 'form'
-              ? 'Each website form connection uses an API key. Copy the full key once — it is only shown at creation.'
-              : 'Zapier and custom webhooks authenticate with an API key. Copy the full key once — it is only shown at creation.',
-          })}
-          {connectStep === 2 && renderMappingPanel()}
-          {connectStep === 3 && connectPath === 'form' && renderEmbedPanel()}
-          {connectStep === 3 && connectPath === 'zapier' && renderZapierPanel()}
+          {/* The AI path owns its own steps end to end. Branching once (rather
+              than adding a !== 'ai' guard per line) keeps the API-key/mapping
+              steps, which only apply to form and Zapier, from leaking into it. */}
+          {connectPath === 'ai' ? renderAiPanel() : (
+            <>
+              {connectStep === 1 && renderKeysPanel({
+                intro: connectPath === 'form'
+                  ? 'Each website form connection uses an API key. Copy the full key once — it is only shown at creation.'
+                  : 'Zapier and custom webhooks authenticate with an API key. Copy the full key once — it is only shown at creation.',
+              })}
+              {connectStep === 2 && renderMappingPanel()}
+              {connectStep === 3 && connectPath === 'form' && renderEmbedPanel()}
+              {connectStep === 3 && connectPath === 'zapier' && renderZapierPanel()}
+            </>
+          )}
 
           {renderWizardNav()}
         </div>
