@@ -3,7 +3,7 @@ import { API_BASE } from '../config';
 import axios from 'axios';
 import { useParams, useNavigate } from 'react-router-dom';
 import { FiX } from 'react-icons/fi';
-import Layout from '../components/Layout';
+import Layout, { useDashboardChrome } from '../components/Layout';
 import SendingDomainBanner from '../components/SendingDomainBanner';
 import EasyEmailEditor from '../components/EasyEmailEditor';
 import ImportHtmlModal from '../components/ImportHtmlModal';
@@ -107,6 +107,7 @@ export default function NewsletterEditor() {
   const [status, setStatus] = useState('active');
 
   const [sendingStatus, setSendingStatus] = useState(null);
+  useDashboardChrome(editorMode); // keep dashboard modal styling in full-screen editor mode
   const fromEmailManual = useRef(false);
 
   const token = () => localStorage.getItem('token');

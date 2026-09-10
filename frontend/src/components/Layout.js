@@ -30,6 +30,33 @@ import '../styles/adminlte-compat.css';
 
 const BODY_BASE = ['layout-fixed', 'sidebar-expand-lg', 'bg-body-tertiary', 'sidebar-mini'];
 
+/**
+ * Keeps the dashboard body classes and Bootstrap theme attribute applied while
+ * `active` is true. Full-screen editors unmount <Layout>, which would otherwise
+ * strip them and make dashboard modals fall back to the public glass style.
+ */
+export function useDashboardChrome(active) {
+  const { theme } = useTheme();
+
+  useEffect(() => {
+    if (!active) return undefined;
+    const body = document.body;
+    const html = document.documentElement;
+    BODY_BASE.forEach((c) => body.classList.add(c));
+    return () => {
+      BODY_BASE.forEach((c) => body.classList.remove(c));
+      html.removeAttribute('data-bs-theme');
+      html.style.colorScheme = '';
+    };
+  }, [active]);
+
+  useEffect(() => {
+    if (!active) return;
+    document.documentElement.setAttribute('data-bs-theme', theme);
+    document.documentElement.style.colorScheme = theme;
+  }, [active, theme]);
+}
+
 const Layout = ({ children, title }) => {
   const navigate = useNavigate();
   const location = useLocation();

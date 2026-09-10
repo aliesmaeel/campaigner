@@ -13,6 +13,7 @@ use App\Support\EmailHtml;
 use App\Support\ReportPeriod;
 use App\Support\SegmentRuleEvaluator;
 use App\Support\WorkspaceSending;
+use App\Services\CampaignDesignPdfService;
 use App\Services\CampaignEngagementService;
 use App\Services\EngagementReportPdfService;
 use Illuminate\Http\Request;
@@ -433,6 +434,29 @@ class CampaignController extends Controller
                 'name'  => CampaignMail::mergeTags($contact)['{{name}}'],
             ],
         ]);
+    }
+
+    /**
+     * Download the design as a PDF (no merge-tag substitution — this is the raw design).
+     * GET renders the saved design; POST with `html` renders the editor's current, unsaved design.
+     */
+    public function designPdf(Request $request, Workspace $workspace, Campaign $campaign, CampaignDesignPdfService $pdf): Response
+    {
+        $this->authorizeCampaignList($workspace);
+        $this->authorizeCampaign($workspace, $campaign);
+
+        $html = $request->isMethod('post')
+            ? (string) $request->validate(['html' => ['required', 'string', 'max:2000000']])['html']
+            : (string) $campaign->content_html;
+
+        if (trim($html) === '') {
+            return response()->json(['message' => 'Campaign has no content. Please design your email first.'], 422);
+        }
+
+        return $pdf->download(
+            $html,
+            $pdf->filenameFor($campaign->name ?: 'campaign-'.$campaign->id),
+        );
     }
 
     /** Eligible recipient count for the Review step (active/subscribed/suppression-aware). */
