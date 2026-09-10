@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useCallback, useRef, useMemo } from 'react';
 import { API_BASE as API } from '../config';
 import axios from 'axios';
-import { formatDate } from '../utils/dates';
+import DeliverabilityTrendChart from './DeliverabilityTrendChart';
 
 const RANGES = [
   { id: '1h', label: '1 hour' },
@@ -328,14 +328,6 @@ function BounceBreakdownSection({
   );
 }
 
-function formatTs(iso, range) {
-  const d = new Date(iso);
-  if (range === '1h' || range === '3h' || range === '12h' || range === '1d') {
-    return d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-  }
-  return formatDate(d, { month: 'short', day: 'numeric' });
-}
-
 function healthColor(metric) {
   if (!metric.threshold || !RATE_METRICS.has(metric.id)) return undefined;
   const v = metric.summary.value;
@@ -344,46 +336,6 @@ function healthColor(metric) {
   return '#16a34a';
 }
 
-function BarChart({ metric, range }) {
-  const points = metric.datapoints || [];
-  if (points.length === 0) {
-    return <p style={{ color: 'var(--text-muted)', fontSize: 13 }}>No data in this range.</p>;
-  }
-
-  const max = Math.max(...points.map(p => p.value), 0.0001);
-
-  return (
-    <div style={{ marginTop: 12 }}>
-      <div style={{ fontSize: 13, fontWeight: 600, marginBottom: 8 }}>{metric.name}</div>
-      <div style={{ display: 'flex', alignItems: 'flex-end', gap: 4, height: 120, overflowX: 'auto', paddingBottom: 4 }}>
-        {points.map((p) => {
-          const h = Math.max(4, Math.round((p.value / max) * 100));
-          const label = RATE_METRICS.has(metric.id)
-            ? `${(p.value * 100).toFixed(2)}%`
-            : String(Math.round(p.value));
-          return (
-            <div
-              key={p.timestamp}
-              title={`${new Date(p.timestamp).toLocaleString()} — ${label}`}
-              style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', minWidth: 28 }}
-            >
-              <div style={{
-                width: 20,
-                height: `${h}%`,
-                minHeight: 4,
-                background: 'var(--accent, #2563EB)',
-                borderRadius: 4,
-              }} />
-              <div style={{ fontSize: 9, color: 'var(--text-muted)', marginTop: 4, whiteSpace: 'nowrap' }}>
-                {formatTs(p.timestamp, range)}
-              </div>
-            </div>
-          );
-        })}
-      </div>
-    </div>
-  );
-}
 
 function SoftBounceSettingsCard({ auth }) {
   const [form, setForm] = useState({ threshold: 2, window_days: 14, cooldown_days: 7 });
@@ -508,6 +460,42 @@ function SoftBounceSettingsCard({ auth }) {
           → cool-down <strong className="text-body">{form.cooldown_days}</strong> day(s).
         </p>
       )}
+    </div>
+  );
+}
+
+function SesSuppressionSyncCard({ auth }) {
+  const [syncing, setSyncing] = useState(false);
+  const [error, setError] = useState('');
+  const [success, setSuccess] = useState('');
+
+  const sync = async () => {
+    setSyncing(true);
+    setError('');
+    setSuccess('');
+    try {
+      const r = await axios.post(`${API}/admin/deliverability/sync-ses-suppressions`, {}, auth());
+      setSuccess(r.data.message || 'Synced');
+    } catch (err) {
+      setError(err.response?.data?.message || 'Failed to sync the SES suppression list');
+    } finally {
+      setSyncing(false);
+    }
+  };
+
+  return (
+    <div className="camp-card camp-card--full mb-4">
+      <h3 className="camp-card__title" style={{ marginTop: 0 }}>SES account suppression list</h3>
+      <p className="text-body-secondary mb-3" style={{ fontSize: 13, lineHeight: 1.5, maxWidth: '42rem' }}>
+        SES silently drops sends to addresses on your AWS account&apos;s suppression list. Syncing imports them into
+        the app&apos;s suppressions and deactivates matching contacts, so campaigns skip them before sending.
+        Runs daily at 23:00 UTC; use Sync now after changing the list in AWS.
+      </p>
+      <button type="button" className="btn btn--primary" disabled={syncing} onClick={sync}>
+        {syncing ? 'Syncing…' : 'Sync now'}
+      </button>
+      {error && <div className="camp-alert camp-alert--error mt-3 mb-0">{error}</div>}
+      {success && <div className="camp-alert camp-alert--success mt-3 mb-0">{success}</div>}
     </div>
   );
 }
@@ -640,6 +628,7 @@ export default function AdminDeliverabilityPanel({ users, workspaces, auth }) {
 
   return (
     <div>
+      <SesSuppressionSyncCard auth={auth} />
       <SoftBounceSettingsCard auth={auth} />
       <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center', marginBottom: 16 }}>
         <div style={{ display: 'flex', gap: 4 }}>
@@ -760,9 +749,17 @@ export default function AdminDeliverabilityPanel({ users, workspaces, auth }) {
             onSuppressedFilterChange={setSuppressedFilter}
           />
 
-          <div className="camp-card" style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
+          <div className="dlv-charts" style={{ opacity: loading ? 0.6 : 1 }}>
             {chartMetrics.map(m => (
-              <BarChart key={m.id} metric={m} range={range} />
+              <DeliverabilityTrendChart
+                key={m.id}
+                metric={m}
+                period={data.period}
+                isRate={RATE_METRICS.has(m.id)}
+                statistic={data.statistic}
+                start={data.start}
+                end={data.end}
+              />
             ))}
           </div>
         </>

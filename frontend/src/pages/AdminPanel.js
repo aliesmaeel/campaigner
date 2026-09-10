@@ -3,9 +3,10 @@ import { createPortal } from 'react-dom';
 import { useParams, useNavigate } from 'react-router-dom';
 import { API_BASE as API } from '../config';
 import axios from 'axios';
-import { FaBuilding, FaUserShield, FaArrowLeft, FaPen, FaKey, FaCreditCard, FaTrash, FaSync, FaTasks, FaExternalLinkAlt, FaRedo, FaChartBar, FaFlask, FaEnvelopeOpenText, FaUndo, FaEllipsisV, FaFileInvoiceDollar, FaAws, FaExchangeAlt, FaFileAlt, FaEnvelope, FaSearch, FaUsers, FaHeartbeat, FaSlidersH } from 'react-icons/fa';
+import { FaBuilding, FaUserShield, FaArrowLeft, FaPen, FaKey, FaCreditCard, FaTrash, FaSync, FaTasks, FaExternalLinkAlt, FaRedo, FaChartBar, FaFlask, FaEnvelopeOpenText, FaUndo, FaEllipsisV, FaFileInvoiceDollar, FaAws, FaExchangeAlt, FaFileAlt, FaEnvelope, FaSearch, FaUsers, FaHeartbeat, FaSlidersH, FaBan } from 'react-icons/fa';
 import Layout from '../components/Layout';
 import AdminDeliverabilityPanel from '../components/AdminDeliverabilityPanel';
+import AdminSuppressionsPanel from '../components/AdminSuppressionsPanel';
 import AdminSimulatorContactsPanel from '../components/AdminSimulatorContactsPanel';
 import AdminContactTransferPanel from '../components/AdminContactTransferPanel';
 import AdminContactMessagesPanel from '../components/AdminContactMessagesPanel';
@@ -18,7 +19,7 @@ import AdminQueueTuningPanel from '../components/AdminQueueTuningPanel';
 import { formatDate } from '../utils/dates';
 
 const SECTION_TABS = {
-  operations: ['workspaces', 'admins', 'contact-transfer', 'deliverability', 'email-usage', 'resubscribes', 'simulator'],
+  operations: ['workspaces', 'admins', 'contact-transfer', 'deliverability', 'suppressions', 'email-usage', 'resubscribes', 'simulator'],
   monitoring: ['queue', 'queue-tuning', 'horizon', 'pulse'],
   contacts: ['contact', 'proposal'],
   billing: ['plans', 'subscriptions', 'overage', 'aws-costs'],
@@ -36,6 +37,7 @@ const TAB_META = {
   horizon: { label: 'Horizon', icon: FaExternalLinkAlt },
   pulse: { label: 'Pulse', icon: FaHeartbeat },
   deliverability: { label: 'Deliverability', icon: FaChartBar },
+  suppressions: { label: 'Suppressions', icon: FaBan },
   'email-usage': { label: 'Email usage', icon: FaEnvelopeOpenText },
   resubscribes: { label: 'Resubscribes', icon: FaUndo },
   simulator: { label: 'Simulator', icon: FaFlask },
@@ -1277,6 +1279,10 @@ const AdminPanel = () => {
 
       {tab === 'deliverability' && (
         <AdminDeliverabilityPanel users={users} workspaces={workspaces} auth={auth} />
+      )}
+
+      {tab === 'suppressions' && (
+        <AdminSuppressionsPanel auth={auth} />
       )}
 
       {tab === 'email-usage' && (

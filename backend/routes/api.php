@@ -210,6 +210,8 @@ Route::middleware(['auth:sanctum', 'set.demo.context', 'demo.readonly'])->group(
         Route::get('/deliverability/soft-bounce-settings', [AdminDeliverabilityController::class, 'softBounceSettings']);
         Route::put('/deliverability/soft-bounce-settings', [AdminDeliverabilityController::class, 'updateSoftBounceSettings']);
         Route::post('/deliverability/suppress-email', [AdminDeliverabilityController::class, 'suppressEmail']);
+        Route::get('/deliverability/suppressions', [AdminDeliverabilityController::class, 'suppressions']);
+        Route::post('/deliverability/sync-ses-suppressions', [AdminDeliverabilityController::class, 'syncSesSuppressions']);
 
         // SES daily (rolling 24h) sending usage
         Route::get('/email-usage', [\App\Http\Controllers\AdminEmailUsageController::class, 'index']);
