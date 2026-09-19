@@ -58,6 +58,10 @@
             margin: 0 0 24px;
             font-size: 1.05em;
         }
+        /* Imported markup. Its own <style> rules are scoped to .lp-html-<block id>. */
+        .lp-html { margin: 0 0 24px; }
+        .lp-html img, .lp-html video, .lp-html iframe, .lp-html svg { max-width: 100%; }
+        .lp-html-bleed { margin-left: calc(50% - 50vw); margin-right: calc(50% - 50vw); }
         .lp-image { margin: 0 0 24px; text-align: center; }
         .lp-image img { width: 100%; max-width: 100%; height: auto; border-radius: 8px; }
         .lp-btn, .lp-form button {

@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { htmlBlockScope, sanitizeBlockHtml } from './htmlBlock';
 
 const BLOCK_STYLES = {
   wrap: {
@@ -412,6 +413,15 @@ export function LandingBlock({ block, theme, formSettings = {}, first = false, m
         return <div style={{ ...BLOCK_STYLES.text, whiteSpace: 'normal' }} className="lp-rich" dangerouslySetInnerHTML={{ __html: sanitizeRich(block.body) }} />;
       }
       return <div style={BLOCK_STYLES.text}>{block.body || ''}</div>;
+
+    case 'html': {
+      // Imported markup keeps its own styles; they are scoped to this block so
+      // they cannot escape into the rest of the page or the editor chrome.
+      const scope = htmlBlockScope(block);
+      const markup = sanitizeBlockHtml(block.html, scope);
+      if (!markup) return <div style={BLOCK_STYLES.placeholder}>HTML — paste or upload markup in the panel</div>;
+      return <div className={`lp-html ${scope.slice(1)}`} dangerouslySetInnerHTML={{ __html: markup }} />;
+    }
 
     case 'image':
       if (!block.url) return <div style={BLOCK_STYLES.placeholder}>Image — pick a file or paste a URL in the panel</div>;
@@ -896,6 +906,7 @@ export const BLOCK_TYPES = [
   { type: 'swiper', label: 'Swiper', group: 'Media', keywords: 'carousel slider slides' },
   { type: 'gallery', label: 'Gallery', group: 'Media', keywords: 'images grid photos' },
 
+  { type: 'html', label: 'HTML', group: 'Layout', keywords: 'code embed markup import snippet raw custom' },
   { type: 'container', label: 'Container', group: 'Layout', keywords: 'section box columns group' },
   { type: 'popup', label: 'Popup', group: 'Convert', keywords: 'modal dialog lightbox overlay exit intent' },
   { type: 'divider', label: 'Divider', group: 'Layout', keywords: 'line separator rule' },
@@ -922,6 +933,8 @@ export function newBlock(type) {
       };
     case 'text':
       return { id, type: 'text', body: 'Add your copy here.' };
+    case 'html':
+      return { id, type: 'html', html: '', full_width: false };
     case 'image':
       return { id, type: 'image', url: '', alt: '', width: null };
     case 'button':

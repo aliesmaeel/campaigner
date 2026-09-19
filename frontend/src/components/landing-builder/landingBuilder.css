@@ -130,6 +130,19 @@
 .lp-rich ul, .lp-rich ol { margin: 0 0 10px; padding-left: 1.3em; }
 .lp-rich li { margin-bottom: 6px; }
 .lp-rich a { color: inherit; text-decoration: underline; }
+
+/* Imported markup on the canvas. Its own rules are scoped to .lp-html-<block id>. */
+.lp-html { margin: 0 0 20px; }
+.lp-html img, .lp-html video, .lp-html iframe, .lp-html svg { max-width: 100%; }
+
+/* HTML source box in the properties panel */
+textarea.lpb-code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12px; line-height: 1.5; white-space: pre; overflow-wrap: normal; overflow-x: auto; }
+
+/* What an HTML import is about to produce */
+.lpb-import__report { border: 1px solid #e5e6eb; border-radius: 6px; padding: 12px; margin-bottom: 14px; background: #f7f8fa; font-size: 13px; color: #1d2129; }
+.lpb-import__counts { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.lpb-import__chip { border: 1px solid #e5e6eb; border-radius: 999px; padding: 2px 10px; background: #fff; font-size: 12px; color: #4e5969; }
+.lpb-import__note { margin: 8px 0 0; font-size: 12px; line-height: 1.45; color: #b45309; }
 /* Popup block on the canvas */
 .lpb-block--popup { outline: 1px dashed rgba(24,144,255,0.35); outline-offset: -1px; }
 .lpb-popup { padding: 8px 0 4px; text-align: center; }

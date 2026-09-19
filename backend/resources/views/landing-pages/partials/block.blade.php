@@ -27,6 +27,14 @@
         @else
             <div class="lp-text">{{ $block['body'] ?? '' }}</div>
         @endif
+    @elseif($type === 'html')
+        @php
+            $scope = \App\Support\LandingPageHtml::scopeClass($block);
+            $htmlBody = \App\Support\LandingPageHtml::sanitize($block['html'] ?? '', $scope);
+        @endphp
+        @if($htmlBody !== '')
+            <div class="lp-html {{ ltrim($scope, '.') }}{{ !empty($block['full_width']) ? ' lp-html-bleed' : '' }}">{!! $htmlBody !!}</div>
+        @endif
     @elseif($type === 'image')
         @if(!empty($block['url']))
             <div class="lp-image">

@@ -113,7 +113,8 @@ export default function BuilderCanvas({
     if (draggingId === block.id) cls.push('lpb-block--dragging');
     const hidden = blockHiddenOn(block, mobile);
     if (hidden) cls.push('lpb-block--hidden');
-    if (parentId === null && FULL_BLEED_TYPES.includes(block.type)) cls.push('lpb-block--bleed');
+    const bleed = FULL_BLEED_TYPES.includes(block.type) || (block.type === 'html' && block.full_width);
+    if (parentId === null && bleed) cls.push('lpb-block--bleed');
     if (parentId === null && block.type === 'header') cls.push(i === 0 ? 'lpb-block--header-first' : 'lpb-block--header');
     if (isContainer(block)) cls.push('lpb-block--container');
     if (isPopup(block)) cls.push('lpb-block--popup');

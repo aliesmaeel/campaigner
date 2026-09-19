@@ -11,14 +11,14 @@ class LandingPageBlocks
     public const TYPES = [
         'header', 'hero', 'text', 'image', 'button', 'form', 'video', 'features',
         'testimonial', 'swiper', 'list', 'divider', 'spacer', 'footer', 'copyright', 'container',
-        'accordion', 'stats', 'logos', 'pricing', 'cta', 'gallery', 'popup',
+        'accordion', 'stats', 'logos', 'pricing', 'cta', 'gallery', 'popup', 'html',
     ];
 
     /** Types that may be nested inside a container (one level deep, no full-bleed blocks). */
     public const CHILD_TYPES = [
         'hero', 'text', 'image', 'button', 'form', 'video', 'features',
         'testimonial', 'swiper', 'list', 'divider', 'spacer',
-        'accordion', 'stats', 'logos', 'pricing', 'cta', 'gallery',
+        'accordion', 'stats', 'logos', 'pricing', 'cta', 'gallery', 'html',
     ];
 
     /**
@@ -57,6 +57,9 @@ class LandingPageBlocks
             'blocks.*.gap' => 'nullable|integer|min:0|max:80',
             // text
             'blocks.*.format' => 'nullable|string|in:plain,rich',
+            // raw html
+            'blocks.*.html' => 'nullable|string|max:120000',
+            'blocks.*.full_width' => 'nullable|boolean',
             // accordion
             'blocks.*.faqs' => 'nullable|array|max:20',
             'blocks.*.faqs.*.q' => 'nullable|string|max:300',

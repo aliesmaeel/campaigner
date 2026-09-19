@@ -27,6 +27,10 @@ export function blockSummary(b) {
     case 'pricing': return b.heading || `${(b.plans || []).length} plans`;
     case 'cta': return b.heading || '';
     case 'gallery': return `${(b.images || []).length} images`;
+    case 'html': {
+      const tag = (b.html || '').match(/<([a-z][\w-]*)/i);
+      return b.html ? `<${(tag ? tag[1] : 'html').toLowerCase()}> · ${(b.html || '').length} chars` : 'empty';
+    }
     default: return '';
   }
 }

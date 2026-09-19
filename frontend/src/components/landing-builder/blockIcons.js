@@ -25,6 +25,7 @@ export const BLOCK_ICONS = {
   container: <svg {...P}><rect x="3" y="3" width="18" height="18" rx="2" strokeDasharray="3 2" /><rect x="7" y="7" width="10" height="10" rx="1" /></svg>,
   footer: <svg {...P}><rect x="3" y="4" width="18" height="16" rx="2" /><path d="M3 15h18M7 17.5h3" /></svg>,
   copyright: <svg {...P}><circle cx="12" cy="12" r="9" /><path d="M14.5 9.5a3.5 3.5 0 100 5" /></svg>,
+  html: <svg {...P}><path d="M8.5 8.5L5 12l3.5 3.5M15.5 8.5L19 12l-3.5 3.5M13.5 5l-3 14" /></svg>,
   list: <svg {...P}><path d="M9 6h11M9 12h11M9 18h11" /><circle cx="4.5" cy="6" r="1" /><circle cx="4.5" cy="12" r="1" /><circle cx="4.5" cy="18" r="1" /></svg>,
 };
 

@@ -1,5 +1,7 @@
-import React, { useRef, useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import { UI_ICONS } from './blockIcons';
+import { htmlBlockFragment, inspectHtml } from '../htmlBlock';
+import { compileMjml, looksLikeMjml } from './htmlImport';
 import { testimonialItems } from '../LandingPagePreview';
 import LinkField from './LinkField';
 import RichTextEditor from './RichTextEditor';
@@ -231,6 +233,98 @@ const FORM_FIELDS = [
   ['collect_business_type', 'Business type'],
   ['collect_notes', 'Note'],
 ];
+
+/** Longest markup one HTML block may hold; mirrors the backend rule. */
+const HTML_MAX = 120000;
+
+/**
+ * Editor for a raw HTML block. Whatever is pasted is kept as typed; what the
+ * publisher will strip out is called out here rather than discovered later.
+ */
+function HtmlEditor({ block, set, readOnly }) {
+  const fileRef = useRef(null);
+  const [fileError, setFileError] = useState('');
+  const [compiling, setCompiling] = useState(false);
+  const html = block.html || '';
+  const mjml = looksLikeMjml(html);
+  const report = useMemo(() => (mjml ? { scripts: 0, stylesheets: [], embeds: 0, handlers: 0 } : inspectHtml(html)), [html, mjml]);
+
+  // A block stores HTML, so MJML is compiled into the field rather than kept as source.
+  const toHtml = () => {
+    setCompiling(true);
+    setFileError('');
+    compileMjml(html)
+      .then(({ html: out }) => set({ html: htmlBlockFragment(out) }, 'html'))
+      .catch((e) => setFileError(e?.message || 'That MJML could not be compiled.'))
+      .finally(() => setCompiling(false));
+  };
+  const stripped = [
+    report.scripts && `${report.scripts} <script> tag${report.scripts > 1 ? 's' : ''}`,
+    report.handlers && `${report.handlers} inline event handler${report.handlers > 1 ? 's' : ''}`,
+    report.embeds && `${report.embeds} <object>/<embed> tag${report.embeds > 1 ? 's' : ''}`,
+  ].filter(Boolean);
+
+  const load = (file) => {
+    const reader = new FileReader();
+    reader.onload = () => {
+      const text = String(reader.result || '');
+      // A whole document is reduced to its <style> tags and body, which is what a block can hold.
+      // MJML is left as it came so the compile button can pick it up.
+      set({ html: looksLikeMjml(text) ? text : htmlBlockFragment(text) }, 'html');
+      setFileError('');
+    };
+    reader.onerror = () => setFileError('Could not read that file.');
+    reader.readAsText(file);
+  };
+
+  return (
+    <>
+      <div className="lpb-field">
+        <span>HTML</span>
+        <textarea
+          className="lpb-input lpb-code"
+          rows={16}
+          disabled={readOnly}
+          spellCheck={false}
+          value={html}
+          placeholder={'<section class="promo">\n  <h2>Your section</h2>\n</section>\n\n<style>\n  .promo { padding: 40px; }\n</style>'}
+          onChange={(e) => set({ html: e.target.value }, 'html')}
+        />
+        <span className="lpb-help">
+          {html.length.toLocaleString()} / {HTML_MAX.toLocaleString()} characters.
+          {' '}Tags, classes and inline styles are kept. A <code>&lt;style&gt;</code> tag works and is scoped to this block, so its rules cannot touch the rest of the page.
+        </span>
+      </div>
+
+      <div className="lpb-row">
+        <button type="button" className="lpb-btn-sm" disabled={readOnly} onClick={() => fileRef.current?.click()}>Upload file</button>
+        {mjml ? <button type="button" className="lpb-btn-sm" disabled={readOnly || compiling} onClick={toHtml}>{compiling ? 'Compiling…' : 'Compile MJML → HTML'}</button> : null}
+        {html ? <button type="button" className="lpb-btn-sm lpb-btn-sm--danger" disabled={readOnly} onClick={() => set({ html: '' }, 'html')}>Clear</button> : null}
+        <input ref={fileRef} type="file" accept=".html,.htm,.mjml,text/html" hidden onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) load(f); }} />
+      </div>
+
+      {mjml ? <p className="lpb-help" style={{ color: '#b45309' }}>This is MJML. A block renders HTML, so compile it before publishing.</p> : null}
+      {fileError ? <p className="lpb-help" style={{ color: '#ef4444' }}>{fileError}</p> : null}
+      {html.length > HTML_MAX ? (
+        <p className="lpb-help" style={{ color: '#ef4444' }}>Too long to save — trim it to {HTML_MAX.toLocaleString()} characters or split it across two blocks.</p>
+      ) : null}
+      {stripped.length ? (
+        <p className="lpb-help" style={{ color: '#b45309' }}>Removed when the page renders: {stripped.join(', ')}. Pages cannot run scripts.</p>
+      ) : null}
+      {report.stylesheets.length ? (
+        <p className="lpb-help" style={{ color: '#b45309' }}>
+          {report.stylesheets.length} linked stylesheet{report.stylesheets.length > 1 ? 's are' : ' is'} ignored ({report.stylesheets.slice(0, 2).join(', ')}
+          {report.stylesheets.length > 2 ? ', …' : ''}). Paste the CSS into a <code>&lt;style&gt;</code> tag instead.
+        </p>
+      ) : null}
+
+      <label className="lpb-check" style={{ marginTop: 10 }}>
+        <input type="checkbox" disabled={readOnly} checked={!!block.full_width} onChange={(e) => set({ full_width: e.target.checked })} />
+        Full width — ignore the page&rsquo;s content width
+      </label>
+    </>
+  );
+}
 
 export default function BlockProperties({
   block, onChange, page, onPagePatch, tags, requireGdpr, workspaceGdprText, workspacePrivacyUrl,
@@ -816,6 +910,8 @@ export default function BlockProperties({
             <button type="button" className="lpb-add" disabled={readOnly || (block.images || []).length >= 24} onClick={() => set({ images: [...(block.images || []), { image: '', alt: '' }] })}>+ Add image</button>
           </>
         )}
+
+        {block.type === 'html' && <HtmlEditor block={block} set={set} readOnly={readOnly} />}
 
         {block.type === 'divider' && <p className="lpb-help" style={{ margin: 0 }}>A thin line that uses the page text colour. Nothing to configure.</p>}
 
