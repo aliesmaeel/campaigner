@@ -4,6 +4,7 @@ import { API_BASE } from '../../config';
 import { useDashboardChrome } from '../Layout';
 import ImageGalleryModal from '../ImageGalleryModal';
 import { newBlock, resolvePageTheme } from '../LandingPagePreview';
+import ImportPageHtmlModal from './ImportPageHtmlModal';
 import BlockPalette from './BlockPalette';
 import BuilderCanvas from './BuilderCanvas';
 import BlockProperties from './BlockProperties';
@@ -49,6 +50,7 @@ export default function LandingPageBuilder({
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [galleryFor, setGalleryFor] = useState(null); // callback(url) | null
+  const [importing, setImporting] = useState(false);
   const dragTypeRef = useRef(null); // palette block type being dragged (dataTransfer is unreadable on dragover)
   const [sitePages, setSitePages] = useState([]);
 
@@ -119,6 +121,17 @@ export default function LandingPageBuilder({
   };
 
   const selectBlock = (id) => { setSelectedId(id); if (id) setRightTab('block'); };
+
+  /** Apply the blocks an HTML import produced, either over the page or after it. */
+  const applyImport = (imported, mode) => {
+    setBlocks((bs) => (mode === 'replace' ? imported : [...bs, ...imported]));
+    setSelectedId(imported[0]?.id ?? null);
+    setRightTab('block');
+    setImporting(false);
+    setError('');
+    setNotice(`Imported ${imported.length} block${imported.length === 1 ? '' : 's'}`);
+    setTimeout(() => setNotice(''), 3000);
+  };
 
   // ---- server ----
   const save = useCallback(async () => {
@@ -289,6 +302,7 @@ export default function LandingPageBuilder({
           />
           {!readOnly && <button type="button" className="email-editor-toolbar__action" onClick={() => setGalleryFor(() => (url) => insertBlock('image', null, { url }))} title="Insert an image from the gallery">Image Gallery</button>}
           <button type="button" className="email-editor-toolbar__action" onClick={downloadHtml} disabled={!!busy} title="Download the page as an .html file">{busy === 'html' ? 'Exporting…' : '⬇ HTML'}</button>
+          {!readOnly && <button type="button" className="email-editor-toolbar__action" onClick={() => setImporting(true)} disabled={!!busy} title="Turn pasted HTML into blocks on this page">⬆ Import HTML</button>}
         </div>
         <div className="email-editor-toolbar__right">
           <span className="lpb-toolbar__status">
@@ -368,6 +382,13 @@ export default function LandingPageBuilder({
           </div>
         </div>
       </div>
+
+      <ImportPageHtmlModal
+        open={importing && !readOnly}
+        currentCount={blocks.length}
+        onClose={() => setImporting(false)}
+        onImport={applyImport}
+      />
 
       {galleryFor && (
         <ImageGalleryModal

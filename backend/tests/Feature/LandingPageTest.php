@@ -522,6 +522,75 @@ class LandingPageTest extends TestCase
             ->assertStatus(422);
     }
 
+    public function test_html_block_keeps_the_design_and_drops_anything_that_runs(): void
+    {
+        ['user' => $user, 'workspace' => $workspace] = $this->createUserWithWorkspace();
+        $pageId = $this->actingAsUser($user)
+            ->postJson("/api/workspaces/{$workspace->id}/landing-pages", ['starter' => 'waitlist'])
+            ->json('id');
+
+        $markup = '<style>body{background:#111} .card{padding:20px} @media (max-width:600px){.card{padding:8px}}</style>'
+            .'<link rel="stylesheet" href="https://cdn.example/x.css">'
+            .'<section class="card" onclick="alert(1)" style="color:red">'
+            .'<h2>Imported heading</h2>'
+            .'<a href="javascript:alert(1)">bad</a><a href="/ok" target="_blank">ok</a>'
+            .'<svg viewBox="0 0 24 24"><path d="M0 0h4"/></svg>'
+            .'<script>alert(2)</script>'
+            .'</section>';
+
+        $this->actingAsUser($user)
+            ->putJson("/api/workspaces/{$workspace->id}/landing-pages/{$pageId}", ['blocks' => [
+                ['id' => 'html-1', 'type' => 'html', 'html' => $markup, 'full_width' => true],
+            ]])
+            ->assertOk();
+
+        $html = $this->actingAsUser($user)
+            ->get("/api/workspaces/{$workspace->id}/landing-pages/{$pageId}/preview-html")
+            ->getContent();
+
+        // the design survives
+        $this->assertStringContainsString('Imported heading', $html);
+        $this->assertStringContainsString('class="card"', $html);
+        $this->assertStringContainsString('style="color:red"', $html);
+        $this->assertStringContainsString('viewBox="0 0 24 24"', $html);
+        $this->assertStringContainsString('lp-html-html-1', $html);
+        $this->assertStringContainsString('lp-html-bleed', $html);
+
+        // its stylesheet is scoped to the block, so `body` cannot repaint the page
+        $this->assertStringContainsString('.lp-html-html-1{background:#111}', $html);
+        $this->assertStringContainsString('.lp-html-html-1 .card{padding:20px}', $html);
+        $this->assertStringContainsString('@media (max-width:600px){.lp-html-html-1 .card{padding:8px}}', $html);
+
+        // nothing that runs survives
+        $this->assertStringNotContainsString('alert(1)', $html);
+        $this->assertStringNotContainsString('alert(2)', $html);
+        $this->assertStringNotContainsString('onclick', $html);
+        $this->assertStringNotContainsString('cdn.example', $html);
+        $this->assertStringContainsString('href="/ok"', $html);
+    }
+
+    public function test_html_block_accepts_a_whole_document_and_keeps_only_its_body_and_styles(): void
+    {
+        $out = \App\Support\LandingPageHtml::sanitize(
+            '<!doctype html><html><head><title>t</title><style>.a{color:red}</style></head><body><p class="a">Hi</p></body></html>',
+            '.lp-html-x'
+        );
+
+        $this->assertStringContainsString('<style>.lp-html-x .a{color:red}</style>', $out);
+        $this->assertStringContainsString('<p class="a">Hi</p>', $out);
+        $this->assertStringNotContainsString('<title>', $out);
+    }
+
+    public function test_html_block_css_drops_rules_that_could_run_code(): void
+    {
+        $scoped = \App\Support\LandingPageHtml::scopeCss(
+            '@import url(evil.css); .a{width:10px} .b{background:url(javascript:alert(1))} .c{behavior:url(x.htc)}',
+            '.s'
+        );
+
+        $this->assertSame('.s .a{width:10px}', $scoped);
+    }
+
     public function test_preview_link_is_signed_and_renders_the_draft(): void
     {
         ['user' => $user, 'workspace' => $workspace] = $this->createUserWithWorkspace();

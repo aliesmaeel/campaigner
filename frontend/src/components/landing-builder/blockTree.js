@@ -10,7 +10,7 @@ export const childrenOf = (b) => (isContainer(b) && Array.isArray(b.children) ? 
 export const isPopup = (b) => b?.type === 'popup';
 
 /** Types that may live inside a container. */
-export const CONTAINER_CHILD_TYPES = ['hero', 'text', 'image', 'button', 'form', 'video', 'features', 'testimonial', 'swiper', 'list', 'divider', 'spacer'];
+export const CONTAINER_CHILD_TYPES = ['hero', 'text', 'image', 'button', 'form', 'video', 'features', 'testimonial', 'swiper', 'list', 'divider', 'spacer', 'html'];
 
 /** Every block in document order with its depth and parent id. */
 export function flattenBlocks(blocks) {
