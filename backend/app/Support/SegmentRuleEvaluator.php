@@ -33,15 +33,27 @@ class SegmentRuleEvaluator
     /**
      * Built-in campaign audience rules (received + optional open/click engagement).
      *
-     * @param  'received'|'openers'|'non_openers'|'clickers'|'non_clickers'  $audience
+     * @param  'received'|'not_received'|'openers'|'non_openers'|'clickers'|'non_clickers'  $audience
      * @return array{match: string, conditions: list<array<string, mixed>>}
      */
     public static function campaignAudienceRules(int $campaignId, string $audience, ?int $withinDays = null): array
     {
+        if ($audience === 'not_received') {
+            return [
+                'match' => 'all',
+                'conditions' => [[
+                    'type' => 'campaign_received',
+                    'campaign_id' => $campaignId,
+                    'operator' => self::OPERATOR_DID_NOT,
+                ]],
+            ];
+        }
+
         $conditions = [
             [
                 'type' => 'campaign_received',
                 'campaign_id' => $campaignId,
+                'operator' => self::OPERATOR_DID,
             ],
         ];
 
@@ -191,10 +203,17 @@ class SegmentRuleEvaluator
     private static function normalizeCampaignReceived(array $condition, int $workspaceId, string $prefix): array
     {
         $campaignId = isset($condition['campaign_id']) ? (int) $condition['campaign_id'] : 0;
+        $operator = $condition['operator'] ?? self::OPERATOR_DID;
 
         if ($campaignId <= 0) {
             throw ValidationException::withMessages([
                 "{$prefix}.campaign_id" => 'A campaign is required.',
+            ]);
+        }
+
+        if (!in_array($operator, [self::OPERATOR_DID, self::OPERATOR_DID_NOT], true)) {
+            throw ValidationException::withMessages([
+                "{$prefix}.operator" => 'Operator must be did or did_not.',
             ]);
         }
 
@@ -213,6 +232,7 @@ class SegmentRuleEvaluator
         return [
             'type' => 'campaign_received',
             'campaign_id' => $campaignId,
+            'operator' => $operator,
         ];
     }
 
@@ -389,21 +409,30 @@ class SegmentRuleEvaluator
     }
 
     /**
-     * Contacts who successfully received (status=sent) the given campaign.
+     * Contacts who successfully received (status=sent) the given campaign,
+     * or who did not (operator=did_not). Failed sends do not count as received.
      *
      * @param  array<string, mixed>  $condition
      */
     private static function applyCampaignReceived(Builder $query, array $condition): void
     {
         $campaignId = (int) ($condition['campaign_id'] ?? 0);
-        $query->whereExists(function ($sub) use ($campaignId) {
+        $callback = function ($sub) use ($campaignId) {
             $sub->select(DB::raw(1))
                 ->from('email_sends')
                 ->whereColumn('email_sends.contact_id', 'contacts.id')
                 ->where('email_sends.sendable_type', 'campaign')
                 ->where('email_sends.sendable_id', $campaignId)
                 ->where('email_sends.status', 'sent');
-        });
+        };
+
+        if (($condition['operator'] ?? self::OPERATOR_DID) === self::OPERATOR_DID_NOT) {
+            $query->whereNotExists($callback);
+
+            return;
+        }
+
+        $query->whereExists($callback);
     }
 
     /**

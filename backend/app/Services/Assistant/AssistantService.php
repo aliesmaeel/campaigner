@@ -334,6 +334,10 @@ class AssistantService
             if (! str_contains($q, 'opened in the last') && ! str_contains($q, 'opened in last')) {
                 $audience = 'openers';
             }
+        } elseif (str_contains($q, 'did not receive') || str_contains($q, "didn't receive")
+            || str_contains($q, 'didnt receive') || str_contains($q, 'except the last campaign')
+            || str_contains($q, 'except last campaign')) {
+            $audience = 'not_received';
         } elseif (str_contains($q, 'recipient') || str_contains($q, 'who received')) {
             $audience = 'received';
         }

@@ -1726,7 +1726,7 @@ class AssistantQueryExecutor
             }
         }
 
-        $campaignAudiences = ['openers', 'non_openers', 'clickers', 'non_clickers', 'received'];
+        $campaignAudiences = ['openers', 'non_openers', 'clickers', 'non_clickers', 'received', 'not_received'];
         $rules = null;
         $campaign = null;
         $description = '';
@@ -1774,6 +1774,7 @@ class AssistantQueryExecutor
                 'clickers' => $withinDays ? "clickers in the last {$withinDays} days" : 'clickers (link clicks)',
                 'non_clickers' => 'non-clickers',
                 'received' => 'recipients',
+                'not_received' => 'non-recipients',
             };
             $defaultName = match ($audience) {
                 'openers' => $withinDays
@@ -1785,6 +1786,7 @@ class AssistantQueryExecutor
                     : 'Clickers — '.$campaign->name,
                 'non_clickers' => 'Non-clickers — '.$campaign->name,
                 'received' => 'Recipients — '.$campaign->name,
+                'not_received' => 'Did not receive — '.$campaign->name,
             };
             $description = match ($audience) {
                 'openers' => $withinDays
@@ -1796,6 +1798,7 @@ class AssistantQueryExecutor
                     : 'Contacts who received “'.$campaign->name.'” and clicked a link.',
                 'non_clickers' => 'Contacts who received “'.$campaign->name.'” but did not click a link.',
                 'received' => 'Contacts who received “'.$campaign->name.'”.',
+                'not_received' => 'Contacts who did not receive “'.$campaign->name.'”.',
             };
         } elseif ($conditionType === 'engagement_window') {
             $event = strtolower((string) ($args['event'] ?? 'open'));

@@ -416,6 +416,13 @@ class HeuristicQueryTranslator implements QueryTranslationService
         } elseif ($mentionsOpen) {
             $args['audience'] = 'openers';
         } elseif ($this->matches($q, [
+            'did not receive', "didn't receive", 'didnt receive',
+            'who didnt receive', "who didn't receive", 'not receive',
+            'except the last campaign', 'except last campaign',
+            'not in the last campaign',
+        ])) {
+            $args['audience'] = 'not_received';
+        } elseif ($this->matches($q, [
             'recipient', 'recipients', 'who received', 'received the', 'everyone who got',
         ])) {
             $args['audience'] = 'received';
