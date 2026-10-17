@@ -107,6 +107,18 @@ class AssistantHeuristicTest extends TestCase
         $this->assertSame(30, $result['args']['within_days'] ?? null);
     }
 
+    public function test_create_segment_did_not_receive_last_campaign(): void
+    {
+        $result = $this->translator->translate(
+            'create a segment of contacts who did not receive the last campaign',
+            $this->workspace,
+        );
+
+        $this->assertSame(AssistantIntents::CREATE_SEGMENT, $result['intent']);
+        $this->assertSame('not_received', $result['args']['audience'] ?? null);
+        $this->assertTrue($result['args']['use_latest'] ?? false);
+    }
+
     public function test_create_segment_with_tag(): void
     {
         $result = $this->translator->translate(

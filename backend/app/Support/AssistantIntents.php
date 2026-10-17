@@ -126,14 +126,14 @@ class AssistantIntents
             ],
             [
                 'name' => self::CREATE_SEGMENT,
-                'description' => 'Create a saved segment using the same condition types as the Segments UI. Use whenever the user asks to create/make/save a segment — including openers, non-openers, clickers (link clickers), non-clickers, everyone who received a campaign, opened/clicked in the last N days, never opened/clicked, recently subscribed, or has a tag. Also use for “create a segment for them” after a report answer. Prefer this over get_non_openers when they want a segment created.',
+                'description' => 'Create a saved segment using the same condition types as the Segments UI. Use whenever the user asks to create/make/save a segment — including openers, non-openers, clickers (link clickers), non-clickers, everyone who received a campaign, everyone who did not receive a campaign, opened/clicked in the last N days, never opened/clicked, recently subscribed, or has a tag. Also use for “create a segment for them” after a report answer. Prefer this over get_non_openers when they want a segment created.',
                 'parameters' => [
                     'type' => 'object',
                     'properties' => [
                         'audience' => [
                             'type' => 'string',
-                            'description' => 'Campaign-scoped audience. Prefer for “clickers”, “openers”, “non-openers”, “who clicked”, “who didn’t open”, “recipients”.',
-                            'enum' => ['openers', 'non_openers', 'clickers', 'non_clickers', 'received'],
+                            'description' => 'Campaign-scoped audience. Prefer for “clickers”, “openers”, “non-openers”, “who clicked”, “who didn’t open”, “recipients”, “did not receive”, “except the last campaign”.',
+                            'enum' => ['openers', 'non_openers', 'clickers', 'non_clickers', 'received', 'not_received'],
                         ],
                         'condition_type' => [
                             'type' => 'string',

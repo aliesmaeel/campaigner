@@ -20,6 +20,7 @@ function conditionSummary(c, campaigns, tags) {
   if (c.type === 'campaign_received') {
     const camp = campaigns.find(x => x.id === Number(c.campaign_id));
     const name = camp?.name || (c.campaign_id ? `Campaign #${c.campaign_id}` : 'a campaign');
+    if (c.operator === 'did_not') return `did not receive “${name}”`;
     return `received “${name}”`;
   }
   if (c.type === 'campaign_engagement') {
@@ -124,6 +125,7 @@ export default function SegmentRuleBuilder({
       replaceCondition(index, {
         type: 'campaign_received',
         campaign_id: campaigns[0]?.id || '',
+        operator: 'did',
       });
     } else if (type === 'engagement_window') {
       replaceCondition(index, {
@@ -144,7 +146,7 @@ export default function SegmentRuleBuilder({
     onChange({
       match: 'all',
       conditions: [
-        { type: 'campaign_received', campaign_id: campaignId },
+        { type: 'campaign_received', campaign_id: campaignId, operator: 'did' },
         {
           type: 'campaign_engagement',
           campaign_id: campaignId,
@@ -265,20 +267,39 @@ export default function SegmentRuleBuilder({
           </div>
 
           {c.type === 'campaign_received' && (
-            <div className="luxury-modal-field" style={{ marginBottom: 0 }}>
-              <label className="luxury-modal-label">Campaign</label>
-              <select
-                className="luxury-modal-input"
-                value={c.campaign_id || ''}
-                onChange={e => updateCondition(index, { campaign_id: Number(e.target.value) || '' })}
-                disabled={disabled}
-              >
-                <option value="">Select campaign…</option>
-                {campaigns.map(camp => (
-                  <option key={camp.id} value={camp.id}>{camp.name}</option>
-                ))}
-              </select>
-            </div>
+            <>
+              <div className="luxury-modal-field" style={{ marginBottom: 0 }}>
+                <label className="luxury-modal-label">Campaign</label>
+                <select
+                  className="luxury-modal-input"
+                  value={c.campaign_id || ''}
+                  onChange={e => updateCondition(index, { campaign_id: Number(e.target.value) || '' })}
+                  disabled={disabled}
+                >
+                  <option value="">Select campaign…</option>
+                  {campaigns.map(camp => (
+                    <option key={camp.id} value={camp.id}>{camp.name}</option>
+                  ))}
+                </select>
+              </div>
+              <div className="luxury-modal-field" style={{ marginBottom: 0 }}>
+                <label className="luxury-modal-label">Operator</label>
+                <select
+                  className="luxury-modal-input"
+                  value={c.operator || 'did'}
+                  onChange={e => updateCondition(index, { operator: e.target.value })}
+                  disabled={disabled}
+                >
+                  <option value="did">Did</option>
+                  <option value="did_not">Did not</option>
+                </select>
+              </div>
+              {c.operator === 'did_not' && (
+                <p style={{ margin: 0, fontSize: 12, color: 'var(--text-muted)' }}>
+                  Everyone who was not on that send, including contacts who never received it.
+                </p>
+              )}
+            </>
           )}
 
           {c.type === 'subscribed' && (
