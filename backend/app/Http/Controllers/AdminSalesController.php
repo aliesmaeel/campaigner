@@ -4,11 +4,13 @@ namespace App\Http\Controllers;
 
 use App\Models\Commission;
 use App\Models\User;
+use App\Services\CommissionService;
 use App\Services\ReferralAttributionService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Validation\Rule;
 
 class AdminSalesController extends Controller
@@ -233,9 +235,24 @@ class AdminSalesController extends Controller
 
         $user->update(['sales_person_id' => $salesPersonId]);
 
+        $commissionsCreated = 0;
+        if ($salesPersonId !== null) {
+            try {
+                $commissionsCreated = app(CommissionService::class)
+                    ->syncPaidInvoicesForCustomer($user->fresh());
+            } catch (\Throwable $e) {
+                Log::warning('Commission backfill after sales assignment failed', [
+                    'user_id' => $user->id,
+                    'sales_person_id' => $salesPersonId,
+                    'error' => $e->getMessage(),
+                ]);
+            }
+        }
+
         return response()->json([
             'message' => 'Sales person assignment updated',
             'user' => $user->fresh()->only(['id', 'name', 'email', 'sales_person_id']),
+            'commissions_created' => $commissionsCreated,
         ]);
     }
 

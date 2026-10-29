@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Models\Commission;
 use App\Models\User;
+use Carbon\Carbon;
 use Illuminate\Support\Facades\Log;
 use Stripe\StripeClient;
 
@@ -58,8 +59,10 @@ class CommissionService
             $subscriptionId = $invoice->parent->subscription_details->subscription;
         }
 
+        $occurredAt = $this->invoiceOccurredAt($invoice);
+
         try {
-            return Commission::create([
+            $commission = Commission::create([
                 'sales_person_id' => $customer->sales_person_id,
                 'customer_id' => $customer->id,
                 'stripe_invoice_id' => $invoiceId,
@@ -70,6 +73,18 @@ class CommissionService
                 'currency' => $currency,
                 'status' => Commission::STATUS_PENDING,
             ]);
+
+            if ($occurredAt) {
+                // Stamp with the invoice payment time so monthly revenue matches Stripe.
+                Commission::whereKey($commission->id)->update([
+                    'created_at' => $occurredAt,
+                    'updated_at' => $occurredAt,
+                ]);
+                $commission->created_at = $occurredAt;
+                $commission->updated_at = $occurredAt;
+            }
+
+            return $commission;
         } catch (\Illuminate\Database\QueryException $e) {
             // Race on unique stripe_invoice_id — return the winner.
             $existing = Commission::query()
@@ -139,9 +154,83 @@ class CommissionService
             'amount_paid' => $invoice->amount_paid ?? 0,
             'currency' => $invoice->currency ?? 'usd',
             'subscription' => $subscriptionFromInvoice ?: $subscriptionId,
+            'created' => $invoice->created ?? null,
+            'status_transitions' => $invoice->status_transitions ?? null,
         ];
 
         return $this->recordFromInvoice($customer, $normalized);
+    }
+
+    /**
+     * Backfill pending commissions from all paid Stripe invoices for an attributed customer.
+     * Idempotent — existing stripe_invoice_id rows are left unchanged.
+     *
+     * @return int Number of newly created commission rows
+     */
+    public function syncPaidInvoicesForCustomer(User $customer, ?StripeClient $stripe = null): int
+    {
+        if (! $customer->sales_person_id || ! $customer->stripe_customer_id) {
+            return 0;
+        }
+
+        $secret = config('services.stripe.secret');
+        if (! $secret && $stripe === null) {
+            return 0;
+        }
+
+        try {
+            $stripe ??= new StripeClient($secret);
+            $created = 0;
+
+            $invoices = $stripe->invoices->all([
+                'customer' => $customer->stripe_customer_id,
+                'status' => 'paid',
+                'limit' => 100,
+            ]);
+
+            foreach ($invoices->autoPagingIterator() as $invoice) {
+                $beforeIds = Commission::query()
+                    ->where('stripe_invoice_id', $invoice->id)
+                    ->exists();
+                $result = $this->recordFromInvoice($customer, $invoice);
+                if ($result && ! $beforeIds) {
+                    $created++;
+                }
+            }
+
+            return $created;
+        } catch (\Throwable $e) {
+            Log::warning('Commission sync from Stripe failed', [
+                'user_id' => $customer->id,
+                'stripe_customer_id' => $customer->stripe_customer_id,
+                'error' => $e->getMessage(),
+            ]);
+
+            return 0;
+        }
+    }
+
+    /**
+     * Sync commissions for every customer currently attributed to a sales person.
+     *
+     * @return array{customers: int, created: int}
+     */
+    public function syncAllAttributedCustomers(?StripeClient $stripe = null): array
+    {
+        $customers = User::query()
+            ->whereNotNull('sales_person_id')
+            ->whereNotNull('stripe_customer_id')
+            ->get();
+
+        $created = 0;
+        foreach ($customers as $customer) {
+            $created += $this->syncPaidInvoicesForCustomer($customer, $stripe);
+        }
+
+        return [
+            'customers' => $customers->count(),
+            'created' => $created,
+        ];
     }
 
     /**
@@ -158,5 +247,20 @@ class CommissionService
                 'paid_at' => null,
                 'updated_at' => now(),
             ]);
+    }
+
+    private function invoiceOccurredAt(object $invoice): ?Carbon
+    {
+        $paidAt = $invoice->status_transitions->paid_at ?? null;
+        if (is_numeric($paidAt) && (int) $paidAt > 0) {
+            return Carbon::createFromTimestamp((int) $paidAt);
+        }
+
+        $created = $invoice->created ?? null;
+        if (is_numeric($created) && (int) $created > 0) {
+            return Carbon::createFromTimestamp((int) $created);
+        }
+
+        return null;
     }
 }
