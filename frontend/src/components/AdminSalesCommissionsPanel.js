@@ -11,6 +11,13 @@ const money = (cents, currency = 'usd') => {
 
 const auth = () => ({ headers: { Authorization: `Bearer ${localStorage.getItem('token')}` } });
 
+const DetailRow = ({ label, children }) => (
+  <div style={{ display: 'grid', gridTemplateColumns: '140px 1fr', gap: 12, padding: '10px 0', borderBottom: '1px solid var(--border, rgba(0,0,0,0.08))' }}>
+    <div style={{ color: 'var(--text-muted)', fontSize: 13 }}>{label}</div>
+    <div style={{ fontSize: 14, wordBreak: 'break-word' }}>{children}</div>
+  </div>
+);
+
 export default function AdminSalesCommissionsPanel() {
   const [people, setPeople] = useState([]);
   const [commissions, setCommissions] = useState([]);
@@ -22,6 +29,7 @@ export default function AdminSalesCommissionsPanel() {
   const [selected, setSelected] = useState([]);
   const [payModal, setPayModal] = useState(null); // { ids: number[], totalCents: number, currency: string }
   const [payNote, setPayNote] = useState('');
+  const [detail, setDetail] = useState(null);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -35,8 +43,10 @@ export default function AdminSalesCommissionsPanel() {
         axios.get(`${API}/admin/commissions`, { ...auth(), params }),
       ]);
       setPeople(p.data || []);
-      setCommissions(c.data?.data || []);
+      const rows = c.data?.data || [];
+      setCommissions(rows);
       setSelected([]);
+      setDetail((prev) => (prev ? rows.find((r) => r.id === prev.id) || null : null));
     } catch (err) {
       setError(err.response?.data?.message || 'Failed to load commissions');
     } finally {
@@ -51,7 +61,7 @@ export default function AdminSalesCommissionsPanel() {
     if (!pending.length) return;
     const currency = pending[0]?.currency || 'usd';
     const totalCents = pending.reduce((sum, r) => sum + (r.amount_cents || 0), 0);
-    setPayNote('');
+    setPayNote(pending.length === 1 ? (pending[0].note || '') : '');
     setPayModal({
       ids: pending.map((r) => r.id),
       totalCents,
@@ -113,6 +123,7 @@ export default function AdminSalesCommissionsPanel() {
     setBusy(true);
     try {
       await axios.post(`${API}/admin/commissions/${id}/void`, {}, auth());
+      setDetail(null);
       await load();
     } catch (err) {
       setError(err.response?.data?.message || 'Failed to void');
@@ -178,7 +189,7 @@ export default function AdminSalesCommissionsPanel() {
           <div>
             <h3 style={{ margin: 0 }}>Commissions</h3>
             <p style={{ margin: '6px 0 0', color: 'var(--text-muted)', fontSize: 13 }}>
-              Select one or more pending rows, mark paid, and optionally add a payout note.
+              Click a row for details. Select one or more pending rows to mark paid with an optional note.
             </p>
           </div>
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
@@ -253,8 +264,12 @@ export default function AdminSalesCommissionsPanel() {
               {commissions.length === 0 ? (
                 <tr><td colSpan={9} style={{ color: 'var(--text-muted)' }}>No commissions.</td></tr>
               ) : commissions.map((row) => (
-                <tr key={row.id}>
-                  <td>
+                <tr
+                  key={row.id}
+                  onClick={() => setDetail(row)}
+                  style={{ cursor: 'pointer' }}
+                >
+                  <td onClick={(e) => e.stopPropagation()}>
                     {selectableIds.includes(row.id) && (
                       <input
                         type="checkbox"
@@ -272,7 +287,7 @@ export default function AdminSalesCommissionsPanel() {
                     {row.note || '—'}
                   </td>
                   <td>{row.created_at ? formatDate(row.created_at) : '—'}</td>
-                  <td style={{ whiteSpace: 'nowrap' }}>
+                  <td style={{ whiteSpace: 'nowrap' }} onClick={(e) => e.stopPropagation()}>
                     {row.status === 'pending' && (
                       <>
                         <button
@@ -301,8 +316,97 @@ export default function AdminSalesCommissionsPanel() {
         </div>
       </div>
 
+      {detail && (
+        <div className="luxury-modal-overlay" style={{ zIndex: 1100 }} onClick={() => setDetail(null)}>
+          <div className="luxury-modal" onClick={(e) => e.stopPropagation()} role="dialog" aria-modal="true" aria-labelledby="commission-detail-title">
+            <div className="luxury-modal-header">
+              <h3 className="luxury-modal-title" id="commission-detail-title">Commission details</h3>
+              <button type="button" className="btn btn--sm btn--secondary" onClick={() => setDetail(null)} aria-label="Close">
+                <FaTimes />
+              </button>
+            </div>
+            <div className="luxury-modal-form">
+              <DetailRow label="Status">
+                <span style={{ textTransform: 'capitalize', fontWeight: 600 }}>{detail.status}</span>
+              </DetailRow>
+              <DetailRow label="Sales person">
+                <div>{detail.sales_person?.name || '—'}</div>
+                <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>{detail.sales_person?.email || ''}</div>
+              </DetailRow>
+              <DetailRow label="Customer">
+                <div>{detail.customer?.name || '—'}</div>
+                <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>{detail.customer?.email || ''}</div>
+              </DetailRow>
+              <DetailRow label="Payment">
+                {money(detail.payment_amount_cents, detail.currency)}
+              </DetailRow>
+              <DetailRow label="Commission">
+                <strong>{money(detail.amount_cents, detail.currency)}</strong>
+                {detail.percentage != null ? ` (${detail.percentage}%)` : ''}
+              </DetailRow>
+              <DetailRow label="Note">
+                {detail.note || <span style={{ color: 'var(--text-muted)' }}>No note</span>}
+              </DetailRow>
+              <DetailRow label="Invoice">
+                <code style={{ fontSize: 12 }}>{detail.stripe_invoice_id || '—'}</code>
+              </DetailRow>
+              <DetailRow label="Subscription">
+                <code style={{ fontSize: 12 }}>{detail.stripe_subscription_id || '—'}</code>
+              </DetailRow>
+              <DetailRow label="Created">
+                {detail.created_at ? formatDate(detail.created_at) : '—'}
+              </DetailRow>
+              <DetailRow label="Paid at">
+                {detail.paid_at ? formatDate(detail.paid_at) : <span style={{ color: 'var(--text-muted)' }}>—</span>}
+              </DetailRow>
+
+              <div className="luxury-modal-actions" style={{ marginTop: 16 }}>
+                <button type="button" className="luxury-modal-cancel" onClick={() => setDetail(null)}>
+                  Close
+                </button>
+                {detail.status === 'pending' && (
+                  <>
+                    <button
+                      type="button"
+                      className="btn btn--secondary"
+                      disabled={busy}
+                      onClick={() => voidOne(detail.id)}
+                    >
+                      <FaBan /> Void
+                    </button>
+                    <button
+                      type="button"
+                      className="btn btn--primary"
+                      disabled={busy}
+                      onClick={() => {
+                        setDetail(null);
+                        openPayModal([detail]);
+                      }}
+                    >
+                      <FaCheck /> Mark paid
+                    </button>
+                  </>
+                )}
+                {detail.status === 'paid' && (
+                  <button
+                    type="button"
+                    className="btn btn--secondary"
+                    disabled={busy}
+                    onClick={async () => {
+                      await markPending(detail.id);
+                    }}
+                  >
+                    <FaUndo /> Mark pending
+                  </button>
+                )}
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
       {payModal && (
-        <div className="luxury-modal-overlay" style={{ zIndex: 1100 }} onClick={closePayModal}>
+        <div className="luxury-modal-overlay" style={{ zIndex: 1200 }} onClick={closePayModal}>
           <div className="luxury-modal" onClick={(e) => e.stopPropagation()} role="dialog" aria-modal="true">
             <div className="luxury-modal-header">
               <h3 className="luxury-modal-title">
