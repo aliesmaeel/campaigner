@@ -24,6 +24,7 @@ class Commission extends Model
         'currency',
         'status',
         'paid_at',
+        'note',
     ];
 
     protected function casts(): array
@@ -46,11 +47,27 @@ class Commission extends Model
         return $this->belongsTo(User::class, 'customer_id');
     }
 
-    public function markPaid(): void
+    public function markPaid(?string $note = null): void
     {
-        $this->update([
+        $update = [
             'status' => self::STATUS_PAID,
             'paid_at' => now(),
+        ];
+
+        if ($note !== null) {
+            $trimmed = trim($note);
+            $update['note'] = $trimmed === '' ? null : $trimmed;
+        }
+
+        $this->update($update);
+    }
+
+    public function markPending(): void
+    {
+        $this->update([
+            'status' => self::STATUS_PENDING,
+            'paid_at' => null,
+            'note' => null,
         ]);
     }
 
@@ -59,6 +76,7 @@ class Commission extends Model
         $this->update([
             'status' => self::STATUS_VOID,
             'paid_at' => null,
+            'note' => null,
         ]);
     }
 }

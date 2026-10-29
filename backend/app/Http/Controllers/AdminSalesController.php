@@ -345,14 +345,46 @@ class AdminSalesController extends Controller
 
     public function markPaid(Request $request, Commission $commission): JsonResponse
     {
-        if ($commission->status !== Commission::STATUS_PENDING) {
-            return response()->json(['message' => 'Only pending commissions can be marked paid'], 422);
+        $data = $request->validate([
+            'note' => 'nullable|string|max:2000',
+        ]);
+
+        if ($commission->status === Commission::STATUS_PAID) {
+            return response()->json([
+                'message' => 'Commission is already paid',
+                'commission' => $commission,
+            ]);
         }
 
-        $commission->markPaid();
+        if ($commission->status === Commission::STATUS_VOID) {
+            return response()->json(['message' => 'Void commissions cannot be marked paid'], 422);
+        }
+
+        $commission->markPaid($data['note'] ?? null);
 
         return response()->json([
             'message' => 'Commission marked paid',
+            'commission' => $commission->fresh(),
+        ]);
+    }
+
+    public function markPending(Request $request, Commission $commission): JsonResponse
+    {
+        if ($commission->status === Commission::STATUS_PENDING) {
+            return response()->json([
+                'message' => 'Commission is already pending',
+                'commission' => $commission,
+            ]);
+        }
+
+        if ($commission->status === Commission::STATUS_VOID) {
+            return response()->json(['message' => 'Void commissions cannot be marked pending'], 422);
+        }
+
+        $commission->markPending();
+
+        return response()->json([
+            'message' => 'Commission marked pending',
             'commission' => $commission->fresh(),
         ]);
     }
@@ -362,6 +394,7 @@ class AdminSalesController extends Controller
         $data = $request->validate([
             'ids' => 'required|array|min:1',
             'ids.*' => 'integer|exists:commissions,id',
+            'note' => 'nullable|string|max:2000',
         ]);
 
         $updated = Commission::query()
@@ -369,12 +402,35 @@ class AdminSalesController extends Controller
             ->where('status', Commission::STATUS_PENDING)
             ->get();
 
+        $note = $data['note'] ?? null;
         foreach ($updated as $commission) {
-            $commission->markPaid();
+            $commission->markPaid($note);
         }
 
         return response()->json([
             'message' => 'Commissions marked paid',
+            'updated_count' => $updated->count(),
+        ]);
+    }
+
+    public function markPendingBulk(Request $request): JsonResponse
+    {
+        $data = $request->validate([
+            'ids' => 'required|array|min:1',
+            'ids.*' => 'integer|exists:commissions,id',
+        ]);
+
+        $updated = Commission::query()
+            ->whereIn('id', $data['ids'])
+            ->where('status', Commission::STATUS_PAID)
+            ->get();
+
+        foreach ($updated as $commission) {
+            $commission->markPending();
+        }
+
+        return response()->json([
+            'message' => 'Commissions marked pending',
             'updated_count' => $updated->count(),
         ]);
     }

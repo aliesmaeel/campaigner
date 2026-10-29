@@ -14,6 +14,9 @@ Schedule::command('billing:apply-pending-changes')->hourly();
 
 Schedule::command('billing:reconcile-overage')->hourly();
 
+// Safety net: if a Stripe invoice.paid webhook is missed, still create sales commissions.
+Schedule::command('commissions:sync')->hourly()->withoutOverlapping();
+
 Schedule::command('horizon:snapshot')->everyFiveMinutes();
 
 // Pulse Servers card — samples CPU/memory/storage on each beat.

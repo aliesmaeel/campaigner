@@ -115,6 +115,34 @@ class SalesCommissionSyncTest extends TestCase
         $this->assertSame($sales->id, $customer->fresh()->sales_person_id);
     }
 
+    public function test_each_paid_invoice_creates_its_own_commission_row(): void
+    {
+        $sales = User::factory()->salesPerson()->create();
+        $customer = User::factory()->create(['sales_person_id' => $sales->id]);
+        $svc = app(CommissionService::class);
+
+        $first = $svc->recordFromInvoice($customer, (object) [
+            'id' => 'in_renew_1',
+            'amount_paid' => 50000,
+            'currency' => 'usd',
+            'subscription' => 'sub_savoir',
+            'created' => 1_720_000_000,
+        ]);
+        $second = $svc->recordFromInvoice($customer, (object) [
+            'id' => 'in_renew_2',
+            'amount_paid' => 50000,
+            'currency' => 'usd',
+            'subscription' => 'sub_savoir',
+            'created' => 1_722_592_000,
+        ]);
+
+        $this->assertNotNull($first);
+        $this->assertNotNull($second);
+        $this->assertNotSame($first->id, $second->id);
+        $this->assertSame(2, Commission::where('customer_id', $customer->id)->count());
+        $this->assertSame(2, Commission::where('sales_person_id', $sales->id)->where('status', 'pending')->count());
+    }
+
     public function test_sync_is_idempotent(): void
     {
         $sales = User::factory()->salesPerson()->create();
