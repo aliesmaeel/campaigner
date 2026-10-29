@@ -345,6 +345,10 @@ class AdminSalesController extends Controller
 
     public function markPaid(Request $request, Commission $commission): JsonResponse
     {
+        $data = $request->validate([
+            'note' => 'nullable|string|max:2000',
+        ]);
+
         if ($commission->status === Commission::STATUS_PAID) {
             return response()->json([
                 'message' => 'Commission is already paid',
@@ -356,7 +360,7 @@ class AdminSalesController extends Controller
             return response()->json(['message' => 'Void commissions cannot be marked paid'], 422);
         }
 
-        $commission->markPaid();
+        $commission->markPaid($data['note'] ?? null);
 
         return response()->json([
             'message' => 'Commission marked paid',
@@ -390,6 +394,7 @@ class AdminSalesController extends Controller
         $data = $request->validate([
             'ids' => 'required|array|min:1',
             'ids.*' => 'integer|exists:commissions,id',
+            'note' => 'nullable|string|max:2000',
         ]);
 
         $updated = Commission::query()
@@ -397,8 +402,9 @@ class AdminSalesController extends Controller
             ->where('status', Commission::STATUS_PENDING)
             ->get();
 
+        $note = $data['note'] ?? null;
         foreach ($updated as $commission) {
-            $commission->markPaid();
+            $commission->markPaid($note);
         }
 
         return response()->json([
