@@ -54,6 +54,14 @@ class Commission extends Model
         ]);
     }
 
+    public function markPending(): void
+    {
+        $this->update([
+            'status' => self::STATUS_PENDING,
+            'paid_at' => null,
+        ]);
+    }
+
     public function markVoid(): void
     {
         $this->update([

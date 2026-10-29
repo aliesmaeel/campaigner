@@ -56,4 +56,76 @@ class SalesCommissionTest extends TestCase
             ->assertOk()
             ->assertJsonPath('commission_pending_cents', 1500);
     }
+
+    public function test_admin_can_toggle_commission_between_pending_and_paid(): void
+    {
+        $admin = User::factory()->create(['is_super_admin' => true]);
+        $sales = User::factory()->salesPerson()->create();
+        $customer = User::factory()->create(['sales_person_id' => $sales->id]);
+
+        $commission = Commission::create([
+            'sales_person_id' => $sales->id,
+            'customer_id' => $customer->id,
+            'stripe_invoice_id' => 'in_toggle_'.uniqid(),
+            'amount_cents' => 5250,
+            'payment_amount_cents' => 50000,
+            'percentage' => 15,
+            'currency' => 'usd',
+            'status' => Commission::STATUS_PENDING,
+        ]);
+
+        $this->actingAsUser($admin)
+            ->postJson("/api/admin/commissions/{$commission->id}/mark-paid")
+            ->assertOk()
+            ->assertJsonPath('commission.status', 'paid');
+
+        $this->assertSame(Commission::STATUS_PAID, $commission->fresh()->status);
+        $this->assertNotNull($commission->fresh()->paid_at);
+
+        $this->actingAsUser($admin)
+            ->postJson("/api/admin/commissions/{$commission->id}/mark-pending")
+            ->assertOk()
+            ->assertJsonPath('commission.status', 'pending');
+
+        $this->assertSame(Commission::STATUS_PENDING, $commission->fresh()->status);
+        $this->assertNull($commission->fresh()->paid_at);
+    }
+
+    public function test_admin_can_bulk_mark_pending(): void
+    {
+        $admin = User::factory()->create(['is_super_admin' => true]);
+        $sales = User::factory()->salesPerson()->create();
+        $customer = User::factory()->create(['sales_person_id' => $sales->id]);
+
+        $a = Commission::create([
+            'sales_person_id' => $sales->id,
+            'customer_id' => $customer->id,
+            'stripe_invoice_id' => 'in_bulk_a_'.uniqid(),
+            'amount_cents' => 5250,
+            'payment_amount_cents' => 50000,
+            'percentage' => 15,
+            'currency' => 'usd',
+            'status' => Commission::STATUS_PAID,
+            'paid_at' => now(),
+        ]);
+        $b = Commission::create([
+            'sales_person_id' => $sales->id,
+            'customer_id' => $customer->id,
+            'stripe_invoice_id' => 'in_bulk_b_'.uniqid(),
+            'amount_cents' => 5250,
+            'payment_amount_cents' => 50000,
+            'percentage' => 15,
+            'currency' => 'usd',
+            'status' => Commission::STATUS_PAID,
+            'paid_at' => now(),
+        ]);
+
+        $this->actingAsUser($admin)
+            ->postJson('/api/admin/commissions/mark-pending-bulk', ['ids' => [$a->id, $b->id]])
+            ->assertOk()
+            ->assertJsonPath('updated_count', 2);
+
+        $this->assertSame(Commission::STATUS_PENDING, $a->fresh()->status);
+        $this->assertSame(Commission::STATUS_PENDING, $b->fresh()->status);
+    }
 }

@@ -183,7 +183,9 @@ Route::middleware(['auth:sanctum', 'set.demo.context', 'demo.readonly'])->group(
         Route::put('/users/{user}/sales-person', [AdminSalesController::class, 'assignSalesPerson']);
         Route::get('/commissions', [AdminSalesController::class, 'commissions']);
         Route::post('/commissions/mark-paid-bulk', [AdminSalesController::class, 'markPaidBulk']);
+        Route::post('/commissions/mark-pending-bulk', [AdminSalesController::class, 'markPendingBulk']);
         Route::post('/commissions/{commission}/mark-paid', [AdminSalesController::class, 'markPaid']);
+        Route::post('/commissions/{commission}/mark-pending', [AdminSalesController::class, 'markPending']);
         Route::post('/commissions/{commission}/void', [AdminSalesController::class, 'voidCommission']);
 
         // Plan management (super admin)
