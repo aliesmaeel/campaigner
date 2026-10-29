@@ -84,6 +84,15 @@ class CommissionService
                 $commission->updated_at = $occurredAt;
             }
 
+            Log::info('Commission recorded from Stripe invoice', [
+                'commission_id' => $commission->id,
+                'sales_person_id' => $customer->sales_person_id,
+                'customer_id' => $customer->id,
+                'invoice_id' => $invoiceId,
+                'amount_cents' => $amountCents,
+                'payment_amount_cents' => $amountPaid,
+            ]);
+
             return $commission;
         } catch (\Illuminate\Database\QueryException $e) {
             // Race on unique stripe_invoice_id — return the winner.
