@@ -1,3 +1,4 @@
+import { syncEmailFonts } from './emailFonts';
 import { syncImageFitStyles } from './imageFit';
 import { syncMobileStyles } from './mobileStyles';
 
@@ -14,6 +15,10 @@ export function syncEmailStyles(content) {
   const mobileResult = syncMobileStyles(next);
   next = mobileResult.content;
   changed = mobileResult.changed || changed;
+
+  const fontResult = syncEmailFonts(next);
+  next = fontResult.content;
+  changed = fontResult.changed || changed;
 
   return { content: next, changed };
 }

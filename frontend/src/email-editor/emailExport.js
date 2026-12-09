@@ -1,5 +1,7 @@
 import mjml2html from 'mjml-browser';
 import { BlockManager, BasicType, AdvancedType, JsonToMjml } from 'easy-email-core';
+import { SITE_URL } from '../constants/site';
+import { absolutizeEmailFontUrls, emailFontHeadMarkup } from './emailFonts';
 import { createBlankTemplate } from './emailStarters';
 import { syncEmailStyles } from './emailStyles';
 
@@ -90,9 +92,10 @@ export function ensureUnsubscribeLinksInHtml(html) {
   return out;
 }
 
-function wrapHtmlDocument(bodyHtml) {
+function wrapHtmlDocument(bodyHtml, content) {
   const css = EMAIL_MOBILE_MEDIA_CSS.trim();
-  return `<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><style>${css}</style></head><body>${bodyHtml}</body></html>`;
+  const fonts = emailFontHeadMarkup(content?.data?.value?.fonts, SITE_URL);
+  return `<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">${fonts}<style>${css}</style></head><body>${bodyHtml}</body></html>`;
 }
 
 export function exportEmailFromValues(values) {
@@ -107,7 +110,10 @@ export function exportEmailFromValues(values) {
   if (errors?.length) {
     console.warn('MJML compile warnings', errors);
   }
-  const body = ensureUnsubscribeLinksInHtml(ensureUnsubscribeFooterInHtml(bodyHtml));
+  const body = absolutizeEmailFontUrls(
+    ensureUnsubscribeLinksInHtml(ensureUnsubscribeFooterInHtml(bodyHtml)),
+    SITE_URL,
+  );
   const template = {
     subject: values.subject || '',
     subTitle: values.subTitle || '',
@@ -115,7 +121,7 @@ export function exportEmailFromValues(values) {
     editor_type: 'easy-email',
   };
   return {
-    html: wrapHtmlDocument(body),
+    html: wrapHtmlDocument(body, syncedContent),
     json: JSON.stringify(template),
   };
 }
