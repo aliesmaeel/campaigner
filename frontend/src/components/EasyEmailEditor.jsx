@@ -13,6 +13,8 @@ import {
   contentHasUnsubscribe,
 } from '../email-editor/emailExport';
 import { EMAIL_EDITOR_CATEGORIES } from '../email-editor/emailEditorCategories';
+import { EMAIL_FONT_LIST } from '../email-editor/emailFonts';
+import EmailFontLoader from '../email-editor/EmailFontLoader';
 import { EMAIL_EDITOR_TOOLBAR } from '../email-editor/emailEditorToolbar';
 import { uploadEmailImageBlob } from '../email-editor/emailAssets';
 import { MERGE_TAGS, mergeTagGenerate } from '../email-editor/mergeTags';
@@ -277,6 +279,7 @@ export default function EasyEmailEditor({
           mergeTagGenerate={mergeTagGenerate}
           renderMergeTagContent={renderMergeTagPicker}
           socialIcons={SOCIAL_ICONS}
+          fontList={EMAIL_FONT_LIST}
           enabledMergeTagsBadge
           toolbar={EMAIL_EDITOR_TOOLBAR}
           dashed={false}
@@ -287,6 +290,7 @@ export default function EasyEmailEditor({
             return (
               <>
                 <EmailStylesSync formApi={formApi} />
+                <EmailFontLoader />
                 <MobilePreviewActivator />
                 <EmailEditorPanelResizer containerRef={frameRef} />
                 <StandardLayout

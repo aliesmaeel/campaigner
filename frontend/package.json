@@ -33,6 +33,7 @@
     "generate-logo-assets": "node scripts/generate-logo-assets.mjs",
     "generate-favicons": "node scripts/generate-favicons.mjs",
     "generate-sitemap": "node scripts/generate-sitemap.mjs",
+    "download-email-fonts": "node scripts/download-email-fonts.mjs",
     "prebuild": "npm run generate-logo-assets && npm run generate-favicons && npm run generate-sitemap",
     "build": "react-scripts build",
     "test": "react-scripts test",
