@@ -676,6 +676,32 @@ class CampaignController extends Controller
         );
     }
 
+    public function engagementRecipients(
+        Request $request,
+        Workspace $workspace,
+        Campaign $campaign,
+        CampaignEngagementService $engagement,
+    ): JsonResponse {
+        $this->authorizeCampaignReports($workspace);
+        $this->authorizeCampaign($workspace, $campaign);
+
+        $validated = $request->validate(array_merge(ReportPeriod::rules(), [
+            'type'     => 'required|in:opens,clicks,unsubscribes,spam_reports,failed,bounced',
+            'link_url' => 'nullable|string|max:2048',
+            'page'     => 'nullable|integer|min:1',
+            'per_page' => 'nullable|integer|min:1|max:200',
+        ]));
+
+        return response()->json($engagement->recipients(
+            $campaign,
+            $validated['type'],
+            (int) ($validated['page'] ?? 1),
+            (int) ($validated['per_page'] ?? 50),
+            $validated['link_url'] ?? null,
+            ReportPeriod::parse($validated['from'] ?? null, $validated['to'] ?? null),
+        ));
+    }
+
     public function engagementDeliveryProblems(
         Request $request,
         Workspace $workspace,

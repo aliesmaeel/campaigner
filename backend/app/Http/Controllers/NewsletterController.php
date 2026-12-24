@@ -308,6 +308,29 @@ class NewsletterController extends Controller
         return response()->json($engagement->engagement($run, ReportPeriod::fromRequest($request)));
     }
 
+    public function runEngagementRecipients(Request $request, Workspace $workspace, Newsletter $newsletter, NewsletterRun $run, CampaignEngagementService $engagement): JsonResponse
+    {
+        $this->authorizeWorkspace($workspace, 'reports.read');
+        $this->authorizeNewsletter($workspace, $newsletter);
+        $this->authorizeRun($newsletter, $run);
+
+        $validated = $request->validate(array_merge(ReportPeriod::rules(), [
+            'type'     => 'required|in:opens,clicks,unsubscribes,spam_reports,failed,bounced',
+            'link_url' => 'nullable|string|max:2048',
+            'page'     => 'nullable|integer|min:1',
+            'per_page' => 'nullable|integer|min:1|max:200',
+        ]));
+
+        return response()->json($engagement->recipients(
+            $run,
+            $validated['type'],
+            (int) ($validated['page'] ?? 1),
+            (int) ($validated['per_page'] ?? 50),
+            $validated['link_url'] ?? null,
+            ReportPeriod::parse($validated['from'] ?? null, $validated['to'] ?? null),
+        ));
+    }
+
     public function runEngagementExport(Request $request, Workspace $workspace, Newsletter $newsletter, NewsletterRun $run, CampaignEngagementService $engagement): StreamedResponse
     {
         $this->authorizeWorkspace($workspace, 'reports.read');

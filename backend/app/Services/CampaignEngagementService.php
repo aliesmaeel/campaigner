@@ -632,10 +632,10 @@ class CampaignEngagementService
     public function exportHeaders(string $type): array
     {
         return match ($type) {
-            'opens' => ['email', 'first_name', 'last_name', 'opens', 'first_opened_at', 'last_opened_at'],
-            'clicks' => ['email', 'first_name', 'last_name', 'clicks', 'first_clicked_at', 'last_clicked_at', 'links_clicked'],
-            'unsubscribes', 'spam_reports' => ['email', 'first_name', 'last_name', 'occurred_at'],
-            'failed', 'bounced' => ['email', 'first_name', 'last_name', 'status', 'reason', 'bounce_type', 'bounce_sub_type', 'occurred_at'],
+            'opens' => ['email', 'first_name', 'last_name', 'tags', 'opens', 'first_opened_at', 'last_opened_at'],
+            'clicks' => ['email', 'first_name', 'last_name', 'tags', 'clicks', 'first_clicked_at', 'last_clicked_at', 'links_clicked'],
+            'unsubscribes', 'spam_reports' => ['email', 'first_name', 'last_name', 'tags', 'occurred_at'],
+            'failed', 'bounced' => ['email', 'first_name', 'last_name', 'tags', 'status', 'reason', 'bounce_type', 'bounce_sub_type', 'occurred_at'],
             default => throw new \InvalidArgumentException("Unknown export type: {$type}"),
         };
     }
@@ -674,17 +674,75 @@ class CampaignEngagementService
 
         $query = $this->exportQuery($blast, $eventType, $type, $linkUrl, $period);
 
-        $query->orderBy('email')->chunk(500, function ($rows) use ($handle, $type) {
-            $contactIds = $rows->pluck('contact_id')->filter()->unique()->values();
-            $contacts   = $contactIds->isEmpty()
-                ? collect()
-                : Contact::whereIn('id', $contactIds)->get()->keyBy('id');
+        $query->orderBy('email')->chunk(500, function ($rows) use ($handle, $type, $blast) {
+            $lookup = $this->contactsForRows($blast, $rows);
 
             foreach ($rows as $row) {
-                $contact = $row->contact_id ? $contacts->get($row->contact_id) : null;
+                $contact = $this->contactForRow($lookup, $row->contact_id ?? null, $row->email ?? null);
                 fputcsv($handle, $this->exportRow($type, $row, $contact));
             }
         });
+    }
+
+    /**
+     * Paginated recipients for a report list, including current contact tags.
+     *
+     * @return array{data: list<array<string, mixed>>, total: int, page: int, per_page: int}
+     */
+    public function recipients(Sendable $blast, string $type, int $page = 1, int $perPage = 50, ?string $linkUrl = null, ?ReportPeriod $period = null): array
+    {
+        if (in_array($type, ['failed', 'bounced'], true)) {
+            return $this->deliveryProblems($blast, $type, $page, $perPage, $period);
+        }
+
+        $eventType = match ($type) {
+            'opens' => 'open',
+            'clicks' => 'click',
+            'unsubscribes' => 'unsubscribe',
+            'spam_reports' => 'spam_report',
+            default => throw new InvalidArgumentException("Unknown recipient list type: {$type}"),
+        };
+
+        $perPage = max(1, min(200, $perPage));
+        $page = max(1, $page);
+        $period = $period ?? ReportPeriod::unbounded();
+
+        $query = $this->exportQuery($blast, $eventType, $type, $linkUrl, $period);
+        $total = (int) DB::query()->fromSub($query, 'recipient_rows')->count();
+
+        $rows = $query
+            ->orderBy('email')
+            ->forPage($page, $perPage)
+            ->get();
+
+        $lookup = $this->contactsForRows($blast, $rows);
+
+        $data = $rows->map(function ($row) use ($lookup, $type) {
+            $contact = $this->contactForRow($lookup, $row->contact_id ?? null, $row->email ?? null);
+
+            $payload = [
+                'email' => $row->email,
+                'first_name' => $contact?->first_name,
+                'last_name' => $contact?->last_name,
+                'tags' => $this->tagPayload($contact),
+            ];
+
+            if (in_array($type, ['opens', 'clicks'], true)) {
+                $payload['count'] = (int) $row->event_count;
+                $payload['first_at'] = $row->first_at;
+                $payload['last_at'] = $row->last_at;
+            } else {
+                $payload['occurred_at'] = $row->occurred_at;
+            }
+
+            if ($type === 'clicks') {
+                $payload['links'] = $row->links ?? '';
+            }
+
+            return $payload;
+        })->all();
+
+        return ['data' => $data, 'total' => $total, 'page' => $page, 'per_page' => $perPage];
     }
 
     /**
@@ -711,21 +769,29 @@ class CampaignEngagementService
 
         $total = (clone $base)->count();
 
-        $rows = (clone $base)
-            ->with(['contact:id,first_name,last_name,email'])
+        $sends = (clone $base)
             ->orderByDesc('id')
             ->forPage($page, $perPage)
-            ->get()
-            ->map(fn (EmailSend $row) => [
-                'email' => $row->email,
-                'first_name' => $row->contact?->first_name,
-                'last_name' => $row->contact?->last_name,
-                'status' => $row->status,
-                'reason' => $row->error,
-                'bounce_type' => $row->bounce_type,
-                'bounce_sub_type' => $row->bounce_sub_type,
-                'occurred_at' => ($row->sent_at ?? $row->created_at)?->toIso8601String(),
-            ])
+            ->get();
+
+        $lookup = $this->contactsForRows($blast, $sends);
+
+        $rows = $sends
+            ->map(function (EmailSend $row) use ($lookup) {
+                $contact = $this->contactForRow($lookup, $row->contact_id, $row->email);
+
+                return [
+                    'email' => $row->email,
+                    'first_name' => $contact?->first_name,
+                    'last_name' => $contact?->last_name,
+                    'tags' => $this->tagPayload($contact),
+                    'status' => $row->status,
+                    'reason' => $row->error,
+                    'bounce_type' => $row->bounce_type,
+                    'bounce_sub_type' => $row->bounce_sub_type,
+                    'occurred_at' => ($row->sent_at ?? $row->created_at)?->toIso8601String(),
+                ];
+            })
             ->all();
 
         return ['data' => $rows, 'total' => $total, 'page' => $page, 'per_page' => $perPage];
@@ -744,14 +810,11 @@ class CampaignEngagementService
 
         $query
             ->orderBy('email')
-            ->chunk(500, function ($rows) use ($handle, $type) {
-                $contactIds = $rows->pluck('contact_id')->filter()->unique()->values();
-                $contacts = $contactIds->isEmpty()
-                    ? collect()
-                    : Contact::whereIn('id', $contactIds)->get()->keyBy('id');
+            ->chunk(500, function ($rows) use ($handle, $type, $blast) {
+                $lookup = $this->contactsForRows($blast, $rows);
 
                 foreach ($rows as $row) {
-                    $contact = $row->contact_id ? $contacts->get($row->contact_id) : null;
+                    $contact = $this->contactForRow($lookup, $row->contact_id, $row->email);
                     fputcsv($handle, $this->exportRow($type, (object) [
                         'email' => $row->email,
                         'contact_id' => $row->contact_id,
@@ -813,12 +876,14 @@ class CampaignEngagementService
         $email      = $row->email;
         $firstName  = $contact?->first_name ?? '';
         $lastName   = $contact?->last_name ?? '';
+        $tags       = $this->tagCsv($contact);
 
         return match ($type) {
             'opens' => [
                 $email,
                 $firstName,
                 $lastName,
+                $tags,
                 (int) $row->event_count,
                 $row->first_at,
                 $row->last_at,
@@ -827,6 +892,7 @@ class CampaignEngagementService
                 $email,
                 $firstName,
                 $lastName,
+                $tags,
                 (int) $row->event_count,
                 $row->first_at,
                 $row->last_at,
@@ -836,12 +902,14 @@ class CampaignEngagementService
                 $email,
                 $firstName,
                 $lastName,
+                $tags,
                 $row->occurred_at,
             ],
             'failed', 'bounced' => [
                 $email,
                 $firstName,
                 $lastName,
+                $tags,
                 $row->status ?? $type,
                 $row->error ?? '',
                 $row->bounce_type ?? '',
@@ -850,5 +918,83 @@ class CampaignEngagementService
             ],
             default => [],
         };
+    }
+
+    /**
+     * @param  Collection<int, object>  $rows
+     * @return array{by_id: Collection<int, Contact>, by_email: Collection<string, Contact>}
+     */
+    private function contactsForRows(Sendable $blast, Collection $rows): array
+    {
+        $contactIds = $rows->pluck('contact_id')->filter()->unique()->values();
+        $emails = $rows->pluck('email')
+            ->filter()
+            ->flatMap(function ($email) {
+                $raw = trim((string) $email);
+
+                return [$raw, strtolower($raw)];
+            })
+            ->unique()
+            ->values();
+
+        if ($contactIds->isEmpty() && $emails->isEmpty()) {
+            return ['by_id' => collect(), 'by_email' => collect()];
+        }
+
+        $contacts = Contact::query()
+            ->with(['tags:id,name,color'])
+            ->where('workspace_id', $blast->workspace_id)
+            ->where(function ($query) use ($contactIds, $emails) {
+                if ($contactIds->isNotEmpty()) {
+                    $query->whereIn('id', $contactIds);
+                }
+                if ($emails->isNotEmpty()) {
+                    $method = $contactIds->isNotEmpty() ? 'orWhereIn' : 'whereIn';
+                    $query->{$method}('email', $emails);
+                }
+            })
+            ->get();
+
+        return [
+            'by_id' => $contacts->keyBy('id'),
+            'by_email' => $contacts->keyBy(fn (Contact $contact) => strtolower((string) $contact->email)),
+        ];
+    }
+
+    /**
+     * @param  array{by_id: Collection<int, Contact>, by_email: Collection<string, Contact>}  $lookup
+     */
+    private function contactForRow(array $lookup, mixed $contactId, mixed $email): ?Contact
+    {
+        if ($contactId && $lookup['by_id']->has((int) $contactId)) {
+            return $lookup['by_id']->get((int) $contactId);
+        }
+
+        $normalized = strtolower(trim((string) $email));
+
+        return $normalized !== '' ? $lookup['by_email']->get($normalized) : null;
+    }
+
+    /** @return list<array{id: int, name: string, color: string}> */
+    private function tagPayload(?Contact $contact): array
+    {
+        if (! $contact) {
+            return [];
+        }
+
+        return $contact->tags
+            ->sortBy('name', SORT_NATURAL | SORT_FLAG_CASE)
+            ->values()
+            ->map(fn ($tag) => [
+                'id' => (int) $tag->id,
+                'name' => (string) $tag->name,
+                'color' => (string) ($tag->color ?: '#6366f1'),
+            ])
+            ->all();
+    }
+
+    private function tagCsv(?Contact $contact): string
+    {
+        return collect($this->tagPayload($contact))->pluck('name')->implode(', ');
     }
 }
