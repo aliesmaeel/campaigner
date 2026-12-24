@@ -34,6 +34,35 @@ const formatMoneyFromCents = (cents, currency) => {
   }
 };
 
+const RECIPIENT_LISTS = {
+  opens: { title: 'Opened', empty: 'No opens in this report.' },
+  clicks: { title: 'Clicked', empty: 'No clicks in this report.' },
+  unsubscribes: { title: 'Unsubscribed', empty: 'No unsubscribes in this report.' },
+  spam_reports: { title: 'Spam reports', empty: 'No spam reports in this report.' },
+  failed: { title: 'Failed recipients', empty: 'No rows.' },
+  bounced: { title: 'Bounced recipients', empty: 'No rows.' },
+};
+
+const RecipientTags = ({ tags }) => {
+  if (!tags?.length) {
+    return <span className="camp-cell--muted">—</span>;
+  }
+
+  return (
+    <div className="campaign-report-tags">
+      {tags.map((tag) => (
+        <span
+          key={tag.id || tag.name}
+          className="campaign-report-tag"
+          style={{ backgroundColor: tag.color || '#6366f1' }}
+        >
+          {tag.name}
+        </span>
+      ))}
+    </div>
+  );
+};
+
 const formatRevenueSummary = (summary) => {
   if (!summary || !(summary.purchases > 0)) return null;
   const single = formatMoneyFromCents(summary.revenue_cents, summary.revenue_currency);
@@ -71,15 +100,15 @@ export default function CampaignReport({
   const [linkFilter, setLinkFilter] = useState('all');
   const [relaunching, setRelaunching] = useState(false);
   const [relaunchingNonOpeners, setRelaunchingNonOpeners] = useState(false);
-  const [problemType, setProblemType] = useState(null); // 'failed' | 'bounced' | null
-  const [problemRows, setProblemRows] = useState([]);
-  const [problemTotal, setProblemTotal] = useState(0);
-  const [problemLoading, setProblemLoading] = useState(false);
+  const [recipientType, setRecipientType] = useState(null);
+  const [recipientRows, setRecipientRows] = useState([]);
+  const [recipientTotal, setRecipientTotal] = useState(0);
+  const [recipientLoading, setRecipientLoading] = useState(false);
 
   const isMerged = Array.isArray(mergedCampaignIds) && mergedCampaignIds.length >= 2;
   const resource = resourcePath || `campaigns/${campaignId}`;
   const hasTarget = !!(engagementOverride || resourcePath || campaignId);
-  const canLoadDeliveryProblems = !isMerged && !resourcePath?.includes('/runs/');
+  const canLoadRecipientLists = !isMerged && !periodPdf;
   const periodParams = useMemo(() => reportPeriodParams(periodFrom, periodTo), [periodFrom, periodTo]);
   const periodLabel = formatReportPeriodLabel(periodFrom, periodTo);
 
@@ -94,7 +123,7 @@ export default function CampaignReport({
     }
     if (!hasTarget || isMerged) return;
     setEngagementLoading(true);
-    setProblemType(null);
+    setRecipientType(null);
     try {
       const res = await axios.get(
         `${API_BASE}/workspaces/${workspaceId}/${resource}/engagement`,
@@ -122,7 +151,7 @@ export default function CampaignReport({
   const downloadEngagementCsv = async (type, linkUrl = null) => {
     setExportingType(linkUrl ? `clicks:${linkUrl}` : type);
     try {
-      const params = { type };
+      const params = { type, ...periodParams };
       if (linkUrl) params.link_url = linkUrl;
       const res = await axios.get(
         `${API_BASE}/workspaces/${workspaceId}/${resource}/engagement/export`,
@@ -139,27 +168,27 @@ export default function CampaignReport({
     }
   };
 
-  const openDeliveryProblems = async (type) => {
-    if (!canLoadDeliveryProblems) {
+  const openRecipientList = async (type) => {
+    if (!canLoadRecipientLists) {
       downloadEngagementCsv(type);
       return;
     }
-    setProblemType(type);
-    setProblemLoading(true);
-    setProblemRows([]);
-    setProblemTotal(0);
+    setRecipientType(type);
+    setRecipientLoading(true);
+    setRecipientRows([]);
+    setRecipientTotal(0);
     try {
       const res = await axios.get(
-        `${API_BASE}/workspaces/${workspaceId}/${resource}/engagement/delivery-problems`,
-        { headers: headers(), params: { type, per_page: 100 } }
+        `${API_BASE}/workspaces/${workspaceId}/${resource}/engagement/recipients`,
+        { headers: headers(), params: { type, per_page: 100, ...periodParams } }
       );
-      setProblemRows(res.data?.data || []);
-      setProblemTotal(res.data?.total || 0);
+      setRecipientRows(res.data?.data || []);
+      setRecipientTotal(res.data?.total || 0);
     } catch {
       onError?.(`Could not load ${type} recipients.`);
-      setProblemType(null);
+      setRecipientType(null);
     } finally {
-      setProblemLoading(false);
+      setRecipientLoading(false);
     }
   };
 
@@ -461,45 +490,47 @@ export default function CampaignReport({
                   label: 'Failed',
                   value: summary.failed,
                   color: '#a855f7',
-                  onClick: showCsvExport ? () => openDeliveryProblems('failed') : undefined,
+                  onClick: showCsvExport ? () => openRecipientList('failed') : undefined,
                 },
                 {
                   label: 'Bounced',
                   value: summary.bounced,
                   sub: pct(summary.bounce_rate),
                   color: '#ef4444',
-                  onClick: showCsvExport ? () => openDeliveryProblems('bounced') : undefined,
+                  onClick: showCsvExport ? () => openRecipientList('bounced') : undefined,
                 },
               ]}
             />
 
-            {problemType && (
+            {recipientType && (
               <div className="camp-card camp-card--full">
                 <div style={{ display: 'flex', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap', alignItems: 'center' }}>
                   <h4 className="campaign-report__section-title" style={{ margin: 0 }}>
-                    {problemType === 'failed' ? 'Failed recipients' : 'Bounced recipients'}
-                    {problemTotal ? ` (${problemTotal.toLocaleString()})` : ''}
+                    {RECIPIENT_LISTS[recipientType]?.title || 'Recipients'}
+                    {recipientTotal ? ` (${recipientTotal.toLocaleString()})` : ''}
                   </h4>
                   <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
                     <button
                       type="button"
                       className="btn btn--secondary btn--sm"
-                      disabled={exportingType === problemType || !problemTotal}
-                      onClick={() => downloadEngagementCsv(problemType)}
+                      disabled={exportingType === recipientType || !recipientTotal}
+                      onClick={() => downloadEngagementCsv(recipientType)}
                     >
-                      {exportingType === problemType ? 'Downloading…' : 'Download CSV'}
+                      {exportingType === recipientType ? 'Downloading…' : 'Download CSV'}
                     </button>
-                    <button type="button" className="btn btn--ghost btn--sm" onClick={() => setProblemType(null)}>
+                    <button type="button" className="btn btn--ghost btn--sm" onClick={() => setRecipientType(null)}>
                       Close
                     </button>
                   </div>
                 </div>
                 <p style={{ margin: '8px 0 12px', fontSize: 13, color: 'var(--text-muted)' }}>
-                  {problemType === 'failed'
+                  {recipientType === 'failed'
                     ? 'These addresses never left SES successfully. Fix the address or sending domain, then retry or remove them from the list.'
-                    : 'Hard bounces are suppressed automatically. Soft bounces may recover — clean chronic offenders before the next send.'}
+                    : recipientType === 'bounced'
+                      ? 'Hard bounces are suppressed automatically. Soft bounces may recover — clean chronic offenders before the next send.'
+                      : 'Tags are the contact’s current tags. A dash means this recipient has no tags.'}
                 </p>
-                {problemLoading ? (
+                {recipientLoading ? (
                   <p style={{ color: 'var(--text-muted)', fontSize: 13 }}>Loading…</p>
                 ) : (
                   <div className="table-wrap">
@@ -507,29 +538,61 @@ export default function CampaignReport({
                       <thead>
                         <tr>
                           <th>Email</th>
-                          <th>Reason</th>
-                          <th>Type</th>
+                          <th>Tags</th>
+                          {recipientType === 'opens' && <th>Opens</th>}
+                          {recipientType === 'clicks' && <th>Clicks</th>}
+                          {(recipientType === 'failed' || recipientType === 'bounced') && <th>Reason</th>}
+                          {(recipientType === 'failed' || recipientType === 'bounced') && <th>Type</th>}
+                          {recipientType === 'opens' && <th>Last opened</th>}
+                          {recipientType === 'clicks' && <th>Last clicked</th>}
+                          {(recipientType === 'unsubscribes' || recipientType === 'spam_reports') && <th>When</th>}
                         </tr>
                       </thead>
                       <tbody>
-                        {problemRows.length === 0 ? (
+                        {recipientRows.length === 0 ? (
                           <tr>
-                            <td colSpan={3} style={{ color: 'var(--text-muted)' }}>No rows.</td>
+                            <td colSpan={5} style={{ color: 'var(--text-muted)' }}>
+                              {RECIPIENT_LISTS[recipientType]?.empty || 'No rows.'}
+                            </td>
                           </tr>
-                        ) : problemRows.map((row) => (
-                          <tr key={`${row.email}-${row.occurred_at || ''}`}>
+                        ) : recipientRows.map((row) => (
+                          <tr key={`${row.email}-${row.occurred_at || row.last_at || ''}`}>
                             <td className="camp-cell">{row.email}</td>
-                            <td className="camp-cell camp-cell--muted" style={{ maxWidth: 320 }}>
-                              {row.reason || '—'}
+                            <td className="camp-cell">
+                              <RecipientTags tags={row.tags} />
                             </td>
-                            <td className="camp-cell camp-cell--muted">
-                              {[row.bounce_type, row.bounce_sub_type].filter(Boolean).join(' / ') || row.status || '—'}
-                            </td>
+                            {(recipientType === 'opens' || recipientType === 'clicks') && (
+                              <td className="camp-cell">{Number(row.count || 0).toLocaleString()}</td>
+                            )}
+                            {(recipientType === 'failed' || recipientType === 'bounced') && (
+                              <td className="camp-cell camp-cell--muted" style={{ maxWidth: 320 }}>
+                                {row.reason || '—'}
+                              </td>
+                            )}
+                            {(recipientType === 'failed' || recipientType === 'bounced') && (
+                              <td className="camp-cell camp-cell--muted">
+                                {[row.bounce_type, row.bounce_sub_type].filter(Boolean).join(' / ') || row.status || '—'}
+                              </td>
+                            )}
+                            {recipientType === 'opens' && (
+                              <td className="camp-cell camp-cell--muted">{row.last_at ? formatDate(row.last_at) : '—'}</td>
+                            )}
+                            {recipientType === 'clicks' && (
+                              <td className="camp-cell camp-cell--muted">{row.last_at ? formatDate(row.last_at) : '—'}</td>
+                            )}
+                            {(recipientType === 'unsubscribes' || recipientType === 'spam_reports') && (
+                              <td className="camp-cell camp-cell--muted">{row.occurred_at ? formatDate(row.occurred_at) : '—'}</td>
+                            )}
                           </tr>
                         ))}
                       </tbody>
                     </table>
                   </div>
+                )}
+                {recipientTotal > recipientRows.length && (
+                  <p style={{ margin: '10px 0 0', fontSize: 12, color: 'var(--text-muted)' }}>
+                    Showing the first {recipientRows.length.toLocaleString()} of {recipientTotal.toLocaleString()}. Download the CSV for the full list.
+                  </p>
                 )}
               </div>
             )}
@@ -537,8 +600,18 @@ export default function CampaignReport({
             <StatSection
               title="Engagement"
               stats={[
-                { label: 'Total opens', value: summary.opens, sub: `${summary.unique_opens} unique people` },
-                { label: 'Total clicks', value: summary.clicks, sub: `${summary.unique_clicks} unique people` },
+                {
+                  label: 'Total opens',
+                  value: summary.opens,
+                  sub: `${summary.unique_opens} unique people`,
+                  onClick: showCsvExport ? () => openRecipientList('opens') : undefined,
+                },
+                {
+                  label: 'Total clicks',
+                  value: summary.clicks,
+                  sub: `${summary.unique_clicks} unique people`,
+                  onClick: showCsvExport ? () => openRecipientList('clicks') : undefined,
+                },
                 { label: 'Click-to-open', value: pct(summary.click_to_open_rate), sub: 'Of people who opened' },
               ]}
             />
@@ -546,8 +619,19 @@ export default function CampaignReport({
             <StatSection
               title="List health"
               stats={[
-                { label: 'Unsubscribes', value: summary.unsubscribes, sub: pct(summary.unsubscribe_rate), color: '#fb923c' },
-                { label: 'Spam reports', value: summary.spam_reports, color: '#f87171' },
+                {
+                  label: 'Unsubscribes',
+                  value: summary.unsubscribes,
+                  sub: pct(summary.unsubscribe_rate),
+                  color: '#fb923c',
+                  onClick: showCsvExport ? () => openRecipientList('unsubscribes') : undefined,
+                },
+                {
+                  label: 'Spam reports',
+                  value: summary.spam_reports,
+                  color: '#f87171',
+                  onClick: showCsvExport ? () => openRecipientList('spam_reports') : undefined,
+                },
                 { label: 'Complaints', value: summary.complained, sub: pct(summary.complaint_rate), color: '#dc2626' },
               ]}
             />
@@ -639,7 +723,7 @@ export default function CampaignReport({
               <div className="camp-card camp-card--full">
                 <h4 className="campaign-report__section-title">Export contacts</h4>
                 <p style={{ margin: '0 0 12px', fontSize: 13, color: 'var(--text-muted)' }}>
-                  Download who opened, clicked, failed, bounced, unsubscribed, or reported spam — one row per contact.
+                  Download who opened, clicked, failed, bounced, unsubscribed, or reported spam — one row per contact, including their tags when they have any.
                 </p>
                 <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
                   {[

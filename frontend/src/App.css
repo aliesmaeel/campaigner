@@ -3601,6 +3601,22 @@ html[data-bs-theme="dark"] { color-scheme: dark; }
 .campaign-report-link-bar__fill {
   height: 100%; border-radius: 999px; background: #8b5cf6;
 }
+.campaign-report-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  max-width: 280px;
+}
+.campaign-report-tag {
+  display: inline-block;
+  padding: 2px 8px;
+  border-radius: 999px;
+  color: #fff;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.4;
+  white-space: nowrap;
+}
 
 /* Campaign report — full-width two-column layout */
 .campaign-report {

@@ -342,6 +342,7 @@ Route::middleware(['auth:sanctum', 'set.demo.context', 'demo.readonly'])->group(
     Route::get('workspaces/{workspace}/campaigns/{campaign}/engagement', [CampaignController::class, 'engagement']);
     Route::get('workspaces/{workspace}/campaigns/{campaign}/engagement/export', [CampaignController::class, 'engagementExport']);
     Route::get('workspaces/{workspace}/campaigns/{campaign}/engagement/delivery-problems', [CampaignController::class, 'engagementDeliveryProblems']);
+    Route::get('workspaces/{workspace}/campaigns/{campaign}/engagement/recipients', [CampaignController::class, 'engagementRecipients']);
     Route::get('workspaces/{workspace}/campaigns/{campaign}/engagement/pdf', [CampaignController::class, 'engagementPdf']);
     Route::put('workspaces/{workspace}/campaigns/{campaign}', [CampaignController::class, 'update']);
     Route::delete('workspaces/{workspace}/campaigns/bulk-delete', [CampaignController::class, 'bulkDestroy']);
@@ -379,6 +380,7 @@ Route::middleware(['auth:sanctum', 'set.demo.context', 'demo.readonly'])->group(
     Route::get('workspaces/{workspace}/test-emails/{campaign}/engagement', [TestEmailController::class, 'engagement']);
     Route::get('workspaces/{workspace}/test-emails/{campaign}/engagement/export', [TestEmailController::class, 'engagementExport']);
     Route::get('workspaces/{workspace}/test-emails/{campaign}/engagement/delivery-problems', [TestEmailController::class, 'engagementDeliveryProblems']);
+    Route::get('workspaces/{workspace}/test-emails/{campaign}/engagement/recipients', [TestEmailController::class, 'engagementRecipients']);
     Route::put('workspaces/{workspace}/test-emails/{campaign}', [TestEmailController::class, 'update'])
         ->middleware('workspace.permission:test_emails.write');
     Route::delete('workspaces/{workspace}/test-emails/bulk-delete', [TestEmailController::class, 'bulkDestroy'])
@@ -401,6 +403,7 @@ Route::middleware(['auth:sanctum', 'set.demo.context', 'demo.readonly'])->group(
     Route::get('workspaces/{workspace}/newsletters/{newsletter}/engagement', [NewsletterController::class, 'engagement']);
     Route::get('workspaces/{workspace}/newsletters/{newsletter}/runs/{run}/engagement', [NewsletterController::class, 'runEngagement']);
     Route::get('workspaces/{workspace}/newsletters/{newsletter}/runs/{run}/engagement/export', [NewsletterController::class, 'runEngagementExport']);
+    Route::get('workspaces/{workspace}/newsletters/{newsletter}/runs/{run}/engagement/recipients', [NewsletterController::class, 'runEngagementRecipients']);
     Route::put('workspaces/{workspace}/newsletters/{newsletter}', [NewsletterController::class, 'update'])
         ->middleware('workspace.permission:newsletters.write');
     Route::delete('workspaces/{workspace}/newsletters/{newsletter}', [NewsletterController::class, 'destroy'])
