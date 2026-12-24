@@ -30,6 +30,13 @@ const SkeletonRows = () => (
 
 const MAX_IMPORT_ROWS = 75000;
 
+const TAG_COLUMN_HEADERS = [
+  'tags', 'tag', 'labels', 'label', 'categories', 'category', 'groups', 'group', 'segments', 'segment',
+];
+
+const importHasTagsColumn = (headers) =>
+  (headers || []).some((h) => TAG_COLUMN_HEADERS.includes(String(h || '').trim().toLowerCase()));
+
 const REACTIVATION_BLOCKED_LABELS = {
   hard_bounce: 'Hard bounced — cannot be reactivated',
   complaint: 'Spam complaint — cannot be reactivated',
@@ -46,6 +53,7 @@ const DEFAULT_COLUMN_VISIBILITY = {
   business_type: false,
   tags: true,
   status: true,
+  created_at: false,
 };
 
 const TOGGLEABLE_COLUMNS = [
@@ -54,6 +62,7 @@ const TOGGLEABLE_COLUMNS = [
   { key: 'business_type', label: 'Business type' },
   { key: 'tags', label: 'Tags' },
   { key: 'status', label: 'Status' },
+  { key: 'created_at', label: 'Created at' },
 ];
 
 const columnVisibilityStorageKey = (workspaceId) =>
@@ -90,10 +99,16 @@ const ContactsColumnMenu = ({ visibility, onToggle }) => {
       setOpen(false);
     };
     const close = () => setOpen(false);
+    const onScroll = (e) => {
+      if (menuRef.current?.contains(e.target)) return;
+      setOpen(false);
+    };
     document.addEventListener('mousedown', onDocMouseDown);
+    window.addEventListener('scroll', onScroll, true);
     window.addEventListener('resize', close);
     return () => {
       document.removeEventListener('mousedown', onDocMouseDown);
+      window.removeEventListener('scroll', onScroll, true);
       window.removeEventListener('resize', close);
     };
   }, [open]);
@@ -185,6 +200,7 @@ const Contacts = () => {
   const [importId, setImportId] = useState(null);
   const [importStuck, setImportStuck] = useState(false);
   const [cancellingImport, setCancellingImport] = useState(false);
+  const [importTagIds, setImportTagIds] = useState([]);
   const pollRef = useRef(null);
   const importRowsRef = useRef([]);
   const importSessionRef = useRef(0); // incremented each import; stale callbacks check this
@@ -456,6 +472,9 @@ const Contacts = () => {
       if (showCreate) {
         setFormData(f => ({ ...f, tag_ids: [...f.tag_ids, created.id] }));
       }
+      if (showImport && !importHasTagsColumn(importHeaders)) {
+        setImportTagIds(prev => prev.includes(created.id) ? prev : [...prev, created.id]);
+      }
       setNewTagName('');
       setNewTagColor('#6366f1');
     } catch (err) {
@@ -542,6 +561,7 @@ const Contacts = () => {
     setImportStats({ processed: 0, total: 0, successful: 0, failed: 0 });
     setImportError(null);
     setImportFailedErrors([]);
+    setImportTagIds([]);
   };
 
   const resetDivide = () => {
@@ -654,7 +674,9 @@ const Contacts = () => {
         const ws = wb.Sheets[wb.SheetNames[0]];
         const rows = XLSX.utils.sheet_to_json(ws, { header: 1 });
         importRowsRef.current = rows;
-        setImportHeaders((rows[0] || []).map(h => String(h || '').trim()).filter(Boolean));
+        const headers = (rows[0] || []).map(h => String(h || '').trim()).filter(Boolean);
+        setImportHeaders(headers);
+        if (importHasTagsColumn(headers)) setImportTagIds([]);
         const count = Math.max(0, rows.length - 1);
         setImportRowCount(count);
         if (count > MAX_IMPORT_ROWS) {
@@ -708,6 +730,9 @@ const Contacts = () => {
     const token = localStorage.getItem('token');
     const fd = new FormData();
     fd.append('file', importFile);
+    if (!importHasTagsColumn(importHeaders)) {
+      importTagIds.forEach((id) => fd.append('tag_ids[]', String(id)));
+    }
     setImportPhase('uploading');
     setUploadProgress(0);
     try {
@@ -771,6 +796,7 @@ const Contacts = () => {
             setImportPhase('completed');
             setImportStuck(false);
             loadContacts();
+            loadTags();
           } else if (d.status === 'failed') {
             clearInterval(intervalId);
             pollRef.current = null;
@@ -1121,6 +1147,18 @@ const Contacts = () => {
       width: '130px'
     },
     {
+      name: 'Created at',
+      selector: row => row.created_at || '',
+      sortable: true,
+      omit: !columnVisibility.created_at,
+      cell: row => (
+        <span style={{ color: 'var(--text-muted)' }}>
+          {row.created_at ? formatDate(row.created_at) : '—'}
+        </span>
+      ),
+      width: '140px',
+    },
+    {
       name: 'Actions',
       cell: row => (
         <div style={{ display: 'flex', gap: 4 }}>
@@ -1178,7 +1216,8 @@ const Contacts = () => {
     noData: { style: { background: 'transparent' } },
   };
 
-  const knownFields = ['email','e-mail','name','full name','fullname','first name','firstname','last name','lastname','phone','mobile','phone mobile','tel','tags','tag','labels','label'];
+  const knownFields = ['email','e-mail','name','full name','fullname','first name','firstname','last name','lastname','phone','mobile','phone mobile','tel', ...TAG_COLUMN_HEADERS];
+  const importMissingTagsColumn = importHeaders.length > 0 && !importHasTagsColumn(importHeaders);
 
   return (
     <Layout title="Contacts">
@@ -1857,6 +1896,77 @@ const Contacts = () => {
                   </div>
                 )}
 
+                {importMissingTagsColumn && !importError && (
+                  <div className="luxury-modal-field">
+                    <label className="luxury-modal-label">Apply tags</label>
+                    <p className="luxury-modal-help" style={{ marginTop: 0 }}>
+                      This file has no Tags column. Choose tags to add to every imported contact.
+                    </p>
+                    {tags.length === 0 ? (
+                      <p style={{ fontSize: 13, color: 'var(--text-muted)', marginBottom: 10 }}>No tags in this workspace yet — create one below.</p>
+                    ) : (
+                      <div className="luxury-tag-selector">
+                        {tags.map(tag => (
+                          <label key={tag.id} className="luxury-tag-option">
+                            <input
+                              type="checkbox"
+                              checked={importTagIds.includes(tag.id)}
+                              onChange={e => {
+                                setImportTagIds(prev => e.target.checked ? [...prev, tag.id] : prev.filter(id => id !== tag.id));
+                              }}
+                            />
+                            <span className="luxury-tag-label" style={{ backgroundColor: tag.color }}>{tag.name}</span>
+                          </label>
+                        ))}
+                      </div>
+                    )}
+
+                    <div style={{
+                      marginTop: 12, paddingTop: 12,
+                      borderTop: '1px solid var(--glass-border)',
+                    }}>
+                      <div style={{ fontSize: 11, color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: 0.5, fontWeight: 600, marginBottom: 8 }}>
+                        Create new tag
+                      </div>
+                      <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+                        <input
+                          type="color"
+                          value={newTagColor}
+                          onChange={e => setNewTagColor(e.target.value)}
+                          title="Tag color"
+                          style={{
+                            width: 36, height: 36, padding: 0, border: '1px solid var(--glass-border)',
+                            borderRadius: 8, background: 'transparent', cursor: 'pointer', flexShrink: 0,
+                          }}
+                        />
+                        <input
+                          type="text"
+                          className="luxury-modal-input"
+                          style={{ flex: 1, minWidth: 160 }}
+                          placeholder="e.g. VIP, Newsletter"
+                          value={newTagName}
+                          onChange={e => { setNewTagName(e.target.value); setTagCreateError(''); }}
+                          onKeyDown={e => { if (e.key === 'Enter') handleCreateTag(e); }}
+                          maxLength={255}
+                          disabled={creatingTag}
+                        />
+                        <button
+                          type="button"
+                          className="btn btn--primary btn--sm"
+                          onClick={handleCreateTag}
+                          disabled={creatingTag || !newTagName.trim()}
+                          style={{ flexShrink: 0 }}
+                        >
+                          {creatingTag ? 'Creating…' : 'Add tag'}
+                        </button>
+                      </div>
+                      {tagCreateError && (
+                        <p style={{ marginTop: 8, fontSize: 12, color: '#dc2626' }}>{tagCreateError}</p>
+                      )}
+                    </div>
+                  </div>
+                )}
+
                 <div className="luxury-modal-actions">
                   <button type="button" onClick={resetImport} className="luxury-modal-cancel">Cancel</button>
                   <button type="button" className="luxury-modal-submit" disabled={!importFile || !!importError} onClick={handleImport}>
@@ -1983,7 +2093,7 @@ const Contacts = () => {
                 <div className="luxury-modal-actions">
                   <button type="button" onClick={() => {
                     if (pollRef.current) { clearInterval(pollRef.current); pollRef.current = null; }
-                    setImportPhase(null); setImportError(null); setImportFile(null); setImportHeaders([]); setImportRowCount(0);
+                    setImportPhase(null); setImportError(null); setImportFile(null); setImportHeaders([]); setImportRowCount(0); setImportTagIds([]);
                   }} className="luxury-modal-cancel">
                     Try Again
                   </button>

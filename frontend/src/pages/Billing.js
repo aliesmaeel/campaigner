@@ -25,7 +25,7 @@ export default function Billing() {
   const auth = () => ({ headers: { Authorization: `Bearer ${localStorage.getItem('token')}` } });
 
   useEffect(() => {
-    axios.get(`${API}/plans`).then(r => setPlans(r.data)).catch(() => {});
+    axios.get(`${API}/plans`).then(r => setPlans(Array.isArray(r.data) ? r.data : [])).catch(() => {});
     fetchBilling();
   }, []);
 

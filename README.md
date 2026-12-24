@@ -180,7 +180,16 @@ campaigner/
 # Stop with ./stop-project
 ```
 
-`./start-project` runs [`scripts/dev-start.sh`](scripts/dev-start.sh) (API, queue, frontend; ngrok when configured). Logs land in `.dev-logs/`.
+`./start-project` runs [`scripts/dev-start.sh`](scripts/dev-start.sh) (API, queue, frontend; ngrok when configured). Logs land in `.dev-logs/`. It does **not** start `ses:consume-events`; leave `SES_SQS_QUEUE_URL` empty locally so this machine cannot consume production SES events.
+
+Amazon SES delivery, open, click, bounce, and complaint events currently go to production. To exercise those locally after a send exists:
+
+```bash
+cd backend
+php artisan ses:simulate-event delivery --send=123
+php artisan ses:simulate-event open --send=123
+php artisan ses:simulate-event click --send=123 --link=https://example.com
+```
 
 ### Minimum env to actually send mail
 
@@ -192,7 +201,7 @@ Copy `backend/.env.example` → `backend/.env`, then set at least:
 | Database | `DB_*` |
 | Queue | `QUEUE_CONNECTION=redis`, `REDIS_*` (and run Horizon) |
 | SES send | `MAIL_MAILER=ses`, `AWS_*`, verified domain / `MAIL_FROM_ADDRESS` |
-| Bounce handling | `SES_SNS_TOPIC_ARN`, `SES_CONFIG_SET_PREFIX` (plus public webhook URL) |
+| Bounce handling | `SES_SNS_TOPIC_ARN`, `SES_CONFIG_SET_PREFIX` (plus public webhook URL). Production also sets `SES_SQS_QUEUE_URL` for the poller. |
 
 Local without SES: `MAIL_MAILER=log` — mail is written to the log, not delivered.
 
@@ -250,6 +259,7 @@ Async work: contact imports, blast sends (`SendBlast` / `SendBlastChunk`), SES w
 |------------|-------|----------|
 | `supervisor-default` | `default` | webhooks, MXToolbox, imports, workflows |
 | `supervisor-mail` | `mail` | campaign/newsletter blasts |
+| `ses:consume-events` | SQS `swiftcampaign-ses-events` | SES opens/clicks/bounces via SNS→SQS; separate from Horizon |
 
 After deploy: `php artisan horizon:terminate` so workers reload. Keep the scheduler cron for `pulse:check` and `horizon:snapshot`.
 
@@ -272,7 +282,7 @@ Common `backend/.env` groups — full list and comments in [`backend/.env.exampl
 | App | `APP_URL`, `FRONTEND_URL`, `APP_KEY`, `APP_DEBUG=false` in prod |
 | DB | `DB_*` (+ optional `DB_DEMO_DATABASE` for `/demo`) |
 | Queue | `QUEUE_CONNECTION=redis`, `REDIS_*`, `REDIS_QUEUE_RETRY_AFTER` |
-| Mail / SES | `MAIL_MAILER=ses`, `AWS_*`, `SES_SNS_TOPIC_ARN`, `SES_CONFIG_SET_PREFIX` |
+| Mail / SES | `MAIL_MAILER=ses`, `AWS_*`, `SES_SNS_TOPIC_ARN`, `SES_CONFIG_SET_PREFIX`, `SES_SQS_QUEUE_URL` (production poller; leave empty locally) |
 | Stripe | keys + webhook secret (see Subscription controller / config) |
 | Pages | `PAGES_DOMAIN`, `PAGES_SCHEME`, `PUBLIC_API_URL`, optional Certbot vars |
 | Assistant | `ASSISTANT_DRIVER`, `GEMINI_API_KEY` |
@@ -335,6 +345,7 @@ deploy — nginx would serve the React login page and the flow would be lost.
 
 - Cache config/routes/views; `php artisan migrate --force`; `storage:link`
 - Run Horizon under supervisor/systemd; cron for `schedule:run`
+- Run the SES SQS poller under supervisor (`php artisan ses:consume-events`). Do not start this poller locally against the production queue.
 - Build frontend with `REACT_APP_API_URL` / `REACT_APP_SITE_URL`, then `php artisan seo:render-html` (also in [`scripts/deploy.sh`](scripts/deploy.sh))
 - Nginx SPA: `try_files $uri $uri/ $uri/index.html /index.html;`
 - Pages hosts: Laravel `public/` + wildcard TLS for `*.pages.swiftcampaign.net`
@@ -349,7 +360,18 @@ autostart=true
 autorestart=true
 user=www-data
 stopwaitsecs=3900
+
+[program:campaigner-ses-events]
+command=php /var/www/campaigner/backend/artisan ses:consume-events
+autostart=true
+autorestart=true
+user=www-data
+stopwaitsecs=30
 ```
+
+SES publishes opens, clicks, bounces, and deliveries to the `ses-events` SNS topic. Production keeps the HTTPS webhook during cutover and also subscribes SQS (`SES_SQS_QUEUE_URL`). The poller long-polls up to 10 messages, records them through the same processor as the webhook, and deletes a message only after a successful write. Duplicate SNS/SQS deliveries are ignored via `ses_event_receipts`. Local `./start-project` must leave `SES_SQS_QUEUE_URL` empty so a laptop cannot consume production events.
+
+IAM for the queue is in [`docs/iam/`](docs/iam/). After the policy is attached: `php artisan ses:provision-event-queue`.
 
 ---
 

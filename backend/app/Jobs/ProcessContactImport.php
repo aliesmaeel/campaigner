@@ -66,6 +66,19 @@ class ProcessContactImport implements ShouldQueue
             $this->import->loadMissing('workspace.owner');
             $owner = $this->import->workspace?->owner;
 
+            $requestedDefaultTagIds = array_values(array_filter(array_map(
+                'intval',
+                $this->import->default_tag_ids ?? []
+            )));
+            $defaultTagIds = $requestedDefaultTagIds === []
+                ? []
+                : ContactTag::query()
+                    ->where('workspace_id', $this->import->workspace_id)
+                    ->whereIn('id', $requestedDefaultTagIds)
+                    ->pluck('id')
+                    ->map(fn ($id) => (int) $id)
+                    ->all();
+
             $chunkSize = 100;
             $chunk = [];
 
@@ -87,6 +100,7 @@ class ProcessContactImport implements ShouldQueue
                         $tagging,
                         $owner,
                         $createdInRun,
+                        $defaultTagIds,
                     );
                     $successful += $result['successful'];
                     $failed += $result['failed'];
@@ -121,6 +135,7 @@ class ProcessContactImport implements ShouldQueue
                     $tagging,
                     $owner,
                     $createdInRun,
+                    $defaultTagIds,
                 );
                 $successful += $result['successful'];
                 $failed += $result['failed'];
@@ -242,6 +257,7 @@ class ProcessContactImport implements ShouldQueue
         ContactTaggingService $tagging,
         ?User $owner,
         int $createdInRun,
+        array $defaultTagIds = [],
     ): array {
         $successful = 0;
         $failed = 0;
@@ -300,6 +316,10 @@ class ProcessContactImport implements ShouldQueue
 
                 if (! empty($tags)) {
                     $tagging->attachByNames($contact, (int) $this->import->workspace_id, $tags);
+                }
+
+                if ($defaultTagIds !== []) {
+                    $tagging->attach($contact, $defaultTagIds);
                 }
 
             } catch (\Exception $e) {

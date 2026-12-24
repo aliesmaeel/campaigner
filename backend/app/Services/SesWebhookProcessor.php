@@ -5,9 +5,13 @@ namespace App\Services;
 use App\Models\Contact;
 use App\Models\EmailSend;
 use App\Models\EmailSuppression;
+use App\Models\SesEventReceipt;
 use App\Support\EmailSendResolver;
+use App\Support\SesEventReceiptKey;
 use App\Support\SesMessageIds;
 use App\Support\SoftBounceSettings;
+use Illuminate\Database\QueryException;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\Log;
 
 class SesWebhookProcessor
@@ -20,6 +24,51 @@ class SesWebhookProcessor
         $mail = $payload['mail'] ?? [];
         $sesMessageId = SesMessageIds::normalize($mail['messageId'] ?? null);
 
+        $receipt = $this->claimReceipt($payload, $eventType, $sesMessageId);
+        if ($receipt === null) {
+            return;
+        }
+
+        try {
+            $this->dispatchEvent($payload, $eventType, $sesMessageId);
+        } catch (\Throwable $e) {
+            $receipt->delete();
+            throw $e;
+        }
+    }
+
+    private function claimReceipt(array $payload, mixed $eventType, ?string $sesMessageId): ?SesEventReceipt
+    {
+        try {
+            return SesEventReceipt::create([
+                'receipt_key' => SesEventReceiptKey::forPayload($payload),
+                'event_type' => is_string($eventType) ? $eventType : null,
+                'ses_message_id' => $sesMessageId,
+            ]);
+        } catch (UniqueConstraintViolationException) {
+            $this->logDuplicate($eventType, $sesMessageId);
+
+            return null;
+        } catch (QueryException $e) {
+            if ((string) $e->getCode() === '23000') {
+                $this->logDuplicate($eventType, $sesMessageId);
+
+                return null;
+            }
+            throw $e;
+        }
+    }
+
+    private function logDuplicate(mixed $eventType, ?string $sesMessageId): void
+    {
+        Log::info('SES webhook: duplicate event skipped', [
+            'type' => $eventType,
+            'message_id' => $sesMessageId,
+        ]);
+    }
+
+    private function dispatchEvent(array $payload, mixed $eventType, ?string $sesMessageId): void
+    {
         switch ($eventType) {
             case 'Open':
                 $this->onOpen($payload, $sesMessageId);
