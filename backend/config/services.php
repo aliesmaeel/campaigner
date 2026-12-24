@@ -30,6 +30,14 @@ return [
         'config_set_prefix' => env('SES_CONFIG_SET_PREFIX', 'campaigner-user'),
         // Optional: dedicated click-tracking subdomain with SES DNS configured (not the sending domain)
         'click_tracking_domain' => env('SES_CLICK_TRACKING_DOMAIN'),
+        // SQS poller for SES events. Leave empty to keep HTTPS-webhook-only intake.
+        'sqs_queue_url' => env('SES_SQS_QUEUE_URL'),
+        'sqs_dlq_url' => env('SES_SQS_DLQ_URL'),
+        'sqs_wait_seconds' => (int) env('SES_SQS_WAIT_SECONDS', 20),
+        'sqs_max_messages' => (int) env('SES_SQS_MAX_MESSAGES', 10),
+        'sqs_visibility_timeout' => (int) env('SES_SQS_VISIBILITY_TIMEOUT', 120),
+        // Local/dev must not consume the production queue. Enable only for a dedicated non-prod queue.
+        'sqs_consume' => filter_var(env('SES_SQS_CONSUME', false), FILTER_VALIDATE_BOOLEAN),
     ],
 
     'slack' => [

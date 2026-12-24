@@ -23,6 +23,7 @@ class ContactImport extends Model
         'successful_imports',
         'failed_imports',
         'field_mapping',
+        'default_tag_ids',
         'errors',
         'error_message',
         'started_at',
@@ -31,6 +32,7 @@ class ContactImport extends Model
 
     protected $casts = [
         'field_mapping' => 'array',
+        'default_tag_ids' => 'array',
         'errors' => 'array',
         'started_at' => 'datetime',
         'completed_at' => 'datetime',

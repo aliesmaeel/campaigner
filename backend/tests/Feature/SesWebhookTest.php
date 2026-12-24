@@ -199,4 +199,47 @@ class SesWebhookTest extends TestCase
         $this->assertFalse((bool) $contact->is_active);
         $this->assertNotNull($contact->unsubscribed_at);
     }
+
+    public function test_duplicate_bounce_does_not_reprocess_side_effects(): void
+    {
+        ['user' => $user, 'workspace' => $workspace] = $this->createUserWithWorkspace();
+        $contact = $this->makeContact($workspace, ['email' => 'dup-bounce@example.com']);
+        $campaign = $this->makeCampaign($workspace, $user, ['status' => 'sent']);
+
+        $send = EmailSend::create([
+            'workspace_id' => $workspace->id,
+            'contact_id' => $contact->id,
+            'email' => $contact->email,
+            'sendable_type' => 'campaign',
+            'sendable_id' => $campaign->id,
+            'status' => 'sent',
+            'ses_message_id' => 'ses-msg-dup-bounce',
+            'sent_at' => now(),
+        ]);
+
+        $payload = [
+            'eventType' => 'Bounce',
+            'mail' => ['messageId' => 'ses-msg-dup-bounce'],
+            'bounce' => [
+                'bounceType' => 'Permanent',
+                'bounceSubType' => 'General',
+                'timestamp' => '2026-12-24T09:00:00.000Z',
+                'bouncedRecipients' => [
+                    [
+                        'emailAddress' => 'dup-bounce@example.com',
+                        'diagnosticCode' => '550 user unknown',
+                    ],
+                ],
+            ],
+        ];
+
+        $processor = app(SesWebhookProcessor::class);
+        $processor->handleNotification($payload);
+        $processor->handleNotification($payload);
+
+        $this->assertTrue(EmailSuppression::isSuppressed('dup-bounce@example.com'));
+        $this->assertSame('bounced', $send->fresh()->status);
+        $this->assertFalse((bool) $contact->fresh()->is_active);
+        $this->assertSame(1, \App\Models\SesEventReceipt::count());
+    }
 }

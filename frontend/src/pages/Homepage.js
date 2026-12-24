@@ -635,10 +635,13 @@ const Homepage = () => {
   const { isDark } = useTheme();
 
   useEffect(() => {
-    axios.get(`${API}/plans`).then((r) => setPlans(r.data)).catch(() => setPlans([]));
+    axios
+      .get(`${API}/plans`)
+      .then((r) => setPlans(Array.isArray(r.data) ? r.data : []))
+      .catch(() => setPlans([]));
   }, []);
 
-  const displayPlans = plans.length ? plans : fallbackPlans;
+  const displayPlans = Array.isArray(plans) && plans.length ? plans : fallbackPlans;
 
   const displayPriceCents = (plan, interval) => {
     if (!plan) return 0;

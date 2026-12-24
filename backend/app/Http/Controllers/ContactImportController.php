@@ -37,6 +37,8 @@ class ContactImportController extends Controller
 
         $validator = Validator::make($request->all(), [
             'file' => 'required|file|mimes:csv,txt,xlsx,xls|max:51200',
+            'tag_ids' => 'nullable|array',
+            'tag_ids.*' => 'integer',
         ]);
 
         if ($validator->fails()) {
@@ -44,6 +46,26 @@ class ContactImportController extends Controller
                 'message' => 'Validation failed',
                 'errors' => $validator->errors()
             ], 422);
+        }
+
+        $tagIds = array_values(array_unique(array_map('intval', (array) $request->input('tag_ids', []))));
+        $tagIds = array_values(array_filter($tagIds, fn (int $id) => $id > 0));
+
+        if ($tagIds !== []) {
+            $validTagIds = $workspace->contactTags()
+                ->whereIn('id', $tagIds)
+                ->pluck('id')
+                ->map(fn ($id) => (int) $id)
+                ->all();
+
+            if (count($validTagIds) !== count($tagIds)) {
+                return response()->json([
+                    'message' => 'Validation failed',
+                    'errors' => ['tag_ids' => ['One or more tags were not found in this workspace.']],
+                ], 422);
+            }
+
+            $tagIds = $validTagIds;
         }
 
         // Store the uploaded file
@@ -73,6 +95,7 @@ class ContactImportController extends Controller
             'status' => 'pending',
             'total_rows' => $totalRows,
             'field_mapping' => [],
+            'default_tag_ids' => $tagIds === [] ? null : $tagIds,
         ]);
 
         // Dispatch the import job

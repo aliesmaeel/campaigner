@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Jobs\ProcessSesWebhook;
+use App\Support\SesSnsEnvelope;
 use Aws\Sns\Message;
 use Aws\Sns\MessageValidator;
 use Illuminate\Http\Request;
@@ -33,7 +34,7 @@ class SesWebhookController extends Controller
         }
 
         if ($type === 'Notification') {
-            $payload = json_decode($message['Message'] ?? '', true);
+            $payload = SesSnsEnvelope::sesPayload($request->getContent());
             if (!is_array($payload)) {
                 return response()->json(['error' => 'invalid notification body'], 400);
             }
